@@ -35,7 +35,7 @@ function drawSelection() {
     const shortcut=$(id);
     shortcut.innerHTML=selected?icon('infinity')+'Endless':icon(course.icon)+course.name;
     shortcut.title=selected?'Endless '+course.name+' · Best '+fmt(settings[endlessKey(index)]):
-      index===city?'Transfer between five giant halfpipes':'Ride the 18-wall halfpipe';
+      index===city?'Grind or jump between five giant halfpipes':'Ride the 18-wall halfpipe';
     shortcut.setAttribute('aria-label',selected?'Endless '+course.name:'Ride '+course.name);
   }
   $('length').textContent = trail.pipe ? lengthText(trail) : Number(trail.length / 1000).toFixed(2).replace(/0$/,'') + ' km';
@@ -67,7 +67,7 @@ const kbd=k=>'<kbd>'+k+'</kbd>';
 let mode='',guide,mountain,ride,highlights,replay,lastFrame=0,remaining=0,frameId,record,toastTimer;
 const bindings={
   ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
-  Space:'jump',KeyZ:'spin',KeyJ:'spin',KeyX:'flip',KeyK:'flip',KeyC:'grab',KeyL:'grab',
+  Space:'jump',KeyG:'grind',KeyZ:'spin',KeyJ:'spin',KeyX:'flip',KeyK:'flip',KeyC:'grab',KeyL:'grab',
   KeyV:'front',KeyI:'front',KeyB:'wild',KeyO:'wild'
 };
 specials.forEach(({id},i)=>{
@@ -162,28 +162,28 @@ function book() {
       <p id="bookHint"></p>
       ${btn('bookPlay',home?'Ride '+trails[practice].name:'Resume','primary',home?'bolt':'play')}
     </div>`,{bookPlay:home?()=>{changeTrail(practice-current);start()}:resume},'bookPlay');
-  guide=trickBook(media,settings);
+  guide=trickBook(media,settings,current===city);
 }
 function how() {
   const row=(labels,what)=>`<div><span>${labels.map(kbd).join('')}</span>${what}</div>`;
   const pipe=trails[current].pipe;
   const multi=current===city;
-  const intro=multi?'Start in pipe 3. Hold an arrow through takeoff to jump the gap into the next pipe. Let go before the lip to stay in yours.':pipe?'Pick a wall with an arrow. The board carries you across after each landing. Press the arrow toward the next wall to pump for more height.':'You ride downhill automatically. Steer onto a ramp to take off or jump anywhere.';
-  const advice=multi?`<p>${icon('city')}<span><b>Skip a pipe.</b> Tap the same arrow again when the skip prompt appears. Land in all five pipes for a bonus.</span></p>
-      <p>${icon('pipe')}<span><b>Go bigger.</b> Press ${hasTouch?'Pop':'Space'} at the blue line, then ${hasTouch?'Boost':'Space again'} in the air. You can also start a transfer on the way up.</span></p>
-      <p>${icon('bolt')}<span><b>Keep the combo.</b> Transfers count as tricks. Hold ${hasTouch?'Wild':'B'} on the outer walls, then switch arrows as you turn back.</span></p>`:pipe?`<p>${icon('pipe')}<span><b>Go higher.</b> Tap ${hasTouch?'Pop':'Space'} as you cross the blue line. Tap ${hasTouch?'Boost':'Space again'} in the air for extra lift.</span></p>
+  const intro=multi?`Start in pipe 3. Hold ${hasTouch?'Grind + Wild':'G + B'} to ride the lit rails, handplant and flip into each new pipe. Keep holding through the outer walls to link your combo.`:pipe?'Pick a wall with an arrow. The board carries you across after each landing. Press the arrow toward the next wall to pump for more height.':'You ride downhill automatically. Steer onto a ramp to take off or jump anywhere.';
+  const advice=multi?`<p>${icon('bolt')}<span><b>Launch higher.</b> Tap ${hasTouch?'Charge':'Space'} on the way to the rail. Tap ${hasTouch?'Pop':'Space again'} when the bar hits gold for a bigger flip.</span></p>
+      <p>${icon('pipe')}<span><b>Pick your flip.</b> Ride off for a backflip. Press ${hasTouch?'Nose press':'V'} on the rail for a frontflip. Add ${hasTouch?'Spin':'Z'} to spin on the rail and in the air.</span></p>
+      <p>${icon('city')}<span><b>Fly across.</b> Release ${hasTouch?'Grind':'G'} and hold an arrow through takeoff. Tap it again at the skip prompt to clear two gaps. Visit all five pipes for a bonus.</span></p>`:pipe?`<p>${icon('pipe')}<span><b>Go higher.</b> Tap ${hasTouch?'Pop':'Space'} as you cross the blue line. Tap ${hasTouch?'Boost':'Space again'} in the air for extra lift.</span></p>
       <p>${icon('bolt')}<span><b>Link walls.</b> Hold ${hasTouch?'Wild':'B'} through landings and add ${hasTouch?'a spin or flip':'Z + X'} in the air. Land a trick on every wall to keep your streak. Rush doubles your points.</span></p>
       <p>${icon('pipe')}<span><b>Alley-oop.</b> While airborne, hold ${hasTouch?'Spin':'Z'} and the arrow toward the opposite wall to spin uphill.</span></p>`:
     `<p>${icon('peak')}<span><b>Stack tricks.</b> Hold B to chain wild moves. Add a flip or a spin. Release, then press again on the next jump. Your board levels out to land.</span></p>
     <p>${icon('bolt')}<span><b>Build Rush.</b> Collect bolts, hit rings and mix up tricks for double points and a burst of speed. Try the same keys on rails.</span></p>`;
   const mobile=pipe && hasTouch;
   const controls=mobile?`<div class="controls">
-    <div><h3>On the snow</h3>${row(['←','→'],multi?'Transfer':'Pump')}${row(['Pop'],'Extra height')}</div>
+    <div><h3>On the snow</h3>${row(['←','→'],multi?'Transfer':'Pump')}${multi?row(['Grind'],'Catch rail'):row(['Pop'],'Extra height')}</div>
     <div><h3>In the air</h3>${row(['Wild'],'Chain tricks')}${row(['Boost'],'More air')}</div>
   </div>`:`<div class="controls">
     <div><h3>On the snow</h3>
     ${row(['←','→'],multi?'Pump / transfer':pipe?'Pump left / right':'Carve')}
-    ${row(['↑','↓'],'Tuck / brake')}
+    ${multi?row(['G'],'Catch rail'):row(['↑','↓'],'Tuck / brake')}
     ${row(['Space'],pipe?'Pop off lip':'Jump')}
     ${row(['T'],'Trick book')}</div>
     <div><h3>In the air</h3>
@@ -302,6 +302,12 @@ function results() {
   const stats=p?[[p.highest.toFixed(1)+' m','Peak air'],[p.bestWalls,'Walls linked'],[p.bestMoves,'Combo moves'],p.multi?[p.transfers,'Transfers']:[p.perfect,'Perfect pops']]:
     [[st.tricks,'Tricks'],[st.combo,'In one jump'],[st.airTime.toFixed(1)+'s','Air time'],[st.best+'×','Best chain']];
   const swap=p?btn('otherTrail',p.endless?trails[current].walls+' walls':'Ride endless','dark',p.endless?c.icon:'infinity'):btn('otherTrail','Next trail','dark','next');
+  const cityStats=p?.multi?[
+    `${p.visited.size} / ${p.centers.length} pipes visited`,
+    st.rails && `${st.rails} grind${st.rails===1?'':'s'} (${fmt(p.railDistance)} m)`,
+    p.railPops && `${p.railPops} gold pop${p.railPops===1?'':'s'}`,
+    (p.doubles || !st.rails) && `${p.doubles} double transfer${p.doubles===1?'':'s'}`
+  ].filter(Boolean).join(' &nbsp; · &nbsp; '):'';
   const combo=p?.bestPoints?'Best combo &nbsp; '+fmt(p.bestPoints)+' &nbsp; · &nbsp; ':'';
   menu('results',rank,`
     <p class="runInfo">${icon(c.icon)} ${c.name} <b>·</b> ${p?p.hits+(p.hits===1?' wall':' walls')+' <b>·</b> ':''}${mm}:${sec}</p>
@@ -309,7 +315,7 @@ function results() {
     <span class="newBest">${record?'New personal best!':'Best  '+fmt(best)}</span>
     ${p?.endless?'':medalList(c,ride.score)}
     <div class="stats">${stats.map(([n,t])=>`<span><b>${n}</b>${t}</span>`).join('')}</div>
-    ${p?.multi?`<p class="cityStats">${p.visited.size} / ${p.centers.length} pipes visited &nbsp; · &nbsp; ${p.doubles} double transfer${p.doubles===1?'':'s'}</p>`:''}
+    ${cityStats?`<p class="cityStats">${cityStats}</p>`:''}
     ${st.bestMove?'<p class="bestMove">'+combo+'Best move &nbsp; +'+fmt(top?.pts||st.bestMove)+'<b>'+topParts+'</b></p>':''}
     <div class="menuButtons">${btn('retry','Ride again','primary','restart')}
       <div>${highlights.best?btn('seeBest','Replay best','dark','film'):''}${swap}</div>

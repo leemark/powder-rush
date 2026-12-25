@@ -9,7 +9,7 @@ function sample(r) {
   const {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air:a}=r;
   const ramp=r.ramp?{...r.ramp}:null;
   const air=a && {
-    t:a.t,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
+    t:a.t,railYaw:a.railYaw,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
     spin:{...a.spin},flip:{...a.flip},
     special:a.special,specialTime:a.specialTime,specialLength:a.specialLength,
     boosted:a.boosted,transfer:a.transfer,alley:a.alley,combo:a.combo,move:a.move,entryPress:a.entryPress
@@ -44,7 +44,7 @@ export class Highlights {
   record(r) {
     if (r.crash || (r.finished && !this.remaining))return;
     const frame=sample(r);
-    if(r.air && this.flight) {
+    if((r.air || r.rail?.bridge) && this.flight) {
       this.flight.push(frame);
     } else {
       this.flight=null;
@@ -82,7 +82,7 @@ export class Replay {
       this.seek(this.scrub.valueAsNumber*FIXED);
     };
     const t=clip.wall?.transfer;
-    $('filmName').textContent=t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+t.distance+' m':best?'Best trick':'Last trick';
+    $('filmName').textContent=t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+(t.rail?t.rail.name:t.distance+' m'):best?'Best trick':'Last trick';
     $('filmPoints').textContent='+'+clip.pts.toLocaleString('en-US');
     $('filmParts').textContent=summary(clip.parts).join(' + ');
     $('filmStats').textContent=clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air'+(clip.wall?'  ·  '+clip.wall.above.toFixed(1)+' m':'');
@@ -113,6 +113,7 @@ export class Replay {
     const frame=this.clip.frames[i];
     const a=frame.air;
     let text=frame.grind?grindParts(frame.grind,true).join(' + ')||'Boardslide':'';
+    if(frame.rail?.bridge)text=Math.floor(frame.grind.distance)+' m · '+text;
     if(a) {
       const rotations=rotationName(a,true);
       text=[rotations,a.gripPose>.26?a.grip:'',a.special?.name].filter(Boolean).join(' + ');

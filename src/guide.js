@@ -36,24 +36,30 @@ const rails=[
   ['Inverted 360','Z B','Spin while upside down on a rail. The rotation carries into your jump.',{special:'hand',spin:1}],
   ['Press to flip','X Space','Hold a tail press and tap Space to pop into a backflip.',{press:1,pop:true}]
 ];
-const groups=[
+const standardGroups=[
   ['Basics',basic,'Tap once or hold to repeat. Your board levels out to land.'],
   ['Wild',wild,'Hold B to chain wild tricks or tap the numbers in any order.'],
   ['Combos',combos,'Mix moves on one jump. Tap Space in the air for a second boost.'],
   ['Rails',rails,'Steer onto a rail to slide. Use Space to launch and finish your combo in the air.']
 ];
+const cityGroups=[...standardGroups.slice(0,3),['Rails',[
+  ['Gap grind','G','Tap G on the wall to catch the lit rail. Ride off for a backflip into the next pipe.',{gap:true,pop:true}],
+  ...rails.slice(1,-1),
+  ['Nose to flip','V Space','Press V on the rail, then hit Space on gold to launch a frontflip.',{gap:true,press:-1,pop:true,flip:-1}]
+],'Hold G + B to chain rail transfers. Tap Space on the way in to charge the kicker.']];
 const flat={center:()=>0,slope:()=>0,bank:()=>0};
 const box={s:-5,len:10,curve:false};
-function demoRail() {
+function demoRail(gap=false) {
   const rail=new THREE.Group();
-  function beam(color,w,height,y,x=0) {
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,height,6.5),new THREE.MeshBasicMaterial({color}));
-    mesh.position.set(x,y,0);
+  function beam(color,w,height,y,x=0,length=6.5,z=0) {
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,height,length),new THREE.MeshBasicMaterial({color}));
+    mesh.position.set(x,y,z);
     rail.add(mesh);
   }
-  beam('#6639d8',1.26,.35,-.24);
+  beam(gap?'#15617d':'#6639d8',1.26,.35,-.24);
   beam('#091832',1.28,.1,-.05);
-  for(const side of [-1,1])beam('#ffe31e',.14,.021,.004,side*.57);
+  for(const side of [-1,1])beam(gap?'#47ffdb':'#ffe31e',.14,.021,.004,side*.57);
+  if(gap)beam('#ffd610',1.29,.18,-.07,0,1.82,-2.34);
   return rail;
 }
 const turn=u=>TAU*(u*.55+ease(u)*.45);
@@ -85,36 +91,41 @@ class Preview {
     this.flight=takeoff('xl',false);
     this.grind=grindState();
     this.rail=demoRail();
-    this.scene.add(this.rail);
+    this.gap=demoRail(true);
+    this.scene.add(this.rail,this.gap);
   }
   render(pose,t,rails) {
     if(!this.sky.naturalWidth) return;
     let u=clamp((t-.105)/.79,0,1);
-    const pop=!!pose.pop && u>.29;
-    const rail=rails && !pop;
+    // Show the catch, the gold kicker and the exit in a single loop.
+    const lead=pose.gap?.21:0, exit=pose.gap?.55:.29;
+    const approach=u<lead;
+    const pop=!!pose.pop && u>exit;
+    const rail=rails && !pop && !approach;
     const r=this.ride;
     r.rail=rail?box:null;
     r.grind=rail?this.grind:null;
     r.air=rail?null:this.flight;
     this.rider.slide=rail?1:0;
     this.rider.rise=rail?0:1;
-    this.rail.visible=rails;
-    this.rail.position.z=0;
-    if(pop) {
-      u=(u-.29)/.71;
-      this.rail.position.z=6.9*u;
-    }
-    r.h=pop?Math.sin(u*Math.PI)*.7:0;
-    this.camera.position.set(rails?1.92:.5,(rails?1.72:1.22)+r.h,-4.91);
+    this.rail.visible=rails && !pose.gap;
+    this.gap.visible=!!pose.gap;
+    if(pose.gap)this.gap.position.z=6.5*((u-lead)/(exit-lead)-.5);
+    if(approach)u/=lead;
+    else if(pop)u=(u-exit)/(1-exit);
+    else if(pose.gap)u=(u-lead)/(exit-lead);
+    this.rail.position.z=pop?6.9*u:0;
+    r.h=(approach||pop)?Math.sin(u*Math.PI)*(pose.gap?1:.7):0;
+    this.camera.position.set(pose.gap?3.65:rails?1.92:.5,(rails?1.72:1.22)+r.h,pose.gap?-3.86:-4.91);
     this.camera.lookAt(0,(rails?.75:.81)+r.h,0);
     const a=rail?r.grind:r.air;
     if(rail)a.press=(pose.press||0)*ease(Math.min(1,u*(pose.pop?6:4),pose.pop?1:(1-u)*4));
-    else a.entryPress=pop?pose.press:0;
+    else a.entryPress=pop?pose.press||0:0;
     const f=pose.rewind ? (u<.5?turn(u*2):-turn(u*2-1)) : (pose.flip||0)*turn(u);
     a.spin.angle=(pose.spin||0)*turn(u);
     a.spin.duration=pose.spin?1:0;
     if(!rail) {
-      a.flip.angle=pop?turn(u):f;
+      a.flip.angle=approach?0:pop?(pose.flip||1)*turn(u):f;
       a.flip.duration=a.flip.angle?1:0;
     }
     a.grip=pose.grab;
@@ -129,7 +140,8 @@ class Preview {
   }
 }
 let preview;
-export function trickBook(media,settings) {
+export function trickBook(media,settings,city=false) {
+  const groups=city?cityGroups:standardGroups;
   preview??=new Preview(media('clouds.webp'));
   const el=id=>document.getElementById(id);
   const tabs=el('bookTabs'), list=el('bookList');
@@ -182,14 +194,16 @@ export function trickBook(media,settings) {
   tabs.innerHTML=groups.map(([name])=>'<button>'+name+'</button>').join('');
   [...tabs.children].forEach((b,i)=>b.onclick=()=>change(i));
   preview.sky.onload=render;
-  change(1,3);
+  if(city)change(3);
+  else change(1,3);
   motion();
   return {
     stop(){cancelAnimationFrame(raf);preview.sky.onload=null},
     key(code) {
       const num=Number(code.match(/^(?:Digit|Numpad)([1-8])$/)?.[1]);
       const base=['KeyZ','KeyX','KeyV','KeyC'].indexOf(code);
-      if(num)change(1,num-1);
+      if(city && code==='KeyG')change(3);
+      else if(num)change(1,num-1);
       else if(base!==-1)change(0,base);
       else if(code==='KeyB')change(1,group===1?(index+1)%8:3);
       else if(code==='ArrowDown'||code==='ArrowUp')select((index+(code==='ArrowDown'?1:7))%8);

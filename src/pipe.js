@@ -1,5 +1,6 @@
 import { PIPE, pipeProfile, clamp, damp, ease } from './course.js';
-import { updateTricks } from './tricks.js';
+import { updateTricks, grindState, updateGrind, transferGrind, comboParts, trickScore } from './tricks.js';
+import { railApproach, railPoint, railTangent, ENTRY_SPEED, GOLD_START } from './gap-rails.js';
 
 const {radius,arc,flat,popLine,maxAir}=PIPE;
 const top=Math.PI*.5;
@@ -14,6 +15,8 @@ export class Halfpipe {
     this.lane=Math.floor(this.centers.length/2);
     this.visited=new Set([this.lane]);
     this.transfers=this.doubles=0;
+    this.armed=false;
+    this.railDistance=this.railPops=0;
     this.hits=0;
     this.q=0;
     this.angle=0;
@@ -44,7 +47,7 @@ export class Halfpipe {
     this.target=clamp(this.target+amount*(1-this.target/maxAir),2.2,maxAir);
   }
   steer(r,side) {
-    if(!side || this.ending)return;
+    if(!side || this.ending || r.rail)return;
     if(r.air){
       // A fresh tap on the way up can commit a transfer, or extend
       // one that's underway. On the way down buffer the next pump.
@@ -65,22 +68,43 @@ export class Halfpipe {
   // turn onto the receiving wall without snapping sideways at the lip.
   transferOption(r) {
     const a=r.air;
-    if(!this.multi || !a || r.vh<0 || !this.hasLane())return 0;
+    if(!this.multi || !a || a.transfer?.rail || r.vh<0 || !this.hasLane())return 0;
     if(!a.transfer)return r.remainingAir>=.88?1:0;
     if(a.transfer.steps===1 && this.hasLane(2) && a.skipReady && r.remainingAir>=2.2)return 2;
     return 0;
   }
-  transfer(r) {
-    const steps=this.transferOption(r);
+  canCatch(r) {
+    const a=r.air;
+    if(!this.multi || this.ending || !this.hasLane() || r.rail)return false;
+    if(!a)return true;
+    if(a.transfer?.rail || a.transfer?.steps===2 || r.vh<0 || r.remainingAir<.88)return false;
+    return (r.x-this.offset)*this.direction<PIPE.rim+2.2;
+  }
+  requestRail(r) {
+    if(!this.multi || this.ending || r.rail)return;
+    if(!r.air) {
+      if(!this.direction || this.hasLane())this.armed=!this.armed;
+      return;
+    }
+    if(!this.canCatch(r))return;
+    this.transfer(r,true);
+  }
+  transfer(r,rail=false) {
+    const steps=rail && this.hasLane()?1:this.transferOption(r);
     if(!steps)return;
     const from=this.lane, to=from+steps*this.direction;
     const target=this.centers[to]-this.direction*PIPE.rim;
     const distance=Math.abs(target-(this.offset+this.direction*PIPE.rim));
     r.air.transfer={steps,from,to,target,distance};
-    r.emit('transfer',r.air.transfer);
+    if(rail){
+      const line=railApproach(r,this.direction,this.lane);
+      r.air.approach=line;
+      r.air.transfer.rail=line.rail;
+      r.emit('railAim',line.rail);
+    } else r.emit('transfer',r.air.transfer);
   }
   flyAcross(r,dt) {
-    const {target}=r.air.transfer;
+    const target=r.air.approach?.rail.x??r.air.transfer.target;
     const left=r.remainingAir;
     if(left<=dt || Math.abs(target-r.x)<1e-8){
       r.x=target;r.vx=0;
@@ -92,8 +116,10 @@ export class Halfpipe {
     const u=dt/left;
     const delta=target-r.x;
     const v=r.vx;
-    if(Math.abs(v)*left>3*Math.abs(delta)) {
+    if(v*left/delta>3) {
       // Boosting very late can leave a long flight and little distance.
+      // A switchback can also kick in the opposite direction. Leave
+      // that case to the regular curve so the rider can turn back.
       // Ease out monotonically so we never overshoot and turn back.
       const power=v*left/delta;
       const decay=(1-u)**(power-1);
@@ -121,7 +147,9 @@ export class Halfpipe {
     this.steer(r,this.buffered||side);
     this.buffered=0;
     // Pick a first wall for players who just hold their trick keys.
-    if(!this.direction && r.time>=.88)this.direction=1;
+    const grind=this.multi && (this.armed || k.grind);
+    if(!this.direction && r.time>=(grind?.21:.88))this.direction=1;
+    if(grind && this.hasLane() && !this.pumped)this.steer(r,this.direction);
     if(r.taps.jump && !this.ending)this.popOff(r);
     if(!this.direction)return;
     const dir=this.direction;
@@ -158,7 +186,75 @@ export class Halfpipe {
     r.air.wall=dir;
     r.air.perfect=this.pop===2;
     r.air.pumped=this.pumped;
-    if(this.multi && side===dir)this.transfer(r);
+    if(grind && this.hasLane())this.transfer(r,true);
+    else if(this.multi && side===dir)this.transfer(r);
+    this.armed=false;
+  }
+  catchRail(r) {
+    const a=r.air,rail=a.approach.rail;
+    const grind=r.grind=grindState();
+    grind.incoming=a;
+    grind.progress=grind.distance=0;
+    grind.yaw=grind.pitch=0;
+    this.angle=0;
+    r.rail=rail;
+    r.air=null;
+    r.s=rail.s;
+    r.x=rail.x;
+    r.speed=ENTRY_SPEED;
+    r.vx=r.vh=0;
+    r.squat=.42;
+    r.emit('rail',rail);
+  }
+  onRail(r,k,dt) {
+    const rail=r.rail,g=r.grind;
+    const u=g.progress=clamp((r.s-rail.s)/rail.len,0,1);
+    const pos=railPoint(rail,u),tangent=railTangent(rail,u);
+    const ds=pos.s-(g.s??rail.s);
+    const slope=r.course.slope(pos.s+1)-r.course.slope(pos.s);
+    g.distance+=Math.hypot(pos.x-r.x,pos.h-r.h+ds*slope,ds);
+    g.s=pos.s;
+    r.x=pos.x;r.h=pos.h;
+    r.vx=tangent.dx*r.speed;
+    r.vh=tangent.dh*r.speed;
+    g.yaw=-Math.atan(tangent.dx);
+    g.pitch=Math.atan((tangent.dh+slope)*Math.cos(g.yaw));
+    this.height=Math.max(0,r.h-radius);
+    this.crouch=damp(this.crouch,u>=GOLD_START?.4:.12,12,dt);
+    r.turn=damp(r.turn,this.direction*.54,10,dt);
+    if(k.front || r.taps.front)g.outFlip='front';
+    else if(k.flip || r.taps.flip)g.outFlip='flip';
+    updateGrind(r,k,dt);
+    if(r.taps.jump)g.pop=true;
+    if(u>=1 || (g.pop && u>=.15))this.kickOut(r);
+  }
+  kickOut(r) {
+    const g=r.grind,first=g.incoming;
+    const sweet=!!g.pop && g.progress>=GOLD_START;
+    const lift=14+(g.pop?1.8:0)+(sweet?3:0)+(first.charged?2.4:0)+clamp(r.vh*.19,-1,2);
+    r.launch('pipe',lift,true,{sweet,rail:first.transfer.rail});
+    const a=r.air;
+    a.transfer=first.transfer;
+    a.railYaw=g.yaw;
+    a.wall=first.wall;a.pumped=first.pumped;a.perfect=first.perfect;
+    a.queue=first.queue;
+    transferGrind(a,g);
+    // Keep both flights and the grind in one unbanked sequence. The
+    // transfer itself gets counted exactly once on the second flight.
+    const entry=a.entry;
+    entry.airTime=first.t;
+    entry.railTime=g.t;
+    entry.distance=g.distance;
+    entry.railMoves=entry.count+1;
+    entry.sweet=sweet;
+    entry.parts=[...comboParts(first),first.transfer.rail.name,...entry.parts];
+    entry.count+=first.combo;
+    entry.points+=trickScore(first)+first.t*62+410+g.distance*24+(sweet?620:0);
+    a.combo=entry.count+1;
+    r.countTricks(first);
+    // The kicker supplies a default backflip. Nose press queues a
+    // frontflip instead, and holding a key keeps rotating in the air.
+    r.taps[g.outFlip||'flip']=.32;
   }
   inAir(r,k,dt,realDt,g) {
     const a=r.air;
@@ -176,17 +272,19 @@ export class Halfpipe {
     if(a.transfer?.steps===1 && a.t>.08 && remaining>=2.65)a.skipReady=true;
     // Bring the board off the vertical wall, make the turn in midair,
     // and align its edge for the return in the last fraction of a second.
-    const landingSide=a.transfer?-dir:dir;
+    const landingSide=a.approach?0:a.transfer?-dir:dir;
     const flatness=ease(clamp(Math.min(a.t,remaining)/.36,0,1));
-    this.angle=(a.t<remaining?dir:landingSide)*top*(1-flatness);
+    const takeoffSide=a.entry?0:dir;
+    this.angle=(a.t<remaining?takeoffSide:landingSide)*top*(1-flatness);
     // A last-second boost can interrupt an almost vertical landing.
     // Unwind the bank over the new ascent instead of snapping level.
     if(a.recoveryAngle)this.angle+=a.recoveryAngle*(1-ease(clamp((a.t-a.kickTime)/.36,0,1)));
     const steer=a.transfer ? .58+Math.min(.36,Math.abs(r.vx)/80) : .75*clamp(r.vh/7,-1,1);
     r.turn=damp(r.turn,dir*steer,11,realDt);
     updateTricks(r,k,realDt);
-    if(r.h>radius)return;
+    if(r.vh>0 || r.h>radius)return;
     r.h=radius;
+    if(a.approach){this.catchRail(r);return}
     if(a.transfer){
       this.lane=a.transfer.to;
       this.q=landingSide*arc;
@@ -216,6 +314,11 @@ export class Halfpipe {
     }
     this.lastDirection=a.transfer?-a.wall:a.wall;
     let transferBonus=0, complete=false;
+    if(a.entry){
+      this.railDistance+=a.entry.distance;
+      if(a.entry.sweet)this.railPops++;
+      r.stats.rails++;
+    }
     if(a.transfer){
       this.transfers++;
       const double=a.transfer.steps===2;
@@ -230,14 +333,15 @@ export class Halfpipe {
     this.addEnergy(.55+(a.transfer?1.1:0)+(a.combo?1.45:0)+(clean && style ? .85 : 0)+(a.boosted ? .9 : 0));
     const above=Math.round(this.peak*10)/10;
     return {
-      count:this.streak, moves:this.moves, above, transfer:a.transfer, complete,
+      count:this.streak, moves:this.moves, above, transfer:a.transfer, complete, rail:a.entry,
       perfect:a.perfect,pumped:a.pumped,side:a.wall,
       scale:1+(a.pumped ? .14 : 0)+(a.perfect ? .16 : 0),
       bonus:Math.round(transferBonus+above*12+(a.perfect?340:a.pop?90:0)+(a.pumped?140:0)+(a.alley?330:0))
     };
   }
   step(r,k,dt,realDt,g) {
-    if(r.air)this.inAir(r,k,dt,realDt,g);
+    if(r.rail)this.onRail(r,k,realDt);
+    else if(r.air)this.inAir(r,k,dt,realDt,g);
     else this.onSnow(r,k,dt,g);
   }
 }

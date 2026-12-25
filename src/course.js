@@ -102,6 +102,7 @@ export const trails = [
 // q measures distance along the snow from the centre of the pipe.
 // The mesh, board, contact shadow and tracks share these quarter circles.
 const radius=18, flat=8;
+export const GRAVITY = 17;
 export const PIPE = {
   radius, flat, rim:flat+radius, arc:flat+Math.PI*radius/2,
   popLine:flat+radius*.65, maxAir:56, boostedMax:66, gap:20

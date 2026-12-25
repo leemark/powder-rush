@@ -1,8 +1,8 @@
-import { takeoff, trickKeys, specialMap, updateTricks, comboParts, moveName, grindState, updateGrind, transferGrind } from './tricks.js';
+import { takeoff, trickScore, trickKeys, specialMap, updateTricks, comboParts, moveName, grindState, updateGrind, transferGrind } from './tricks.js';
 import { Halfpipe } from './pipe.js';
-import { clamp, damp, APRON, rampHeight, railHeight, PIPE } from './course.js';
+import { coastToRail, ENTRY_SPEED } from './gap-rails.js';
+import { clamp, damp, APRON, rampHeight, railHeight, PIPE, GRAVITY } from './course.js';
 
-const GRAVITY = 17;
 const CHAIN_TIME = 5.8;
 export const RUSH_TIME = 6;
 export const FIXED = 1 / 120;
@@ -38,6 +38,15 @@ export class Ride {
     this.boltStreak = 0;
   }
   press(key) {
+    if(key==='grind') {
+      if(this.pipe?.multi)this.pipe.requestRail(this);
+      return;
+    }
+    if(key==='jump' && this.air?.approach) {
+      if(!this.air.charged)this.emit('railCharge');
+      this.air.charged=true;
+      return;
+    }
     if(this.pipe && (key==='left'||key==='right'))this.pipe.steer(this,key==='left'?-1:1);
     if (key in this.spent) this.spent[key]=false;
     if (key==='jump' && this.air && (this.air.boosted || this.remainingAir<.065)) return;
@@ -47,12 +56,12 @@ export class Ride {
       const queued = this.air && ['front','flip','spin'].includes(key);
       // A one-key tap on the painted part of the wall should make it to
       // takeoff, even when approaching slowly on the first crossing.
-      const onLip=this.pipe && !this.air && this.pipe.sweetSpot;
+      const onLip=this.pipe && !this.air && !this.rail && this.pipe.sweetSpot;
       this.taps[key]=key==='jump' ? .16 : onLip ? 1.45 : queued ? .83 : .37;
     }
   }
   get velocity() {
-    const across=this.pipe?(this.air?Math.hypot(this.vh,this.vx):this.pipe.speed):0;
+    const across=this.pipe?(this.air||this.rail?Math.hypot(this.vh,this.vx):this.pipe.speed):0;
     return Math.round(Math.hypot(across,this.speed)*3.6);
   }
   get timer() { return this.chain / CHAIN_TIME; }
@@ -61,8 +70,9 @@ export class Ride {
     // Every pipe landing is on a lip, even while flying above a gap or
     // skipping a whole pipe. The snow directly below can be 18 m lower.
     const floor=this.pipe?PIPE.radius:this.course.bank(this.x,this.s);
-    const dist = Math.max(0, this.h - floor);
-    return (this.vh + Math.sqrt(this.vh * this.vh + 2 * GRAVITY * dist)) / GRAVITY;
+    // A low rail pop can start below the lip. Use the descending root.
+    const dist=this.pipe?this.h-floor:Math.max(0,this.h-floor);
+    return (this.vh+Math.sqrt(Math.max(0,this.vh*this.vh+2*GRAVITY*dist)))/GRAVITY;
   }
   gain(amount) {
     if (this.rush > 0 || this.finished) return;
@@ -97,7 +107,7 @@ export class Ride {
       if(n===3 || n%5===0 || n===this.pipe.walls)this.emit('linked',more.wall);
     }
   }
-  launch(kind, impulse, pop = false) {
+  launch(kind, impulse, pop = false, railPop=null) {
     this.rail = this.grind = this.ramp = null;
     this.air = takeoff(kind,pop);
     // Carry speed off the lip, including a little extra lift after a tuck.
@@ -106,13 +116,16 @@ export class Ride {
     this.air.velocity=impulse;
     this.vh = impulse;
     this.taps.jump = 0;
-    this.stats.jumps++;
     this.impact = 0;
-    this.emit('jump', { kind, pop });
+    if(railPop)this.emit('railPop',railPop);
+    else {
+      this.stats.jumps++;
+      this.emit('jump', { kind, pop });
+    }
   }
   airBoost() {
     const a=this.air;
-    if(!a || a.boosted || a.t<.1 || this.remainingAir<.065) return;
+    if(!a || a.approach || a.boosted || a.t<.1 || this.remainingAir<.065) return;
     a.boosted=true;
     a.kickTime=a.t;
     if(this.pipe && this.vh<0)a.recoveryAngle=this.pipe.angle;
@@ -125,19 +138,21 @@ export class Ride {
     this.stats.boosts++;
     this.emit('airBoost');
   }
+  countTricks(a) {
+    this.stats.spins+=a.spin.count;
+    this.stats.flips+=a.flip.count;
+    this.stats.grabs+=a.grabs.length;
+    this.stats.specials+=a.tricks.length;
+  }
   land() {
     const a = this.air;
     const spin = a.spin.count, flip = a.flip.count;
-    const categories=Number(spin>0)+Number(flip>0)+Number(a.grabs.length>0)+Number(a.tricks.length>0);
     const n=a.combo;
     const parts=comboParts(a);
     const fullName=parts.join(' + ');
     const name=moveName(a);
-    this.stats.spins+=spin;
-    this.stats.flips+=flip;
-    this.stats.grabs+=a.grabs.length;
-    this.stats.specials+=a.tricks.length;
-    this.stats.railTricks+=a.entry?.count||0;
+    this.countTricks(a);
+    this.stats.railTricks+=a.entry?.railMoves??a.entry?.count??0;
     this.stats.tricks+=n;
     this.stats.combo=Math.max(this.stats.combo,n);
     const clean = Math.abs(this.vx)<4.5 && !a.flip.duration && !a.spin.duration && !a.special;
@@ -156,12 +171,8 @@ export class Ride {
     }
     this.stale = n && !style ? Math.min(3,this.stale+1) : 0;
     const scale = wall?wall.scale:a.kind==='ollie'?.36:a.kind==='bank'?.78:1;
-    const railStyle=(a.entry?.points||0)+(a.entry?.count && categories?165:0);
-    const variety = railStyle + Math.max(0,categories-1)*130 + Math.max(0,a.grabs.length-1)*100;
-    const rewind=flip>a.flip.positive && a.flip.positive>0;
     const base = Math.round(scale *
-      (a.t*62 + (wall?wall.bonus:a.pop?140:0) + (a.hoop?350:0) + spin*155 + flip*215 +
-       a.specialPoints + a.gripTime*108 + (a.grip?90:0) + variety + (rewind?280:0)) *
+      (a.t*62 + (wall?wall.bonus:a.pop?140:0) + (a.hoop?350:0) + trickScore(a)) *
       (style?1.28:1-this.stale*.17) * (clean?1.13:1));
     this.rebound=wall ? .42 : clamp(-this.vh*.082,.15,1.22);
     this.vx*=clean?.82:.66;
@@ -171,7 +182,7 @@ export class Ride {
     this.air = null;
     this.emit('land', { clean, big: a.t > 1.4 });
     if (wall || n || a.pop || a.kind === 'ramp' || a.kind === 'mega' || a.kind === 'xl' || a.hoop) {
-      this.award(name, base, { parts, moves:n, style, clean, wall, plain:!n && (!!wall||(!a.hoop && !a.pop)), ring: a.hoop, time: a.t, pop: a.pop });
+      this.award(name, base, { parts, moves:n, style, clean, wall, plain:!n && (!!wall||(!a.hoop && !a.pop)), ring: a.hoop, time: a.t+(a.entry?.airTime||0), pop: a.pop });
       this.gain(scale * (.035 + Math.min(4,n) * .043 + (style ? .04 : 0) + (a.hoop ? .05 : 0)));
       this.lastName = fullName;
     }
@@ -256,7 +267,7 @@ export class Ride {
     this.squat+=this.rebound*dt*11;
     // A big pipe air can be longer than the entire Rush timer. A player
     // who takes off in Rush locks in double points all the way to landing.
-    const locked=this.pipe && this.air && this.rush>0;
+    const locked=this.pipe && (this.air||this.rail) && this.rush>0;
     this.rush=Math.max(locked ? .01 : 0,this.rush-dt);
     for (const key of ['boost','impact','bankLock','crash','shield']) this[key] = Math.max(0, this[key] - dt);
     if (!this.pipe && !this.air && !this.rail) {
@@ -272,11 +283,13 @@ export class Ride {
     const carve=Math.abs(this.turn)*1.45;
     const aim=this.pipe ? c.speed+this.tuck*2.5-this.brake*4+(this.rush?2:0) : c.speed+this.tuck*4-this.brake*10+(this.rush?6:this.boost?5:0)+
       (grade-.218)*10+this.pump-carve;
-    this.speed=damp(this.speed,this.crash?7:aim,this.air?.28:this.rush||this.boost||k.down?3.5:1.3,dt);
+    this.speed=this.rail?.bridge ? ENTRY_SPEED : damp(this.speed,this.crash?7:aim,this.air?.28:this.rush||this.boost||k.down?3.5:1.3,dt);
     this.stats.topSpeed = Math.max(this.velocity,this.stats.topSpeed);
 
     const prevS = this.s;
-    this.s += this.speed * dt;
+    if(this.air?.approach)coastToRail(this,this.air.approach,dt);
+    else if(this.rail?.bridge)this.s=Math.min(this.rail.s+this.rail.len,this.s+this.speed*dt);
+    else this.s+=this.speed*dt;
     this.score += (this.s - prevS) * 1.5;
     if(this.pipe)this.pipe.step(this,k,dt,realDt,GRAVITY);
     else this.park(k,dt,realDt,prevS,direction,raw);

@@ -233,6 +233,11 @@ async function pipeCity() {
   await click('quit');
   await click('guide');
   await label('bookPlay','Ride Pipe City');
+  await label('previewName','Gap grind');
+  await key('ArrowUp');
+  await label('previewName','Nose to flip');
+  await key('g');
+  await label('previewKeys','G');
   await key('Escape');
   await click('quickCity');
   await is('playing');
@@ -259,6 +264,56 @@ async function pipeCity() {
   console.log('✓ Two consecutive transfers, replay, separate endless records and returning to the solo pipe');
 }
 
+async function railTransfer() {
+  const page=await browser.newPage({viewport:{width:1230,height:819}});
+  const {key,down,up,click,is,label,text}=details(page);
+  await page.goto(url+'#pipe-city');
+  await click('quickCity');
+  await is('playing');
+  await page.waitForSelector('#grindOffer');
+  await key('g');
+  await down('b');
+  await label('spaceLabel','Charge');
+  await key('Space');
+  await label('spaceLabel','Ready');
+  await label('heightLabel','Grind');
+  assert.ok(await page.locator('#railTrack').isVisible());
+  assert.match(await text('keyline'),/Nose press/);
+  assert.ok(await page.evaluate(()=>{
+    const box=id=>document.getElementById(id).getBoundingClientRect();
+    const keys=box('keyline');
+    return box('speedBlock').right<keys.left && keys.right<=innerWidth && box('pumpCue').bottom<keys.top;
+  }));
+  await key('v');
+  await label('points','Frontflip ready');
+  await page.waitForSelector('#pumpCue[data-cue=gold]');
+  await key('Space');
+  await label('spaceLabel','Air boost');
+  await label('linkCount','1 wall');
+  await up('b');
+  await label('cityRoute','Pipe 4 · 2/5 visited');
+  assert.match(await text('trickInfo'),/m grind/);
+  await key('y');
+  await is('replay');
+  assert.match(await text('filmName'),/^Pipe 3 → 4 · Sky arch$/);
+  assert.match(await text('filmParts'),/Orbit.*Sky arch.*Nose press.*Handplant.*Frontflip.*Transfer/);
+  await page.locator('#timeline').evaluate(el=>{
+    el.value=Math.round(el.max*.47);
+    el.dispatchEvent(new Event('input'));
+  });
+  assert.match(await text('filmMove'),/m ·/);
+  await key('c');
+  await key('End');
+  await key('Escape');
+  await is('playing');
+  await key('Escape');
+  await click('quit');
+  await is('results');
+  assert.match(await text('panelBody'),/1 grind .*1 gold pop/);
+  await page.close();
+  console.log('✓ Air to grind to frontflip, gold pop, full replay and endless stats');
+}
+
 async function phone() {
   const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
   const {text,is}=details(page);
@@ -277,7 +332,8 @@ async function phone() {
   await page.setViewportSize({width:844,height:390});
   await page.tap('#bookPlay');
   await is('playing');
-  const visible=await page.locator('[data-hold]').evaluateAll(buttons=>buttons.every(b=>{
+  assert.equal(await page.locator('[data-hold=grind]').isVisible(),false);
+  const visible=await page.locator('[data-hold]:visible').evaluateAll(buttons=>buttons.every(b=>{
     const {left,right,bottom,top}=b.getBoundingClientRect();
     return left>=0&&right<=innerWidth&&top>0&&bottom<=innerHeight;
   }));
@@ -304,8 +360,17 @@ async function phone() {
   await page.tap('[data-hold=left]');
   await page.waitForFunction(()=>document.getElementById('cityRoute').textContent==='Pipe 3 → 2 · 20 m');
   await page.waitForFunction(()=>document.getElementById('cityRoute').textContent==='Pipe 2 · 2/5 visited');
+  await page.tap('[data-hold=grind]');
+  await page.waitForFunction(()=>document.querySelector('[data-hold=jump]').textContent==='Charge');
+  await page.tap('[data-hold=jump]');
+  await page.waitForSelector('#railTrack');
+  await page.tap('[data-hold=front]');
+  await page.waitForFunction(()=>document.getElementById('points').textContent==='Frontflip ready');
+  await page.tap('[data-hold=jump]');
+  await page.waitForFunction(()=>document.getElementById('linkCount').textContent==='2 walls');
+  assert.equal(await page.locator('#cityRoute').textContent(),'Pipe 1 · 3/5 visited');
   await page.close();
-  console.log('✓ Touch transfer, jump, wild trick, boost, pause, rotate and resume');
+  console.log('✓ Touch transfer, rail catch, pop, frontflip, jump, wild trick, boost, pause, rotate and resume');
 }
 
 async function offline() {
@@ -343,18 +408,21 @@ async function offline() {
   await click('homeResults');
   await click('quickCity');
   await is('playing');
-  await page.keyboard.down('ArrowRight');
+  await key('g');
   await label('cityRoute','Pipe 3 → 4 · 20 m');
+  await label('heightLabel','Grind');
   await label('linkCount','1 wall');
+  await label('trickName','Sky arch + Backflip');
   assert.deepEqual(requests,[]);
   await page.close();
-  console.log('✓ Standalone HTML, no network requests, reduced motion, backflip and endless frontflip');
+  console.log('✓ Standalone HTML, no network requests, reduced motion, endless frontflip and automatic rail backflip');
 }
 
 try {
   await laptop();
   await halfpipe();
   await pipeCity();
+  await railTransfer();
   await phone();
   await offline();
   assert.deepEqual(issues,[]);

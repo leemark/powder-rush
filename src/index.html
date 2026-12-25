@@ -89,7 +89,11 @@
       </div>
       <div id="pipeCombo" hidden><b id="linkCount"></b> <span id="linkMoves"></span></div>
     </div>
-    <div id="pumpCue" hidden><kbd></kbd><b></b></div>
+    <div id="pumpCue" hidden>
+      <kbd></kbd><b id="cueText"></b>
+      <span id="grindOffer" hidden><kbd>G</kbd> Grind</span>
+      <div id="railTrack" hidden><i></i></div>
+    </div>
     <div id="distance">
       <svg><use href="#i-peak"/></svg>
       <div class="progress"><i></i><span></span></div>
@@ -103,9 +107,9 @@
       <div class="bar"><svg><use href="#i-bolt"/></svg><div id="meter"><i></i></div></div>
       <b id="rushLabel" hidden>Rush!</b>
     </div>
-    <div id="keyline"><span><kbd>←</kbd><kbd>→</kbd> Carve</span><span><kbd>Space</kbd> <b id="spaceLabel">Jump</b></span><span><kbd>Z</kbd> Spin</span><span><kbd>X</kbd> Backflip</span><span><kbd>C</kbd> Grab</span><span><kbd>V</kbd> Frontflip</span><span><kbd>B</kbd> Wild</span><span><kbd>T</kbd> Tricks</span></div>
+    <div id="keyline"><span><kbd>←</kbd><kbd>→</kbd> Carve</span><span><kbd>Space</kbd> <b id="spaceLabel">Jump</b></span><span><kbd>Z</kbd> Spin</span><span><kbd>X</kbd> Backflip</span><span><kbd>C</kbd> Grab</span><span><kbd>V</kbd> Frontflip</span><span><kbd>B</kbd> Wild</span><span class="grindKey"><kbd>G</kbd> Grind</span><span><kbd>T</kbd> Tricks</span></div>
     <div id="touch">
-      <div><button data-hold="left" aria-label="Left">←</button><button data-hold="right" aria-label="Right">→</button></div>
+      <div><button data-hold="grind" class="grindKey">Grind</button><button data-hold="left" aria-label="Left">←</button><button data-hold="right" aria-label="Right">→</button></div>
       <div><button data-hold="spin">Spin</button><button data-hold="flip">Backflip</button><button data-hold="front">Frontflip</button><button data-hold="grab">Grab</button><button data-hold="wild">Wild</button><button data-hold="jump">Jump</button></div>
     </div>
   </div>

@@ -1,3 +1,4 @@
+import { GOLD_START } from './gap-rails.js';
 import { PIPE } from './course.js';
 import { RUSH_TIME } from './ride.js';
 import { rotationName, specialMap, tour, grindParts } from './tricks.js';
@@ -37,6 +38,8 @@ export class HUD {
     this.settings=settings;
     this.progress=$('distance').querySelector('.progress');
     this.bar=$('meter');
+    $('railTrack').style.setProperty('--gold',GOLD_START*100+'%');
+    this.grindButton=document.querySelector('[data-hold=grind]');
     this.jumpButton=document.querySelector('[data-hold=jump]');
     this.railButtons=['flip','front','wild'].map(k=>document.querySelector('[data-hold='+k+']'));
     this.spans=[...$('keyline').children];
@@ -87,6 +90,7 @@ export class HUD {
       if(e.wall){
         const t=e.wall.transfer;
         headline=e.wall.complete?'All 5 pipes!':t?t.distance+' m gap':e.wall.above.toFixed(1)+' m air';
+        if(e.wall.rail && !e.wall.complete)headline=Math.round(e.wall.rail.distance)+' m grind';
         if(e.wall.complete)this.pickup('Park bonus!',now);
         if(e.moves) {
           headline+='  ·  '+e.moves+(e.moves===1?' move':' moves');
@@ -99,6 +103,10 @@ export class HUD {
       this.popup('Wipeout!','Chain reset');
     } else if(name==='pump' && this.pickupEnd<=now) this.pickup('Pumped!',now);
     else if(name==='alley')this.pickup('Alley-oop!',now);
+    else if(name==='railAim')this.pickup(e.name+'!',now);
+    else if(name==='railCharge')this.pickup('Kicker charged!',now);
+    else if(name==='rail' && e?.bridge)this.pickup('Locked on!',now);
+    else if(name==='railPop')this.pickup(e.sweet?'Perfect pop!':'Kick out!',now);
     else if(name==='transfer')this.pickup(e.steps===2?'Double transfer!':e.distance+' m transfer!',now);
     else if(name==='linked' && !e.complete)this.pickup(e.count+' walls linked!',now);
     else if(name==='pipePop' && e.perfect)this.pickup('Perfect pop!',now);
@@ -122,7 +130,7 @@ export class HUD {
     this.mapLanes=[...svg.querySelectorAll('g')];
   }
   cityMap(r) {
-    const p=r.pipe,t=r.air?.transfer;
+    const p=r.pipe,t=r.air?.transfer||r.grind?.incoming?.transfer;
     const state=[p.lane,t?.to,p.visited.size,p.direction].join(',');
     if(this.mapState!==state) {
       this.mapState=state;
@@ -139,7 +147,7 @@ export class HUD {
     dot.setAttribute('cx',(90+r.x/2).toFixed(2));
     dot.setAttribute('cy',(34-13*Math.min(1,r.h/PIPE.radius)-15*Math.sqrt(p.height/PIPE.boostedMax)).toFixed(2));
   }
-  pipe(r) {
+  pipe(r,k) {
     const p=r.pipe;
     const n=p.hits,air=!!r.air;
     const wall=Math.min(n+1,p.walls);
@@ -156,9 +164,13 @@ export class HUD {
       $('pipeGuide').style.opacity=p.direction?'1':'0';
     }
     const rising=air && r.vh>0 && p.height===p.peak;
-    put($('heightLabel'),rising?'Above lip':air?'Peak air':n?'Last air':'Above lip');
-    put($('heightValue'),(air?p.peak:p.lastPeak).toFixed(1));
-    const moves=p.moves+(r.air?.combo||0);
+    const grind=r.rail?.bridge && r.grind;
+    const line=r.air?.approach;
+    const queued=p.armed || !!(k.grind && (!p.direction||p.hasLane()));
+    const ready=grind && grind.progress>=GOLD_START;
+    put($('heightLabel'),grind?'Grind':rising?'Above lip':air?'Peak air':n?'Last air':'Above lip');
+    put($('heightValue'),(grind?grind.distance:air?p.peak:p.lastPeak).toFixed(1));
+    const moves=p.moves+(grind?grind.incoming.combo+1+grind.moves.length+grind.spin.count:r.air?.combo||0);
     show($('pipeCombo'),moves>0);
     if(moves){
       put($('linkCount'),p.streak?p.streak+(p.streak===1?' wall':' walls'):'Combo');
@@ -166,18 +178,38 @@ export class HUD {
     }
     const cue=$('pumpCue');
     const option=air?p.transferOption(r):0;
-    const hints=this.settings.hints && !p.ending && (air?option>0:p.pop!==2);
+    const canAim=p.multi && (!p.direction || p.canCatch(r));
+    const offer=canAim && !line && !grind && !queued && (air?option>0:!p.sweetSpot);
+    const hints=this.settings.hints && !p.ending && (grind || (air?option>0||line||canAim:p.pop!==2));
     show(cue,hints);
+    show($('grindOffer'),offer && !this.touch);
+    show($('railTrack'),!!grind);
+    if(grind)fill($('railTrack'),grind.progress);
+    this.grindButton.classList.toggle('aim',!!(canAim && hints && !queued));
+    this.grindButton.classList.toggle('active',!!(grind || line || (queued && !air)));
+    this.spans[7].classList.toggle('ready',!!(grind || line || (queued && !air)));
     if(this.touch)this.arrows.forEach((el,i)=>el.classList.toggle('aim',
-      hints && (option || (p.multi?p.hasLane():!p.pumped)) && p.direction===i*2-1));
+      !!(hints && !grind && !line && (option || (p.multi?p.hasLane():!p.pumped)) && p.direction===i*2-1)));
     if(!hints)return;
     const side=p.direction>0?'right':'left',arrow=p.direction>0?'→':'←';
     const popKey=this.touch?'Pop':'Space';
     let state,button,action;
-    if(p.multi && air) {
+    if(grind){
+      state=ready?'gold':'grinding';
+      button=popKey;
+      action=ready?'Pop now!':'Pop on gold';
+    } else if(line) {
+      state=r.air.charged?'charged':'charge';
+      button=r.air.charged?'✓':this.touch?'Charge':'Space';
+      action=r.air.charged?'Kicker ready':'Charge kicker';
+    } else if(p.multi && air && canAim && !option) {
+      state='grind';button=this.touch?'Grind':'G';action='Catch rail';
+    } else if(p.multi && air) {
       state=option===2?'skip':side;
       button=arrow;
       action=(option===2?'Tap again · Skip to ':'Tap to pipe ')+(p.lane+1+p.direction*option);
+    } else if(p.multi && queued && !p.sweetSpot) {
+      state='armed';button='✓';action=p.direction?'Rail to pipe '+(p.lane+1+p.direction):'Rail lined up';
     } else if(p.multi && !p.direction) {
       state='start';button='← →';action='Hold to transfer';
     } else if(p.multi && !p.sweetSpot && p.hasLane()) {
@@ -195,7 +227,7 @@ export class HUD {
       this.cue=cue.dataset.cue=state;
       put(cue.firstElementChild,button);
     }
-    put(cue.lastElementChild,action);
+    put($('cueText'),action);
   }
   update(r,k) {
     const time=r.time;
@@ -218,9 +250,10 @@ export class HUD {
       $('hud').classList.toggle('pipe',this.pipeMode);
       $('distance').classList.toggle('endless',!!r.pipe?.endless);
       $('distance').querySelector('use').setAttribute('href',r.pipe?.endless?'#i-infinity':city?'#i-city':r.pipe?'#i-pipe':'#i-peak');
+      this.spans[7].hidden=!city;
       this.spans[0].lastChild.textContent=city?' Transfer':r.pipe?' Pump':' Carve';
     }
-    if(r.pipe)this.pipe(r);
+    if(r.pipe)this.pipe(r,k);
     else {
       fill(this.progress,Math.min(1,r.s/r.course.length));
       put($('distanceText'),Math.max(0,Math.ceil((r.course.length-r.s)/10)*10).toLocaleString('en-US')+' m');
@@ -249,16 +282,17 @@ export class HUD {
         $('trick').hidden=true;
         if(this.settings.hints) {
           tip=this.touch?'Hold Wild for tricks':key('B')+' Wild tricks';
-          if(!a.boosted)tip+=this.touch?'  ·  Tap Boost':'  ·  '+key('Space')+' Air boost';
+          if(!a.boosted && !a.approach)tip+=this.touch?'  ·  Tap Boost':'  ·  '+key('Space')+' Air boost';
         }
       }
       this.holdUntil=0;
     } else if(r.rail) {
-      const base=r.rail.curve?'Rainbow slide':'Boardslide';
+      const base=r.rail.bridge?r.rail.name:r.rail.curve?'Rainbow slide':'Boardslide';
       const parts=grindParts(r.grind,true);
-      const distance=Math.floor(Math.max(0,r.s-r.rail.s))+' m';
-      const label=parts.length?parts.slice(-2).join(' + '):base;
-      this.popup(label,parts.length?base+'  ·  '+distance:distance,'',true);
+      const distance=Math.floor(r.grind.distance??Math.max(0,r.s-r.rail.s))+' m';
+      const label=parts.length?parts.slice(-2).join(' + '):r.rail.bridge?'Boardslide':base;
+      const exit=r.rail.bridge?(r.grind.outFlip==='front'?'Frontflip':'Backflip')+' ready':'';
+      this.popup(label,parts.length||exit?base+'  ·  '+distance:distance,exit,true);
     } else if (this.holdUntil<=time) {
       $('trick').hidden=true;
       if(this.flashUntil>time) this.popup('Rush!', 'Double points','',true);
@@ -271,7 +305,8 @@ export class HUD {
     }
     const help=this.settings.hints && (!!a || !!r.rail || !!r.pipe || time<(this.settings.plays===0?30:10));
     $('keyline').style.opacity=help?'1':'0';
-    const ready=!!a && !a.boosted;
+    const charging=!!a?.approach;
+    const ready=!!a && (charging?!a.charged:!a.boosted);
     const jump=this.jumpButton;
     const grinding=!!r.rail;
     if(this.grinding!==grinding) {
@@ -283,14 +318,15 @@ export class HUD {
       });
     }
     const pop=grinding || !!r.pipe;
-    const now=ready || (!a && r.pipe?.sweetSpot && r.pipe.pop!==2);
+    const now=ready || (r.rail?.bridge ? r.grind.progress>=GOLD_START : !a && r.pipe?.sweetSpot && r.pipe.pop!==2);
+    const space=charging?(ready?'Charge':'Ready'):ready?(this.touch?'Boost':'Air boost'):a?'Used':pop?'Pop':'Jump';
     if(this.touch) {
-      put(jump,ready?'Boost':a?'Used':pop?'Pop':'Jump');
+      put(jump,space);
       jump.classList.toggle('ready',!!now);
     } else {
-      put($('spaceLabel'),ready?'Air boost':a?'Used':pop?'Pop':'Jump');
+      put($('spaceLabel'),space);
       this.spans[1].classList.toggle('ready',!!now);
-      const actions=[k.left||k.right,k.jump,k.spin,k.flip,k.grab,k.front,k.wild];
+      const actions=[k.left||k.right,k.jump,k.spin,k.flip,k.grab,k.front,k.wild,k.grind];
       this.spans.forEach((span,i)=>span.classList.toggle('held',!!actions[i]));
     }
   }

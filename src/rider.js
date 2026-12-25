@@ -198,8 +198,8 @@ export class Rider {
     const up = (c.slope(r.s+1)-c.slope(r.s-1))*.5;
     let lip=0;
     if (ramp) lip=ramp.height*(1.75+1.5*(r.s-ramp.s)/ramp.len)/ramp.len;
-    if(r.rail)lip=(railHeight(r.rail,r.s+.16)-railHeight(r.rail,r.s-.16))/.32;
-    const pitch = half ? Math.atan(up)+(a?Math.cos(half.angle)*clamp(r.vh*.013,-.1,.39):0) :
+    if(r.rail && !half)lip=(railHeight(r.rail,r.s+.16)-railHeight(r.rail,r.s-.16))/.32;
+    const pitch = r.rail?.bridge ? grind.pitch : half ? Math.atan(up)+(a?Math.cos(half.angle)*clamp(r.vh*.013,-.1,.39):0) :
       a ? clamp(r.vh*.023,-.24,.32) : Math.atan(up+lip);
     this.slide = damp(this.slide, r.rail?1:0,19,dt);
     this.rise = damp(this.rise, a ? 1:0,14,dt);
@@ -224,7 +224,9 @@ export class Rider {
     const yaw = (half?1.78-r.turn*1.29:2.01-r.turn*.97) + .085*Math.sin(r.time*1.6) + r.brake*.78;
     const tilt=half?.angle||0;
     this.root.position.set(c.center(r.s)+r.x-.066*Math.sin(tilt),c.slope(r.s)+r.h+.056*Math.cos(tilt),-r.s);
-    this.root.rotation.y = -heading;
+    // The gap rail curves across the slope. Turn the whole pose with it,
+    // including presses and handplants, then release the edge on pop.
+    this.root.rotation.y = -heading+(grind?.yaw || (a?.railYaw ? a.railYaw*Math.exp(-10*a.t) : 0));
     this.slope.rotation.x = this.tilt;
     this.roll.rotation.z = this.lean;
     const roll=id==='barrel' ? phase : id==='vortex'?phase*2:0;

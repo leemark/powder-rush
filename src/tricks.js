@@ -39,16 +39,26 @@ export function rotationName(a,live=false) {
   if(s) return (rev===0?'BS ':rev===s?'FS ':'Revert ')+degrees;
   return '';
 }
+export function trickScore(a) {
+  const spin=a.spin.count, flip=a.flip.count;
+  const categories=Number(spin>0)+Number(flip>0)+Number(a.grabs.length>0)+Number(a.tricks.length>0);
+  const railStyle=(a.entry?.points||0)+(a.entry?.count && categories?165:0);
+  const variety = railStyle + Math.max(0,categories-1)*130 + Math.max(0,a.grabs.length-1)*100;
+  const rewind=flip>a.flip.positive && a.flip.positive>0;
+  return spin*155+flip*215+a.specialPoints+a.gripTime*108+(a.grip?90:0)+variety+(rewind?280:0);
+}
+
 export function comboParts(a,live=false) {
-  const parts=[];
+  const parts=a.transfer?.rail && a.entry ? [...a.entry.parts]:[];
   const rotation=rotationName(a,live);
   if(rotation)parts.push(rotation);
-  if(a.transfer)parts.push(a.transfer.steps===2?'Double transfer':'Transfer');
+  // A rail transfer is credited on the flight out, once the rail moves are known.
+  if(a.transfer && !a.approach)parts.push(a.transfer.steps===2?'Double transfer':'Transfer');
   if(a.alley)parts.push('Alley-oop');
-  if(a.entry)parts.push(...a.entry.parts);
+  if(a.entry && !a.transfer?.rail)parts.push(...a.entry.parts);
   parts.push(...a.grabs,...a.tricks.map(t=>t.name));
   if (live && a.special) parts.push(a.special.name);
-  if(!parts.length)parts.push(({pipe:'Wall air',rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]);
+  if(!parts.length && !a.approach)parts.push(({pipe:'Wall air',rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]);
   return parts;
 }
 // Keep the main rotation visible on the short in-run label. The replay
@@ -66,6 +76,11 @@ export function summary(parts) {
 }
 export function moveName(a,live=false) {
   const parts=summary(comboParts(a,live));
+  if(a.entry && a.transfer?.rail) {
+    const exit=rotationName(a,live)||a.special?.name||a.tricks.at(-1)?.name;
+    const rail=a.transfer.rail.name;
+    return exit?rail+' + '+exit:rail+' transfer';
+  }
   const all=parts.join(' + ');
   if(all.length<=29 || parts.length===2)return all;
   const last=parts[parts.length-1];

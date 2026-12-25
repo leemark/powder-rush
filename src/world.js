@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bannerTexture } from './pipe-park.js';
+import { guideRail } from './rail-park.js';
 import { SoftwareRenderer } from './software.js';
 import { Rider } from './rider.js';
 import { buildSection, finishSign, snowSurface, SECTION } from './scenery.js';
@@ -172,17 +173,34 @@ export class Mountain {
     sky.offset.set((1-width)*.5+clamp(heading*.105,-(1-width)*.48,(1-width)*.48),1-height-.131+(vertical+.397)*.63);
     this.placeShadow(r,curve);
   }
+  syncRail(r) {
+    const rail=r.rail?.bridge?r.rail:r.air?.transfer?.rail;
+    if(rail===this.litRail)return;
+    if(this.line){
+      this.scene.remove(this.line);
+      this.line.geometry.dispose();
+      this.line=null;
+    }
+    this.litRail=rail;
+    if(rail){
+      this.line=guideRail(r.course,rail,this.park.static);
+      this.scene.add(this.line);
+    }
+  }
   pipeCamera(r,follow) {
     const {camera,sky,aspect}=this;
     const {course:c,s,x,pipe:p}=r;
     const normal=Math.sin(p.angle);
     const motion=this.settings.lowMotion?0:1;
     const tall=smooth(clamp(p.height/19,0,1));
-    const crossing=r.air?.transfer;
+    const grinding=r.rail?.bridge;
+    const crossing=grinding?r.grind.incoming.transfer:r.air?.transfer;
+    const onLine=follow('onLine',grinding?1:0,10);
     // Once the camera starts moving into the next pipe, a late boost
     // should keep the receiving wall in sight throughout the extra hang.
-    const drop=this.cameraState.drop=crossing?
-      Math.max(this.cameraState.drop||0,1-smooth(clamp((r.remainingAir-.065)/.86,0,1))):0;
+    const drop=this.cameraState.drop=grinding?r.grind.progress*.44:
+      crossing && !r.air.approach?
+        Math.max(this.cameraState.drop||0,1-smooth(clamp((r.remainingAir-.065)/.86,0,1))):0;
     const outside=crossing ? p.direction*(1-2*drop) : clamp((x-p.offset)/PIPE.rim,-1,1);
     const wall=outside*outside;
     const opening=motion*(1-smooth(clamp((r.time-.32)/1.45,0,1)));
@@ -196,12 +214,15 @@ export class Mountain {
     const intro=p.multi && motion ? 1-smooth(clamp((r.time-.25)/1.03,0,1)) : 0;
     if(p.multi)this.horizon.set(105+70*intro,171+62*intro);
     const fly=follow('fly',crossing?1:0,7)*motion;
-    const retreat=6.45-wall*.91+opening*3.9+Math.max(0,1.25-aspect)*2.3+62*intro**1.6-fly*.24;
-    const aim=crossing?p.direction*mix(-.52-.45*swing,.39,drop):outside*(-.45*wall+swing*1.22);
+    const retreat=6.45-wall*.91+opening*3.9+Math.max(0,1.25-aspect)*2.3+62*intro**1.6-fly*.24-onLine*.69;
+    const aim=grinding?p.direction*(-.31-.21*Math.sin(Math.PI*r.grind.progress)):crossing?p.direction*mix(-.52-.45*swing,.39,drop):outside*(-.45*wall+swing*1.22);
     const azimuth=follow('yaw',aim-r.turn*.113*motion,8);
     const xt=x-normal*.61;
     const yt=c.slope(s)+r.h+.68*Math.cos(p.angle);
-    const elevation=.615+span*(motion?.219:.08)-wall*.037+intro*.16+fly*.062;
+    // Keep the boom above the high point behind the rider in deep
+    // troughs. The other two shapes get a lower view along the steel.
+    const dip=crossing?.rail?.shape===1||crossing?.rail?.shape===3;
+    const elevation=.615+span*(motion?.219:.08)-wall*.037+intro*.16+fly*.062+onLine*(dip?.239:-.164);
     const loft=follow('lift',elevation,10);
     const lead=follow('follow',r.turn*.119-.075*outside*wall,6)*motion;
     camera.position.set(xt+Math.sin(azimuth)*retreat,yt+Math.tan(loft)*retreat,-s+Math.cos(azimuth)*retreat);
@@ -219,8 +240,8 @@ export class Mountain {
     const {course:c,s}=r;
     const cx=c.center(s)+r.x;
     if(r.pipe){
-      this.shadow.visible=!r.air;
-      if(r.air)return;
+      this.shadow.visible=!r.air && !r.rail;
+      if(!this.shadow.visible)return;
       const a=r.pipe.angle;
       const pitch=Math.atan((c.slope(s+1)-c.slope(s-1))*.5);
       this.shadow.position.set(cx-Math.sin(a)*.055,c.slope(s)+r.h+Math.cos(a)*.06,-s);
@@ -261,6 +282,7 @@ export class Mountain {
   renderReplay(r,t,angle,side,transfer) {
     const {course:c,s}=r;
     this.track(c,s,true);
+    this.syncRail(r);
     const curve=Math.atan((c.center(s+2)-c.center(s-2))*.25);
     this.placeShadow(r,curve);
     // A large dt resolves the pose from the recorded sample alone, so the
@@ -284,7 +306,20 @@ export class Mountain {
     const lean=r.pipe?.angle||0;
     const x=c.center(s)+r.x-.78*Math.sin(lean),y=c.slope(s)+r.h+.85*Math.cos(lean);
     const height=(angle===2?2.52:.7+.78*Math.cos(spin))+(r.pipe?1.15*r.pipe.height/(r.pipe.height+9):0);
-    camera.position.set(x+Math.sin(direction)*d,y+height,-s+Math.cos(direction)*d);
+    // Orbit above the rim through the dips. Keep the camera radius fixed
+    // and derive the clearance from position, even if the clip is scrubbed.
+    let reach=d, lift=height;
+    if(transfer?.rail){
+      const line=transfer.rail;
+      const gap=smooth(clamp(1+Math.min(s-line.s,line.s+line.len-s)/11,0,1));
+      const depth=smooth(clamp((PIPE.radius+.85-r.h)/3.6,0,1));
+      const deep=line.shape===1||line.shape===3;
+      const pitch=mix(Math.atan2(height,d),deep?.71+.28*depth:.38+.28*depth,gap);
+      const boom=Math.hypot(d,height);
+      reach=boom*Math.cos(pitch);
+      lift=boom*Math.sin(pitch);
+    }
+    camera.position.set(x+Math.sin(direction)*reach,y+lift,-s+Math.cos(direction)*reach);
     camera.lookAt(x,y-.06,-s);
     camera.fov=angle===2?51:47;
     camera.updateProjectionMatrix();
@@ -296,6 +331,8 @@ export class Mountain {
   }
   event(r,name,e) {
     const fx=this.spray;
+    if(name==='rail' && r.rail?.bridge)fx.spray(r,43,1.26,'rail');
+    if(name==='railPop')fx.spray(r,e.sweet?69:33,1.25,'rail');
     if(name==='land') fx.spray(r,e.big?89:55,e.big?1.42:1.04);
     if(name==='jump') fx.spray(r,29,.97);
     if(name==='crash') fx.spray(r,150,1.79);
@@ -310,6 +347,7 @@ export class Mountain {
   }
   render(r,dt) {
     this.track(r.course,r.s);
+    this.syncRail(r);
     this.pose(r,dt);
     this.rider.update(r,dt);
     this.collect.update(r);

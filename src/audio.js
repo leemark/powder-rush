@@ -134,6 +134,11 @@ export class Sound {
       case 'airBoost':
         this.swish(818,6110,.52,.33);
         this.beep(134,890,.31,.13,0,'triangle');this.beep(369,960,.43,.064,.048);break;
+      case 'railAim': this.swish(260,2900,.41,.21);this.beep(320,980,.18,.07,0,'triangle');break;
+      case 'railCharge': this.swish(500,6300,.55,.24);this.beep(190,1200,.43,.064);break;
+      case 'railPop':
+        this.beep(1890,440,.13,.093);this.swish(320,info.sweet?7100:4000,.48,.34);
+        if(info.sweet)this.beep(170,1330,.29,.078,.039,'triangle');break;
       case 'rail': this.beep(1870,890,.23,.1);this.swish(6410,3025,.18,.18);break;
       case 'land':
         this.swish(2800,180,.46,.4);this.beep(134,46,.21,info.big?.24:.16);

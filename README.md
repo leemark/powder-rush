@@ -2,11 +2,24 @@
 
 [Play in a browser](https://leemark.github.io/powder-rush/) · [Play Pipe City](https://leemark.github.io/powder-rush/#pipe-city) · [Ride the Halfpipe](https://leemark.github.io/powder-rush/#halfpipe) · [Start on Big Air](https://leemark.github.io/powder-rush/#big-air)
 
-Powder Rush is a downhill snowboarding game with forgiving landings, rails, wall hits and midair tricks. Choose from six trails, including a mellow daytime park, a moonlit halfpipe and five parallel pipes over a city at sunset. Big Air has 16 oversize jumps down the middle, so you can work on tricks without steering between obstacles.
+Powder Rush is a downhill snowboarding game with forgiving landings, rails, wall hits and midair tricks. Choose from six trails, including a mellow daytime park, a moonlit halfpipe and five parallel pipes linked by grind rails over a city at sunset. Big Air has 16 oversize jumps down the middle, so you can work on tricks without steering between obstacles.
 
 ## Pipe City
 
 [Open Pipe City](https://leemark.github.io/powder-rush/#pipe-city) and press **Enter** to ride 20 walls. You start in the middle of five halfpipes. The yellow dot follows your board on the map. Land in all five pipes for a bonus.
+
+### Ride the gap rails
+
+Hold **G + B** for an easy line through all five pipes. Your rider aims at the glowing rail, chains wild tricks, does a handplant and backflips into the next pipe. Keep holding through the outside walls to turn around and carry the combo back across.
+
+- **Tap G** once to catch one rail. Tap it again on the snow to cancel. Choose your first side with **←** or **→**. You can also catch a rail early in the jump while the Grind prompt is visible.
+- **Tap Space** on the way to the rail to charge the kicker. On the rail, add **Z** for spins, **B** for a handplant, **C** for a grab slide, **X** for a tail press or **V** for a nose press.
+- **Tap Space on gold** for extra height, jump off early, or let the kicker send you automatically. A nose press queues a frontflip. A tail press or a plain slide gives you a backflip. Once airborne you can boost with **Space** again.
+- Try **Sky Arch**, **Riptide**, **Switchback** and **Double Dip** in either direction. Land in the next pipe to bank both flights and the grind as one combo. Press **Y** to replay the whole crossing or **T** for a demo.
+
+### Air transfers
+
+Release **G** between walls to go straight for the next lip.
 
 1. Hold **→ + B**. The board clears the 20-metre gap from pipe 3 to 4, does wild tricks and carries you toward pipe 5. Keep holding **B** to trick off the outside wall. When you turn back, switch to **←**.
 2. Each transfer counts as a move. Layer on **Z** for spins and **X** or **V** for flips. Press **Space** at the blue line to pop higher and again in the air for a boost.
@@ -41,7 +54,8 @@ The height display measures air above the lip. The moving dot marks your positio
 | ← → or A D | Carve, pump, transfer in Pipe City or switch trails in the menu |
 | ↑ ↓ or W S | Tuck for speed or brake |
 | Space | Ollie, pop off a rail or add lift on a ramp or pipe wall |
-| Space in the air | Get one extra boost per jump |
+| G | In Pipe City, tap for one rail or hold to chain rail transfers |
+| Space in the air | Charge the kicker when approaching a gap rail, otherwise boost once per jump |
 | Z or J | Spin. Steer left for the opposite direction |
 | X or K | Backflip |
 | V or I | Frontflip |
@@ -54,7 +68,7 @@ The height display measures air above the lip. The moving dot marks your positio
 | R | Restart the run |
 | F / M | Toggle full screen / sound |
 
-Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Tap for one move or hold to repeat. On downhill trails, release a trick key after landing to use it again on the next jump. On both halfpipe trails, you can hold it across walls or tap it above the blue line to start the move at takeoff.
+Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City adds **Grind**. The jump button changes to **Charge** on the approach and **Pop** during the grind. Tap for one move or hold to repeat. On downhill trails, release a trick key after landing to use it again on the next jump. On both halfpipe trails, you can hold it across walls or tap it above the blue line to start the move at takeoff.
 
 ### Tricks
 
@@ -97,12 +111,13 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, previews, replay controls, older saved scores, single and multi-pipe runs, transfers, endless records and offline play.
+The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, previews, replay controls, older saved scores, single and multi-pipe runs, direct and rail transfers, gold pops, endless records and offline play.
 
 ## How it works
 
 - `src/course.js` defines the six courses and the shared collision surfaces.
 - `src/pipe.js` handles wall transitions, pumps, launch energy, airborne transfers and wall streaks. `src/pipe-park.js` uses the same circular profile to draw the halfpipe and streams new sections as you ride.
+- `src/gap-rails.js` defines the transfer paths and approach speeds. `src/rail-park.js` draws the steel, support posts and illuminated route from the same curves the board follows.
 - `src/ride.js` runs the fixed 120 Hz downhill simulation. `src/tricks.js` advances independent spin, flip, grab and special animations.
 - `src/world.js`, `src/scenery.js`, `src/rider.js` and `src/effects.js` render the 3D course. `src/software.js` provides a CPU renderer for machines without accelerated WebGL.
 - `src/guide.js` reuses the rider in the Trick Book. `src/replay.js` records short pose sequences and controls playback.

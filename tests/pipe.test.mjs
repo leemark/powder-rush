@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PIPE, pipeProfile, makeCourse, rankFor, trails } from '../src/course.js';
 import { Ride, FIXED } from '../src/ride.js';
+import { BAY, ENTRY_SPEED, GOLD_START, gapRail, railPoint } from '../src/gap-rails.js';
 import { Highlights } from '../src/replay.js';
 
 const pipeIndex=trails.findIndex(c=>c.pipe);
@@ -389,4 +390,256 @@ test('late boosts on double transfers never overshoot, even deep into an endless
   assert.equal(p.streak,32);
   assert.ok(p.doubles>10 && !r.finished);
   assert.equal(city().p.walls,20);
+});
+
+test('all four rail profiles span each gap in both directions and clear the recessed deck',()=>{
+  const {course:c}=city();
+  const shapes=new Set();
+  for(let gap=0;gap<c.pipes-1;gap++){
+    for(let slot=0;slot<4;slot++){
+      const a=gapRail(c,gap,slot,1), b=gapRail(c,gap,slot,-1);
+      shapes.add(a.name);
+      assert.ok(a.s>=slot*BAY && a.s+a.len<(slot+1)*BAY);
+      assert.deepEqual(railPoint(a,0),{x:a.x,h:PIPE.radius,s:a.s});
+      assert.deepEqual(railPoint(a,.5),railPoint(b,.5));
+      assert.equal(railPoint(a,1).x,b.x);
+      assert.ok(railPoint(a,1).h>PIPE.radius);
+      for(let n=0;n<=120;n++){
+        const point=railPoint(a,n/120), mirror=railPoint(b,n/120);
+        assert.ok(Math.abs(point.x+mirror.x-2*a.mid)<1e-8);
+        assert.equal(point.h,mirror.h);
+        assert.ok(point.x>c.centers[gap]+PIPE.rim && point.x<c.centers[gap+1]-PIPE.rim);
+        assert.ok(point.h>c.bank(point.x)+2);
+      }
+    }
+  }
+  assert.equal(shapes.size,4);
+});
+
+test('one G tap links takeoff, grind and an automatic flip into a single landing on either side',()=>{
+  for(const dir of [-1,1]){
+    const {p,r,scores,events,until}=city();
+    r.press(dir<0?'left':'right');
+    r.press('grind');
+    until(()=>r.air?.approach);
+    const rail=r.air.transfer.rail;
+    assert.equal(rail.dir,dir);
+    assert.equal(p.transferOption(r),0);
+    until(()=>r.rail);
+    assert.equal(r.speed,ENTRY_SPEED);
+    assert.equal(r.x,rail.x);
+    assert.equal(r.s,rail.s);
+    assert.equal(p.hits,0);
+    assert.equal(p.lane,2);
+    assert.equal(p.visited.size,1);
+    until(()=>r.air?.entry);
+    assert.equal(scores.length,0);
+    assert.equal(r.stats.rails,0);
+    assert.equal(r.air.transfer.rail,rail);
+    assert.equal(r.air.entry.sweet,false);
+    assert.equal(p.transferOption(r),0);
+    assert.equal(p.canCatch(r),false);
+    until(()=>p.hits===1);
+    assert.equal(p.lane,2+dir);
+    assert.equal(p.transfers,1);
+    assert.equal(p.streak,1);
+    assert.equal(r.combo,1);
+    assert.equal(p.moves,3);
+    assert.equal(r.stats.rails,1);
+    assert.equal(r.stats.flips,1);
+    assert.ok(p.railDistance>rail.len);
+    assert.deepEqual(scores[0].parts,[rail.name,'Backflip','Transfer']);
+    assert.equal(scores[0].clean,true);
+    assert.deepEqual(events.filter(n=>['jump','rail','railPop','land','score'].includes(n)),
+      ['jump','rail','railPop','land','score']);
+    until(()=>r.air);
+    assert.ok(!r.air.transfer,'a tap should only take one rail');
+  }
+});
+
+test('a late rail choice redirects a rising transfer, respects a committed skip and can be cancelled on snow',()=>{
+  const {p,r,until}=city();
+  r.press('grind');
+  assert.ok(p.armed);
+  r.press('grind');
+  assert.ok(!p.armed);
+  until(()=>r.air?.transfer && r.air.t>.22,{right:true});
+  assert.ok(!r.air.approach && p.canCatch(r));
+  const {x,s,vx}=r;
+  r.press('grind');
+  assert.ok(r.air.approach);
+  assert.deepEqual([r.x,r.s,r.vx],[x,s,vx]);
+  until(()=>p.hits===1);
+  assert.equal(p.lane,3);
+  assert.equal(r.stats.rails,1);
+  const next=city();
+  next.until(()=>next.p.transferOption(next.r)===2,fullSend);
+  next.r.press(next.p.direction>0?'right':'left');
+  assert.equal(next.r.air.transfer.steps,2);
+  next.r.press('grind');
+  assert.ok(!next.r.air.approach);
+  assert.equal(next.r.air.transfer.steps,2);
+  const solo=setup();
+  solo.r.press('grind');
+  solo.until(()=>solo.r.air,{grind:true,right:true});
+  assert.ok(!solo.r.air.transfer);
+});
+
+test('rail timing rewards gold pops and charging, with a normal air boost still available after release',()=>{
+  const attempt=(progress,charge=false)=>{
+    const {p,r,scores,until,events}=city();
+    r.press('grind');
+    until(()=>r.air);
+    if(charge){
+      r.press('jump');r.press('jump');
+      assert.equal(events.filter(n=>n==='railCharge').length,1);
+      assert.equal(r.stats.boosts,0);
+    }
+    until(()=>r.grind && r.grind.progress>=progress);
+    r.press('jump');
+    until(()=>r.air);
+    assert.equal(r.air.entry.sweet,progress>=GOLD_START);
+    const velocity=r.vh;
+    until(()=>p.hits);
+    assert.equal(p.railPops,progress>=GOLD_START?1:0);
+    return {velocity,score:scores[0].pts};
+  };
+  const early=attempt(.38),gold=attempt(GOLD_START),charged=attempt(GOLD_START,true);
+  assert.ok(early.velocity<gold.velocity && gold.velocity<charged.velocity);
+  assert.ok(early.score<gold.score && gold.score<charged.score);
+  const {p,r,until}=city();
+  r.press('grind');
+  until(()=>r.air?.entry && r.air.t>.5);
+  r.press('jump');
+  until(()=>r.stats.boosts);
+  r.press('jump');
+  until(()=>p.hits);
+  assert.equal(r.stats.boosts,1);
+  assert.equal(p.lane,3);
+});
+
+test('grind contact and airtime survive in a single clip with the moves in order',()=>{
+  const {r,p,clips,scores,until,events}=city(false,true);
+  const keys={grind:true,wild:true,spin:true};
+  until(()=>r.grind,keys);
+  r.press('front');
+  until(()=>r.grind.progress>=.76,keys);
+  r.press('jump');
+  until(()=>p.hits,keys);
+  until(()=>!clips.remaining);
+  const {parts,wall,moves,frames,time}=clips.last;
+  assert.equal(scores.length,1);
+  assert.equal(clips.best,clips.last);
+  assert.equal(events.filter(n=>n==='jump').length,1);
+  assert.equal(parts.filter(name=>name==='Transfer').length,1);
+  assert.match(parts.join(' + '),/Orbit.*Sky arch.*Rail 720.*Nose press.*Handplant.*Misty.*Transfer/);
+  assert.equal(wall.rail.railMoves,5);
+  assert.equal(r.stats.railTricks,5);
+  assert.equal(moves,r.stats.tricks);
+  assert.equal(moves,p.moves);
+  assert.equal(moves,r.stats.spins+r.stats.flips+r.stats.specials+r.stats.railTricks+1);
+  assert.ok(Math.abs(time-r.stats.airTime)<1e-6);
+  const start=frames.findIndex(f=>f.rail), end=frames.findLastIndex(f=>f.rail);
+  assert.ok(start>0 && end>start);
+  assert.ok(frames[start-1].air && frames[end+1].air);
+  assert.equal(frames[0].pipe.lane,2);
+  assert.equal(frames.at(-1).pipe.lane,3);
+  assert.ok(frames[end].grind.distance>27);
+  for(const f of frames.slice(start,end+1)){
+    const target=railPoint(f.rail,f.grind.progress);
+    assert.ok(Math.hypot(target.x-f.x,target.h-f.h,target.s-f.s)<1e-6);
+  }
+  assert.ok(frames.slice(end+1).some(f=>f.air?.flip.sign===-1));
+  assert.ok(Math.abs((end-start+1)*FIXED-wall.rail.railTime)<1e-6);
+});
+
+test('popping deep below the rim finishes an interrupted handplant without falling through the far wall',()=>{
+  const {r,p,until,scores}=city();
+  r.press('left');
+  r.press('grind');
+  until(()=>r.grind && r.grind.progress>=.37);
+  assert.equal(r.rail.name,'Riptide');
+  r.press('wild');
+  r.press('flip');
+  until(()=>r.grind.progress>=.5);
+  assert.ok(r.h<PIPE.radius-3);
+  r.press('jump');
+  until(()=>r.air);
+  assert.ok(r.h<PIPE.radius && r.vh>0 && r.remainingAir>1);
+  assert.equal(p.hits,0);
+  assert.equal(r.air.special.name,'Handstand');
+  assert.ok(!r.air.entry.sweet);
+  until(()=>p.hits);
+  assert.equal(p.lane,1);
+  assert.equal(scores.length,1);
+  assert.ok(scores[0].clean);
+  assert.deepEqual(scores[0].parts,['Riptide','Tail press','Backflip','Transfer','Handstand']);
+  assert.equal(r.h,PIPE.radius);
+  assert.equal(r.vx,0);
+  assert.equal(r.x,r.course.centers[1]+PIPE.rim);
+});
+
+test('holding G and Wild links all 20 walls through four outside turns and 16 grinds',()=>{
+  const {r,p,until,scores}=city();
+  until(()=>r.finished,{grind:true,wild:true},250);
+  assert.equal(p.hits,20);
+  assert.equal(p.bestWalls,20);
+  assert.equal(p.transfers,16);
+  assert.equal(p.visited.size,5);
+  assert.equal(r.stats.rails,16);
+  assert.ok(p.railDistance>16*33);
+  assert.equal(r.stats.jumps,20);
+  assert.equal(p.moves,r.stats.tricks);
+  assert.equal(p.bestPoints,scores.reduce((total,e)=>total+e.pts,0));
+  assert.equal(scores.filter(e=>e.wall.complete).length,1);
+  assert.equal(scores.filter(e=>!!e.wall.rail).length,16);
+  assert.deepEqual(scores.map(e=>e.wall.count),Array.from({length:20},(_,i)=>i+1));
+  assert.equal(new Set(scores.flatMap(e=>e.wall.rail?[e.wall.transfer.rail.name]:[])).size,4);
+  assert.equal(r.combo,10);
+});
+
+test('braking, early exits and boosting in endless mode preserve forward travel and wall contact',()=>{
+  const {r,p,tick}=city(true);
+  const held={grind:true,down:true,wild:true};
+  while(p.hits<28 && r.time<300){
+    const {s,x,h}=r;
+    if(r.grind && r.grind.progress>=(p.hits%5)*.19)r.press('jump');
+    if(r.air?.entry && !r.air.boosted && r.remainingAir<.27)r.press('jump');
+    tick(held);
+    assert.ok(r.s>=s && r.speed>0 && r.speed<=38.01);
+    assert.ok(Math.hypot(r.s-s,r.x-x,r.h-h)<.47);
+    if(!r.air && !r.rail)assert.ok(Math.abs(r.h-r.course.bank(r.x))<1e-5);
+  }
+  assert.equal(p.streak,28);
+  assert.equal(p.transfers,r.stats.rails);
+  assert.ok(r.stats.rails>20 && r.stats.boosts>20);
+  assert.ok(!r.finished);
+});
+
+test('a boosted pop against the Switchback bend turns smoothly and carries Rush to the far lip',()=>{
+  const {p,r,scores,until,tick}=city();
+  r.s=BAY;
+  r.press('grind');
+  until(()=>r.air);
+  r.rush=.1;
+  until(()=>r.grind && r.grind.progress>=.7);
+  assert.equal(r.rail.name,'Switchback');
+  assert.ok(r.vx<0);
+  const before=r.x;
+  r.press('jump');
+  tick();
+  assert.ok(r.air && r.x<before && r.vx<0);
+  until(()=>r.air.t>.15);
+  r.press('jump');
+  while(!p.hits && r.time<15){
+    const x=r.x;
+    tick();
+    assert.ok(Math.abs(r.x-x)<.2);
+    assert.ok(r.x>=PIPE.rim && r.x<=PIPE.rim+PIPE.gap);
+    assert.ok(r.rush>0);
+  }
+  assert.equal(r.stats.boosts,1);
+  assert.equal(p.lane,3);
+  assert.equal(scores[0].multiplier,2);
+  assert.ok(scores[0].clean);
 });

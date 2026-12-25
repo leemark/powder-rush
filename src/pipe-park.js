@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PIPE, pipeProfile, clamp, rng } from './course.js';
 import { Geo, paint, poly, tint } from './geometry.js';
+import { gapBridges } from './rail-park.js';
 
 const {radius,flat,rim,arc}=PIPE;
 const navy='#0c1b49',blue='#3065db',ice='#c9edff',gold='#ffdd09';
@@ -345,5 +346,6 @@ export function pipePark(c,idx,materials,length,pine,lodge) {
     const local={...c,bank,floor:(x,s)=>c.slope(s)+bank(x),flags:c.colors[i],second:c.colors[i]};
     buildLane(local,idx,materials,length,pine,lodge,i,outer,group);
   });
+  gapBridges(c,idx*length,length,materials.static,root);
   return root;
 }
