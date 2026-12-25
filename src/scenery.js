@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, rng, mix, TAU, rampHeight, railHeight } from './course.js';
+import { clamp, rng, mix, TAU, APRON, rampHeight, railHeight } from './course.js';
 import { Geo, tint, rgb, paint, poly } from './geometry.js';
 
 const white='#fffef6', ink='#0b2343', orange='#ff4e16', lemon='#ffdf00';
@@ -200,7 +200,7 @@ function kicker(g,c,o) {
     g.quad(p(l,a,.04),p(r,a,.04),p(r,b,.04),p(l,b,.04),top);
     for(const u of [-1,1]){
       const k=x+u*w*.5;
-      g.quad(p(k,a,.055),p(k,b,.055),point(c,k,b,-.12),point(c,k,a,-.12),
+      g.quad(p(k,a,.055),p(k,b,.055),point(c,k+u*APRON,b,.005),point(c,k+u*APRON,a,.005),
         i===11?lipColor:c.shadeDeep);
       g.quad(p(k,a,.064),p(k-u*.27,a,.064),p(k-u*.27,b,.064),p(k,b,.064),lipColor);
       g.quad(p(k-u*.31,a,.065),p(k-u*.43,a,.065),p(k-u*.43,b,.065),p(k-u*.31,b,.065),white);
@@ -212,6 +212,10 @@ function kicker(g,c,o) {
   const at=(a,b)=>p(a,b,.093);
   for(let i=0;i<(mega?3:2);i++) marker(g,at,x,s-5.56-2.52*i,w*.48,3.58,lipColor);
   for (const side of [-1,1]) pennant(g,c,x+side*(w/2+.28),s-.35,side,lipColor,true);
+  for(const side of [-1,1]){
+    const k=x+side*w*.5;
+    g.tri(point(c,k,s),p(k,s,.055),point(c,k+side*APRON,s),c.shadeDeep);
+  }
   g.quad(p(x-w/2,s,.04),p(x+w/2,s,.04),point(c,x+w/2,s),point(c,x-w/2,s),c.shadeDeep);
 }
 function rail(g,c,o) {
@@ -236,10 +240,10 @@ function rail(g,c,o) {
   // Low, painted entry wedge.
   for(const side of [-1,1]){
     g.quad(point(c,x+side*1.73,s-3.6,.08),point(c,x+side*1.73,s,.08),
-      point(c,x+side*1.13,s,.85),point(c,x+side*1.13,s-3.6,.07),c.shade);
+      point(c,x+side*1.13,s,1.06),point(c,x+side*1.13,s-3.6,.07),c.shade);
   }
   g.quad(point(c,x-1.16,s-3.6,.08),point(c,x+1.16,s-3.6,.08),
-    point(c,x+1.16,s,.86),point(c,x-1.16,s,.86),c.rail);
+    point(c,x+1.16,s,1.06),point(c,x-1.16,s,1.06),c.rail);
 }
 function boost(g,c,o) {
   const {x,s,len,w}=o;
@@ -303,8 +307,8 @@ function gondolas(g,c,s) {
     g.box(...lift(x,.29),1.45,.43,4.7,ink);
   }
   for(let x=-90;x<90;x+=9) {
-    g.pipe(lift(x,0,0),lift(x+9,0,0),.045,ink,3);
-    g.pipe(lift(x,.34,0),lift(x+9,.34,0),.029,ink,3);
+    g.pipe(lift(x,0,0),lift(x+9,0,0),.087,ink,3);
+    g.pipe(lift(x,.34,0),lift(x+9,.34,0),.063,ink,3);
   }
   for(let x=-66;x<65;x+=22)cabin(x);
 }

@@ -15,7 +15,7 @@ export function rng(seed) {
 export const trails = [
   {
     name: 'Bluebird Peak', id: 'peak', level: 'Easy', icon: 'sun',
-    seed: 176, speed: 21, length: 1600, medals: [10000, 30000, 58000],
+    seed: 176, speed: 21, length: 1600, medals: [15000, 45000, 95000],
     snow: '#fbfdff', shade: '#a6c8f5', shadeDeep: '#6284c8', fog: '#accff4',
     tree: '#13486a', rock: '#4d7198', flags: '#ff4d19', second: '#0071ed',
     sky: '#0060ce', rail: '#0758cf', sun: '#fff5dd',
@@ -33,7 +33,7 @@ export const trails = [
   },
   {
     name: 'Ember Pass', id: 'sunset', level: 'Medium', icon: 'sunset',
-    seed: 214, speed: 23, length: 1950, medals: [16000, 44000, 84000],
+    seed: 214, speed: 23, length: 1950, medals: [25000, 65000, 140000],
     snow: '#fff1e4', shade: '#c3b5e8', shadeDeep: '#806cb6', fog: '#efbdc7',
     tree: '#382d67', rock: '#644f77', flags: '#fc3075', second: '#5435bf',
     sky: '#6350b2', rail: '#602392', sun: '#ffce88',
@@ -50,7 +50,7 @@ export const trails = [
   },
   {
     name: 'Aurora Ridge', id: 'aurora', level: 'Expert', icon: 'moon',
-    seed: 537, speed: 25, length: 2300, medals: [20000, 60000, 105000],
+    seed: 537, speed: 25, length: 2300, medals: [40000, 90000, 180000],
     snow: '#b1cefc', shade: '#778ad8', shadeDeep: '#4647a0', fog: '#445098',
     tree: '#121746', rock: '#302862', flags: '#fb3182', second: '#20f3ff',
     sky: '#171951', rail: '#fd357b', sun: '#cacfff',
@@ -132,11 +132,15 @@ export function makeCourse(index = 0) {
   return { ...trail, index, half, center, slope, floor, bank, objects };
 }
 
-export function rampHeight(o, s) {
+// The same beveled cross section drives both the collision surface and mesh.
+export const APRON = 1.65;
+export function rampHeight(o, s, x = o.x) {
   const u = clamp(1 + (s-o.s) / o.len, 0, 1);
-  return o.height * u * (.25 + .75 * u);
+  const edge = clamp((Math.abs(x-o.x) - o.w*.5) / APRON, 0, 1);
+  return o.height * u * (.25 + .75 * u) * (1-edge);
 }
 export function railHeight(o, s) {
+  if(s<o.s) return 1.06 * clamp(1+(s-o.s)/3.6,0,1);
   return 1.06 + (o.curve ? Math.sin(clamp((s - o.s)/o.len,0,1) * Math.PI) * 1.24 : 0);
 }
 export function rankFor(course, points) {

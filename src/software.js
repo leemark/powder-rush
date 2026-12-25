@@ -1,0 +1,289 @@
+// A small rasterizer for machines without accelerated WebGL. It consumes
+// the same Three scene, camera, instance transforms and textures. A shared
+// depth buffer keeps the course, rider and jumps in the same 3D space.
+import * as THREE from 'three';
+import { clamp } from './course.js';
+
+const table = new Uint8Array(4096);
+for (let i=0;i<table.length;i++) {
+  const x=i/(table.length-1);
+  table[i]=Math.round(255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055));
+}
+const srgb = value=>table[Math.min(4095,value*4095|0)];
+const packed = (r,g,b)=> (0xff000000 | b<<16 | g<<8 | r);
+const mix8 = (a,b,w) => (a+((b-a)*w>>8))&255;
+const pixels = (src,w,h)=>{
+  const cvs=document.createElement('canvas');
+  cvs.width=w;cvs.height=h;
+  const ctx=cvs.getContext('2d',{willReadFrequently:true});
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(src,0,0,w,h);
+  return new Uint32Array(ctx.getImageData(0,0,w,h).data.buffer);
+};
+const temp=new THREE.Matrix4(), world=new THREE.Matrix4(), modelView=new THREE.Matrix4();
+const normal=new THREE.Matrix3(),viewLight=new THREE.Vector3(),light=new THREE.Vector3();
+const color=new THREE.Color();
+
+export class SoftwareRenderer {
+  constructor(canvas) {
+    this.ctx=canvas.getContext('2d',{alpha:false});
+    this.canvas=canvas;
+    this.cache=new WeakMap();
+    this.indexed=new WeakMap();
+    this.info={render:{calls:0,triangles:0,frame:0}};
+    this.translucent=[];
+    this.draw=node=>{
+      if(!node.isMesh) return;
+      if(node.isInstancedMesh) {
+        for(let i=0;i<node.count;i++){
+          node.getMatrixAt(i,temp);
+          world.multiplyMatrices(node.matrixWorld,temp);
+          if(node.instanceColor) node.getColorAt(i,color);
+          this.mesh(node,world,node.instanceColor?color:node.material.color);
+        }
+      } else this.mesh(node,node.matrixWorld,node.material.color);
+    };
+  }
+  setSize(w,h) {
+    if (this.width===w && this.height===h)return;
+    this.canvas.width=this.width=w;
+    this.canvas.height=this.height=h;
+    this.image=this.ctx.createImageData(w,h);
+    this.buffer=new Uint32Array(this.image.data.buffer);
+    this.depth=new Float32Array(w*h);
+    this.sky=null;
+  }
+  backdrop(map) {
+    const w=this.width,h=this.height;
+    const sw=Math.ceil(w/map.repeat.x);
+    const sh=Math.ceil(h/map.repeat.y);
+    if(this.sky!==map.image || this.sw!==sw || this.sh!==sh) {
+      this.sky=map.image;
+      this.skyData=pixels(this.sky,sw,sh);
+      this.sw=sw;this.sh=sh;
+    }
+    const x=clamp(Math.round(sw*map.offset.x),0,sw-w);
+    const y=Math.round(sh*(1-map.offset.y-map.repeat.y));
+    const bottom=Math.min(h,sh-y);
+    for(let row=0;row<bottom;row++) {
+      const start=x+Math.max(0,row+y)*sw;
+      this.buffer.set(this.skyData.subarray(start,start+w),row*w);
+    }
+    this.buffer.fill(packed(this.fr,this.fg,this.fb),bottom*w);
+  }
+  render(scene,camera) {
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    this.info.render.frame++;this.info.render.calls=0;this.info.render.triangles=0;
+    this.camera=camera;
+    this.focal=camera.projectionMatrix.elements[5]*.5*this.height;
+    this.fr=srgb(scene.fog.color.r);this.fg=srgb(scene.fog.color.g);this.fb=srgb(scene.fog.color.b);
+    this.near=scene.fog.near;this.span=scene.fog.far-scene.fog.near;
+    this.backdrop(scene.background);
+    this.depth.fill(0);
+    const key=scene.children.find(n=>n.isDirectionalLight);
+    viewLight.copy(key.position).normalize().transformDirection(camera.matrixWorldInverse);
+    this.translucent.length=0;
+    scene.traverseVisible(node=>{
+      if(!node.isMesh)return;
+      if(node.material.transparent)this.translucent.push(node);
+      else this.draw(node);
+    });
+    for(const node of this.translucent)this.draw(node);
+    this.ctx.putImageData(this.image,0,0);
+  }
+  mesh(node,transform,baseColor) {
+    let geom=node.geometry;
+    const mat=node.material;
+    this.additive=mat.blending===THREE.AdditiveBlending;
+    if (geom.index) {
+      if(!this.indexed.has(geom)) this.indexed.set(geom,geom.toNonIndexed());
+      geom=this.indexed.get(geom);
+    }
+    const pos=geom.attributes.position.array, col=geom.attributes.color?.array;
+    const uv=geom.attributes.uv?.array, norms=geom.attributes.normal?.array;
+    const m=modelView.multiplyMatrices(this.camera.matrixWorldInverse,transform).elements;
+    const lit=!!(norms && mat.isMeshLambertMaterial);
+    const n=lit?normal.getNormalMatrix(modelView).elements:null;
+    this.info.render.calls++;this.info.render.triangles+=pos.length/9;
+    this.texture=null;
+    this.opacity=mat.opacity;
+    this.depthWrite=mat.depthWrite;
+    this.alphaTest=mat.alphaTest*255;
+    this.snow=false;
+    if(mat.map && uv) {
+      const source=mat.map.image;
+      this.snow=mat.map.wrapS===THREE.RepeatWrapping;
+      const w=this.snow ? 512:source.width, h=this.snow ? 512:source.height;
+      if (!this.cache.has(source))this.cache.set(source,pixels(source,w,h));
+      this.texture=this.cache.get(source);
+      this.tw=w;this.th=h;
+    }
+    const cr=baseColor.r,cg=baseColor.g,cb=baseColor.b;
+    const width=this.width,height=this.height,hw=width*.5,hh=height*.5;
+    const f=this.focal;
+    const fx=hw/f,fy=hh/f;
+    for(let i=0,j=0;i<pos.length;i+=9,j+=6) {
+      const x0=pos[i],y0=pos[i+1],z0=pos[i+2];
+      const x1=pos[i+3],y1=pos[i+4],z1=pos[i+5];
+      const x2=pos[i+6],y2=pos[i+7],z2=pos[i+8];
+      let az=-m[2]*x0-m[6]*y0-m[10]*z0-m[14];
+      let bz=-m[2]*x1-m[6]*y1-m[10]*z1-m[14];
+      let cz=-m[2]*x2-m[6]*y2-m[10]*z2-m[14];
+      if((az<=.08 && bz<=.08 && cz<=.08) || (az>238 && bz>238 && cz>238))continue;
+      const ax=m[0]*x0+m[4]*y0+m[8]*z0+m[12];
+      const bx=m[0]*x1+m[4]*y1+m[8]*z1+m[12];
+      const cx=m[0]*x2+m[4]*y2+m[8]*z2+m[12];
+      if(ax< -fx*az && bx< -fx*bz && cx< -fx*cz || ax>fx*az && bx>fx*bz && cx>fx*cz) continue;
+      const ay=m[1]*x0+m[5]*y0+m[9]*z0+m[13];
+      const by=m[1]*x1+m[5]*y1+m[9]*z1+m[13];
+      const cy=m[1]*x2+m[5]*y2+m[9]*z2+m[13];
+      if(ay< -fy*az && by< -fy*bz && cy< -fy*cz || ay>fy*az && by>fy*bz && cy>fy*cz)continue;
+      // Perspective projection and trivial clipping. Triangles crossing the
+      // near plane are rare, and use the clipped polygon path below.
+      const crossing=az<=.08||bz<=.08||cz<=.08;
+      const iz=1/az,jz=1/bz,kz=1/cz;
+      const x=hw+ax*f*iz, y=hh-ay*f*iz;
+      const u=hw+bx*f*jz, v=hh-by*f*jz;
+      const q=hw+cx*f*kz, t=hh-cy*f*kz;
+      const area=(u-x)*(t-y)-(q-x)*(v-y);
+      if(!crossing && Math.abs(area)<.23)continue;
+      let power=1;
+      if(lit) {
+        const a=norms[i],b=norms[i+1],d=norms[i+2];
+        light.set(n[0]*a+n[3]*b+n[6]*d,n[1]*a+n[4]*b+n[7]*d,n[2]*a+n[5]*b+n[8]*d).normalize();
+        if(area>0)light.negate();
+        power=.48+.22*light.y+.82*Math.max(0,light.dot(viewLight))+.2*Math.max(0,-light.z);
+      }
+      let r=cr*power,g=cg*power,b=cb*power;
+      if(col) {
+        if(this.snow){
+          r*=(col[i]+col[i+3]+col[i+6])/3;
+          g*=(col[i+1]+col[i+4]+col[i+7])/3;
+          b*=(col[i+2]+col[i+5]+col[i+8])/3;
+        } else {r*=col[i];g*=col[i+1];b*=col[i+2]}
+      }
+      const dist=(az+bz+cz)/3;
+      const a=clamp((dist-this.near)/this.span,0,1),fog=a*a*(3-2*a);
+      const red=Math.round(srgb(r)*(1-fog)+this.fr*fog);
+      const green=Math.round(srgb(g)*(1-fog)+this.fg*fog);
+      const blue=Math.round(srgb(b)*(1-fog)+this.fb*fog);
+      this.red=red;this.green=green;this.blue=blue;
+      this.fill=packed(red,green,blue);
+      this.useTex=!!this.texture && (!this.snow||dist<53);
+      if (crossing) {
+        const points=[[ax,ay,az,uv?.[j]||0,uv?.[j+1]||0],[bx,by,bz,uv?.[j+2]||0,uv?.[j+3]||0],
+          [cx,cy,cz,uv?.[j+4]||0,uv?.[j+5]||0]];
+        this.clip(points);continue;
+      }
+      if(this.useTex) {
+        this.tri(x,y,iz,u,v,jz,q,t,kz,uv[j]*iz,uv[j+1]*iz,uv[j+2]*jz,uv[j+3]*jz,uv[j+4]*kz,uv[j+5]*kz);
+      } else this.tri(x,y,iz,u,v,jz,q,t,kz,0,0,0,0,0,0);
+    }
+  }
+  clip(points) {
+    const verts=[];
+    let last=points[2];
+    for(const current of points){
+      if((current[2]>.08)!==(last[2]>.08)){
+        const k=(.08-last[2])/(current[2]-last[2]);
+        verts.push(current.map((v,i)=>last[i]+k*(v-last[i])));
+      }
+      if(current[2]>.08)verts.push(current);
+      last=current;
+    }
+    const uv = [];
+    const coords = verts.map(([x,y,z,s,t])=>{
+      uv.push(s/z,t/z);
+      return [this.width*.5+this.focal*x/z,this.height*.5-this.focal*y/z,1/z];
+    });
+    for(let i=2;i<coords.length;i++) this.tri(...coords[0],...coords[i-1],...coords[i],uv[0],uv[1],...uv.slice(2*i-2,2*i+2));
+  }
+
+  // Scanline depth and texture coordinates are linear in reciprocal z.
+  tri(x0,y0,z0,x1,y1,z1,x2,y2,z2,u0,v0,u1,v1,u2,v2) {
+    const dx1=x1-x0,dy1=y1-y0,dx2=x2-x0,dy2=y2-y0;
+    const area=dx1*dy2-dx2*dy1;
+    if(Math.abs(area)<.23)return;
+    const minY=Math.max(0,Math.ceil(Math.min(y0,y1,y2)-.5));
+    const maxY=Math.min(this.height,Math.ceil(Math.max(y0,y1,y2)-.5));
+    if(minY>=maxY)return;
+    const dzx=((z1-z0)*dy2-(z2-z0)*dy1)/area;
+    const dzy=(dx1*(z2-z0)-dx2*(z1-z0))/area;
+    const originX=x0,originY=y0;
+    const w=this.width;
+    let dux=0,dvx=0,duy=0,dvy=0;
+    const tex=this.useTex?this.texture:null;
+    if(tex) {
+      dux=((u1-u0)*dy2-(u2-u0)*dy1)/area;
+      dvx=((v1-v0)*dy2-(v2-v0)*dy1)/area;
+      duy=(dx1*(u2-u0)-dx2*(u1-u0))/area;
+      dvy=(dx1*(v2-v0)-dx2*(v1-v0))/area;
+    }
+    let tmp;
+    if(y0>y1){tmp=x0;x0=x1;x1=tmp;tmp=y0;y0=y1;y1=tmp}
+    if(y1>y2){tmp=x1;x1=x2;x2=tmp;tmp=y1;y1=y2;y2=tmp}
+    if(y0>y1){tmp=x0;x0=x1;x1=tmp;tmp=y0;y0=y1;y1=tmp}
+    const left=(x2-x0)/(y2-y0);
+    const top=(x1-x0)/(y1-y0||1);
+    const lower=(x2-x1)/(y2-y1||1);
+    const fill=this.fill, depth=this.depth, buf=this.buffer;
+    const tw=this.tw, th=this.th;
+    const snow=this.snow;
+    const opacity=this.opacity,alphaTest=this.alphaTest,write=this.depthWrite;
+    const r=this.red,g=this.green,b=this.blue;
+    for(let row=minY;row<maxY;row++) {
+      const y=row+.5;
+      const xp=x0+(y-y0)*left;
+      const xq=y<y1?x0+(y-y0)*top:x1+(y-y1)*lower;
+      const x=Math.max(0,Math.ceil(Math.min(xp,xq)-.5));
+      const limit=Math.min(w,Math.ceil(Math.max(xp,xq)-.5));
+      if(limit<=x) continue;
+      const offset=x+.5-originX, dy=y-originY;
+      const last=row*w+limit;
+      let z=z0+offset*dzx+dy*dzy;
+      let i=row*w+x;
+      if(!tex && opacity===1) {
+        for(;i<last;i++,z+=dzx) {
+          if(depth[i]<z){buf[i]=fill;depth[i]=z}
+        }
+      } else if(tex && snow) {
+        let u=u0+offset*dux+dy*duy;
+        let v=v0+offset*dvx+dy*dvy;
+        for(;i<last;i++,z+=dzx,u+=dux,v+=dvx) {
+          if(depth[i]>=z)continue;
+          const scale=512/z;
+          const pixel=tex[((u*scale)&511)+(((-v*scale)&511)<<9)];
+          const brightness=(pixel&255)-255;
+          buf[i]=packed(Math.max(0,r+brightness),Math.max(0,g+(brightness>>1)),b);
+          depth[i]=z;
+        }
+      } else {
+        let u=u0+offset*dux+dy*duy;
+        let v=v0+offset*dvx+dy*dvy;
+        for(;i<last;i++,z+=dzx,u+=dux,v+=dvx) {
+          if(depth[i]>=z)continue;
+          let alpha=255, out=fill;
+          if(tex) {
+            const tx=clamp(tw*u/z|0,0,tw-1);
+            const ty=clamp(th*(1-v/z)|0,0,th-1);
+            const sample=tex[ty*tw+tx];
+            alpha=sample>>>24;
+            if(!alpha||alpha<alphaTest)continue;
+            out=packed(((sample&255)*r/255)|0,(((sample>>8)&255)*g/255)|0,(((sample>>16)&255)*b/255)|0);
+          }
+          if(opacity!==1 || alpha!==255) {
+            const p=buf[i],a=alpha*opacity|0;
+            if(this.additive) {
+              out=packed(Math.min(255,(p&255)+((out&255)*a>>8)),
+                Math.min(255,((p>>8)&255)+(((out>>8)&255)*a>>8)),Math.min(255,((p>>16)&255)+(((out>>16)&255)*a>>8)));
+            }else out=packed(mix8(p&255,out&255,a),mix8((p>>8)&255,(out>>8)&255,a),mix8((p>>16)&255,(out>>16)&255,a));
+          }
+          buf[i]=out;
+          if(write)depth[i]=z;
+        }
+      }
+    }
+  }
+}
+

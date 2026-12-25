@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir, copyFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -36,11 +37,13 @@ const toData = s => s.replace(/media\/([a-z0-9.-]+\.(?:woff2|webp|mp3|svg))/ig, 
   if (!uris[key]) throw Error('No such asset: ' + key);
   return uris[key];
 });
+const revision = data => createHash('sha256').update(data).digest('hex').slice(0,10);
+const dynamicMedia = Object.fromEntries(Object.entries(uris).filter(([k])=>/^(peak|aurora|sunset|first-chair)\./.test(k)));
 function emitHTML(inline) {
-  const style = inline ? '<style>' + toData(css) + '</style>' : '<link rel="stylesheet" href="./style.css">';
+  const style = inline ? '<style>' + toData(css) + '</style>' : '<link rel="stylesheet" href="./style.css?v=' + revision(css) + '">';
   const game = inline ?
-    '<script>window.embeddedMedia=' + JSON.stringify(uris) + ';<\/script><script>' + js.replaceAll('</script','<\\/script') + '</script>' :
-    '<script src="./game.js"></script>';
+    '<script>window.embeddedMedia=' + JSON.stringify(dynamicMedia) + ';<\/script><script>' + js.replaceAll('</script','<\\/script') + '</script>' :
+    '<script src="./game.js?v=' + revision(js) + '"></script>';
   const page = inline ? toData(template) : template;
   return page.replace('<!-- styles -->', () => style)
     .replace('<!-- game -->', () => game)

@@ -1,7 +1,7 @@
-import { clamp, damp, ease, rampHeight, railHeight, TAU } from './course.js';
+import { clamp, damp, ease, APRON, rampHeight, railHeight, TAU } from './course.js';
 
 const GRAVITY = 17;
-const CHAIN_TIME = 7.5;
+const CHAIN_TIME = 5.8;
 export const RUSH_TIME = 6;
 export const FIXED = 1 / 120;
 const blankTurn = () => ({ count: 0, t: 0, duration: 0, angle: 0, sign: 1 });
@@ -12,7 +12,7 @@ export function moveName(trick) {
   if (flip.count && spin.count) {
     names.push((flip.count > 1 ? 'Double ' : '') + 'Cork ' + (spin.count * 360));
   } else if (flip.count) {
-    const prefix = ['', '', 'Double ', 'Triple '][flip.count] || flip.count + '× ';
+    const prefix = ['', '', 'Double ', 'Triple '][flip.count] ?? flip.count + '× ';
     names.push(prefix + (flip.sign > 0 ? 'Backflip' : 'Frontflip'));
   } else if (spin.count) {
     names.push((spin.sign > 0 ? 'FS ' : 'BS ') + (spin.count * 360));
@@ -71,8 +71,10 @@ export class Ride {
     }
   }
   award(name, base, more = {}) {
-    this.combo = Math.min(5, this.combo + 1);
-    this.chain = CHAIN_TIME;
+    if (!more.plain) {
+      this.combo = Math.min(5, this.combo + 1);
+      this.chain = CHAIN_TIME;
+    }
     this.stats.best = Math.max(this.stats.best, this.combo);
     const pts = Math.round(base * this.multiplier);
     this.score += pts;
@@ -149,7 +151,8 @@ export class Ride {
     if (flip) this.spent.flip = true;
     if (a.grip) this.spent.grab = true;
     this.stale = n && !style ? Math.min(3,this.stale+1) : 0;
-    const base = Math.round(
+    const scale = a.kind === 'ollie' ? .38 : a.kind === 'bank' ? .79 : 1;
+    const base = Math.round(scale *
       (a.t * 80 + (a.pop ? 100 : 0) + (a.hoop ? 350 : 0) + spin * 200 + flip * 300 +
        a.gripTime * 180 + (a.grip ? 90 : 0) + (n > 1 ? 130 * (n - 1) : 0)) *
       (style ? 1.3 : 1 - this.stale*.17) * (clean ? 1.12 : 1));
@@ -158,8 +161,8 @@ export class Ride {
     this.air = null;
     this.emit('land', { clean, big: a.t > 1.4 });
     if (n || a.pop || a.kind === 'ramp' || a.kind === 'mega' || a.hoop) {
-      this.award(name, base, { style, clean, ring: a.hoop, time: a.t, pop: a.pop });
-      this.gain(.05 + n * .063 + (style ? .04 : 0) + (a.hoop ? .05 : 0));
+      this.award(name, base, { style, clean, plain:!n && !a.hoop && !a.pop, ring: a.hoop, time: a.t, pop: a.pop });
+      this.gain(scale * (.035 + n * .063 + (style ? .04 : 0) + (a.hoop ? .05 : 0)));
       this.lastName = name;
     }
   }
@@ -240,7 +243,7 @@ export class Ride {
     if (this.rail) {
       this.x = damp(this.x, this.rail.x, 23, dt);
       this.vx = 0;
-      this.h = railHeight(this.rail, this.s);
+      this.h = Math.min(this.h + 17*dt, railHeight(this.rail, this.s));
       if (this.taps.jump || this.s > this.rail.s + this.rail.len) this.exitRail(!!this.taps.jump);
     } else {
       const strafe = this.air ? 8.8 : 12.3;
@@ -258,24 +261,26 @@ export class Ride {
       const ds = o.s - this.s, dx = Math.abs(o.x - this.x);
       if (ds > 20) break;
       if (this.collected.has(o.key) || this.crash) continue;
-      if (o.type === 'ramp' && !this.rail && dx <= o.w / 2 + .28 && ds <= o.len && prevS <= o.s) {
+      if (o.type === 'ramp' && !this.rail && dx <= o.w / 2 + APRON && ds <= o.len && prevS <= o.s) {
         ramp = o;
-        const height = rampHeight(o,this.s);
-        if (ds <= 0 && (!this.air || this.h <= height + .24)) {
+        const height = rampHeight(o,this.s,this.x);
+        if (ds <= 0 && height>.2 && (!this.air || this.h <= height + .16)) {
           if (this.air) this.land();
           this.h = height;
           const pop = this.ramp?.pop || this.taps.jump > 0;
-          this.launch(o.mega ? 'mega' : 'ramp', (o.mega ? 13.3 : 10.8) + (pop ? 1.65 : 0), pop);
+          const lip = Math.min(1,.38 + height/o.height*.7);
+          this.launch(o.mega ? 'mega' : 'ramp', (o.mega ? 13.3 : 10.8)*lip + (pop ? 1.65 : 0), pop);
           ramp = null;
-        } else {
+        } else if(ds>0) {
           ground = Math.max(ground, height);
         }
-      } else if (o.type === 'rail' && !this.rail && dx < 1.5 && ds < .45 && ds > -o.len + 2 &&
-                 this.h <= railHeight(o, this.s) + .17 && this.vh <= 0) {
+      } else if (o.type === 'rail' && !this.rail && dx < 1.5 && ds < 3.6 && ds > -o.len + 2 &&
+                 (ds>-.68 || (this.air && this.h>=railHeight(o,this.s)-.23)) &&
+                 this.h <= railHeight(o, this.s) + .18 && this.vh <= 0) {
         if (this.air) this.land();
         this.rail = o;
         this.ramp = null;
-        this.h = railHeight(o,this.s);
+        this.h = Math.min(this.h+17*dt,railHeight(o,this.s));
         this.collected.add(o.key);
         this.emit('rail');
       } else if (o.type === 'bolt' && dx < 1.52 && Math.abs(ds) < 1.05 && Math.abs(this.h + .95 - o.h) < 1.85) {
@@ -294,16 +299,16 @@ export class Ride {
       this.vh -= GRAVITY * dt;
       this.h += this.vh * dt;
       this.doTricks(k, dt);
-      if (this.h <= ground && this.vh < 0) {
+      if (this.h <= ground) {
         this.land();
         this.h = ground;
       }
     }
     if (!this.air && !this.rail) {
-      if (this.h > ground + .17 && !this.crash && !this.ramp?.pop) {
+      if (this.h > ground + .28 && !this.crash) {
         this.launch('bank', 4.9);
       } else {
-        this.h = ground;
+        this.h = this.crash ? Math.max(ground,this.h-12*dt) : ground;
         if (ramp && !this.crash) {
           if (this.ramp?.id !== ramp.key) this.ramp = { id: ramp.key, pop: false };
           if (this.taps.jump) this.ramp.pop = true;

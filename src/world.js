@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SoftwareRenderer } from './software.js';
 import { Rider } from './rider.js';
 import { buildSection, finishSign, snowSurface, SECTION } from './scenery.js';
 import { Collectibles, Spray, contactShadow } from './effects.js';
@@ -9,11 +10,13 @@ export class Mountain {
     this.settings=settings;
     this.media=media;
     this.canvas=canvas;
-    const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
-    if(!gl) throw new Error('WebGL 2 unavailable');
-    this.renderer=new THREE.WebGLRenderer({canvas,context:gl,antialias:true,alpha:false});
-    const ext=gl.getExtension('WEBGL_debug_renderer_info');
-    this.software=!!(ext && /swiftshader|llvmpipe|software renderer/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)));
+    const test=document.createElement('canvas');
+    const probe=test.getContext('webgl2',{powerPreference:'high-performance'});
+    const ext=probe?.getExtension('WEBGL_debug_renderer_info');
+    this.software=!probe || !!(ext && /swiftshader|llvmpipe|software renderer/i.test(probe.getParameter(ext.UNMASKED_RENDERER_WEBGL)));
+    probe?.getExtension('WEBGL_lose_context')?.loseContext();
+    if(this.software) this.renderer=new SoftwareRenderer(canvas);
+    else this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     this.camera=new THREE.PerspectiveCamera(60,1,.06,265);
     this.scene=new THREE.Scene();
     this.materials={
@@ -32,7 +35,7 @@ export class Mountain {
     this.shadow=contactShadow(this.scene);
     this.collect=new Collectibles(this.scene,this.materials.static);
     this.spray=new Spray(this.scene);
-    this.limit=this.software?760:1920;
+    this.limit=this.software?1024:1920;
     this.count=0;this.average=0;
     this.cameraState={};
     this.resize();
