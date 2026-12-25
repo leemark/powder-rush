@@ -253,7 +253,7 @@ export class Halfpipe {
     updateGrind(r,k,dt);
     if(r.taps.jump){
       g.pop=true;
-      if(k.grind && g.next)g.hop=true;
+      if(g.next && (g.hopOnJump??k.grind))g.hop=true;
       r.taps.jump=0;
     }
     if(u>=1 || (g.pop && u>=.15))this.kickOut(r);

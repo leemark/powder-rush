@@ -36,11 +36,14 @@ export class Ride {
     this.lastBolt = -50;
     this.boltStreak = 0;
   }
-  press(key) {
+  press(key,held) {
     if(key==='grind') {
       if(this.pipe?.multi)this.pipe.requestRail(this);
       return;
     }
+    // Snapshot the modifier now. A quick release can arrive before the
+    // next simulation step, particularly at a low display frame rate.
+    if(key==='jump' && this.rail?.bridge)this.grind.hopOnJump=held && !!held.grind;
     if(key==='jump' && this.air?.approach) {
       if(!this.air.charged)this.emit('railCharge');
       this.air.charged=true;

@@ -105,9 +105,11 @@ export class Mountain {
       this.average=0;
     }
   }
-  async prepare(c) {
+  async prepare(c,images) {
     const texture=async name=>{
-      const tex=await new THREE.TextureLoader().loadAsync(this.media(name+'.webp'));
+      const image=await images?.get(name);
+      const tex=image?new THREE.Texture(image):await new THREE.TextureLoader().loadAsync(this.media(name+'.webp'));
+      if(image)tex.needsUpdate=true;
       tex.colorSpace=THREE.SRGBColorSpace;
       return tex;
     };

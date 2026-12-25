@@ -280,8 +280,8 @@ async function railHops() {
   await label('cueText','Hop left');
   assert.match(await text('trickInfo'),/Rail 1\/5/);
   await key('Space');
-  await label('spaceLabel','Charge');
   await up('g');
+  await label('spaceLabel','Charge');
   await key('Space');
   await label('spaceLabel','Ready');
   await label('spaceLabel','Drop');
@@ -429,6 +429,39 @@ async function phone() {
   console.log('✓ Touch transfer, rail catch, pop, frontflip, jump, wild trick, boost, pause, rotate and resume');
 }
 
+async function firstRide() {
+  // Emulate both connection preferences. No speculative request should
+  // be required for play, even if the first copy of a texture is corrupt.
+  for(const saveData of [false,true]) {
+    const page=await browser.newPage({viewport:{width:1140,height:660}});
+    await page.addInitScript(saveData=>{
+      Object.defineProperty(navigator,'connection',{value:{saveData,effectiveType:'4g'}});
+    },saveData);
+    const {key,is}=details(page);
+    const loads={};
+    await page.route('**/media/*.webp*',route=>{
+      const name=new URL(route.request().url()).pathname.split('/').pop().split('.')[0];
+      loads[name]=(loads[name]||0)+1;
+      if(!saveData && name==='snow' && loads.snow===1)
+        return route.fulfill({status:200,contentType:'image/webp',body:'invalid'});
+      return route.continue();
+    });
+    await page.goto(url+'#pipe-city');
+    await page.evaluate(()=>new Promise(resolve=>requestIdleCallback(()=>resolve())));
+    if(!saveData)await page.waitForFunction(()=>performance.getEntriesByType('resource')
+      .filter(r=>/\/(pines|snow|pipe-city)\.webp/.test(r.name)).length===3);
+    for(const name of ['snow','pines','pipe-city'])assert.equal(loads[name]||0,saveData?0:1);
+    await key('Enter');
+    await is('playing');
+    assert.equal(loads.snow,saveData?1:2);
+    assert.equal(loads['pipe-city'],1);
+    assert.equal(loads.pines,1);
+    assert.equal(loads.rocks,undefined);
+    await page.close();
+  }
+  console.log('✓ First ride, Data Saver, texture reuse and recovery after an invalid background download');
+}
+
 async function offline() {
   const page=await browser.newPage({viewport:{width:1024,height:620},reducedMotion:'reduce'});
   const {key,click,is,label}=details(page);
@@ -481,6 +514,7 @@ try {
   await railTransfer();
   await railHops();
   await phone();
+  await firstRide();
   await offline();
   assert.deepEqual(issues,[]);
 } finally {

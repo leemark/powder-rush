@@ -74,6 +74,12 @@ The height display measures air above the lip. The moving dot marks your positio
 
 Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City adds **Grind**. Tap **Charge** on the approach, then choose **Hop** or **Drop** on the rail. Tap for one move or hold to repeat. On downhill trails, release a trick key after landing to use it again on the next jump. On both halfpipe trails, you can hold it across walls or tap it above the blue line to start the move at takeoff.
 
+### Graphics on a laptop
+
+The default graphics setting is **Auto**. It adjusts the render resolution to keep turns responsive. Choose **High** for a sharper picture or **Low** for a smaller rendering workload. **Reduce motion** softens camera movement and particle effects.
+
+Once the menu loads, the game can use idle time to download and decode the selected trail’s snow, trees and scenery. It skips this step if the browser reports Data Saver or a 2G connection. The offline edition includes all six trails in one file.
+
 ### Tricks
 
 Combine **Z + X** for a cork or **Z + V** for a misty. Hold left during those combinations for a rodeo or McTwist. Tap **X** then **V** during one jump for a rewind flip. Layer a grab or a loose-board special on top of a rotation.
@@ -115,7 +121,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, endless records and offline play.
+The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, endless records, texture loading and offline play.
 
 Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It reports average, median and 95th-percentile frame times and triangle counts on each course, plus a longer run with rail hops. Compare builds on the same machine, with the same renderer. WebGL timings include a pixel readback to wait for the GPU. These figures exclude menus, audio and the browser's frame limiter.
 

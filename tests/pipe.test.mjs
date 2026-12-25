@@ -747,6 +747,25 @@ test('hold G + Space hops, release G + Space drops and the next wall still links
   assert.ok(scores[0].parts.includes('Handplant'));
 });
 
+test('a quick release between rendered frames keeps the hop or drop chosen on Space',()=>{
+  const {r,p,tick,until}=city();
+  const held={grind:true};
+  until(()=>r.grind?.progress>.3,held);
+  const target=r.grind.next;
+  r.press('jump',held);
+  held.grind=false;
+  tick(held);
+  assert.equal(r.air.approach?.rail,target);
+  until(()=>r.grind?.progress>.4,held);
+  r.press('jump',held);
+  held.grind=true;
+  tick(held);
+  assert.ok(!r.air.approach);
+  until(()=>p.hits,held);
+  assert.equal(p.hops,1);
+  assert.equal(p.longestLine,2);
+});
+
 test('jumping a little early buffers a rail hop and never stalls at a crossing',()=>{
   const {r,p,tick,until}=city();
   r.press('grind');

@@ -65,6 +65,30 @@ const panel=$('panel'), title=$('panelTitle'), body=$('panelBody');
 const btn=(id,text,cls='primary',lead='')=>`<button id="${id}" class="slab ${cls}">${lead?icon(lead):''}${text}</button>`;
 const kbd=k=>'<kbd>'+k+'</kbd>';
 let mode='',guide,mountain,ride,highlights,replay,lastFrame=0,remaining=0,frameId,record,toastTimer;
+// Once the menu is visible, use idle time to fetch and decode only the
+// selected course. The offline edition already has every texture in memory.
+let firstTrail;
+window.addEventListener('load',()=>{
+  const network=navigator.connection;
+  if(!location.protocol.startsWith('http') || !Image.prototype.decode)return;
+  if(network?.saveData || network?.effectiveType?.includes('2g'))return;
+  const warm=()=>{
+    if(state!=='home' || document.hidden || mountain)return;
+    const trail=trails[current];
+    const names=['snow','pines',trail.id];
+    if(!trail.pipe)names.push('rocks');
+    firstTrail=new Map(names.map(name=>{
+      const img=new Image();
+      img.fetchPriority='low';
+      img.src=media(name+'.webp');
+      // A failed speculative request must never block starting a run.
+      return [name,img.decode().then(()=>img,()=>null)];
+    }));
+  };
+  if(window.requestIdleCallback)window.requestIdleCallback(warm);
+  else setTimeout(warm,100);
+},{once:true});
+
 const bindings={
   ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
   Space:'jump',KeyG:'grind',KeyZ:'spin',KeyJ:'spin',KeyX:'flip',KeyK:'flip',KeyC:'grab',KeyL:'grab',
@@ -402,7 +426,9 @@ async function beginRun(endless) {
   try {
     await document.fonts.ready;
     if(!mountain) mountain=new Mountain($('world'),settings,media);
-    await mountain.prepare(c);
+    const images=firstTrail;
+    firstTrail=null;
+    await mountain.prepare(c,images);
     mountain.render(ride,.18);
   } catch(error) {
     console.error('Unable to start the run',error);
@@ -445,7 +471,7 @@ function press(code,e) {
   const action=bindings[code];
   if(action) {
     held.add(code);updateKey(action);
-    if(!e.repeat) ride.press(action);
+    if(!e.repeat) ride.press(action,keys);
   }
 }
 document.addEventListener('pointerdown',()=>sound.unlock(),{capture:true});
@@ -502,7 +528,7 @@ for(const b of document.querySelectorAll('[data-hold]')) {
     e.preventDefault();b.setPointerCapture(e.pointerId);
     const action=b.dataset.hold;
     touchKeys.set(e.pointerId,action);
-    updateKey(action);ride.press(action);
+    updateKey(action);ride.press(action,keys);
   });
   const release=e=>{touchKeys.delete(e.pointerId);updateKey(b.dataset.hold)};
   b.addEventListener('pointerup',release);
