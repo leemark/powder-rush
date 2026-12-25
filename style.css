@@ -562,7 +562,7 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 #quickPipes .slab:hover:before{--fill:var(--yellow)}
 [data-trail="5"] .trailmeta i{background:#ff7029;box-shadow:-.32em 0 #14e3e2,.32em 0 #ff3f91;margin:0 .29em}
 [data-trail="5"] #trailIcon{color:#ff8b48;stroke-width:2.7}
-.cityStats{font:italic 800 1.1em/1 Race;margin:-.14em 0 .95em;color:#7af7ff}
+.cityStats{font:italic 800 1.05em/1.3 Race;text-wrap:balance;margin:-.14em 0 .95em;color:#7af7ff}
 @media(max-aspect-ratio:6/5){#quickPipes{width:34vw;font-size:1.84vw}}
 [data-trail="4"] .trailmeta i{background:transparent;width:.86em;height:.64em;border:2px solid #38f5ff;border-top:none;border-radius:0 0 90% 90%}
 [data-trail="4"] #trailIcon{color:#40ecff;stroke-width:2.6}
@@ -699,4 +699,41 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #panel[data-mode="trails"] .medals{margin:.48em auto}
   #panel[data-mode="trails"] #close,#panel[data-mode="help"] #close{top:11px;right:14px;font-size:13px}
   #panel[data-mode="trails"] .slab,#panel[data-mode="help"] .slab{height:10vh;min-height:33px;font-size:clamp(16px,4.9vh,22px)}
+}
+
+/* Pipe City grind routes */
+#hud:not(.city) .grindKey{display:none}
+#hud.city #keyline{gap:.78em}
+#keyline .grindKey kbd{color:#58ffe1}
+#grindOffer{display:flex;align-items:center;gap:.48em;border-left:1px solid #bddeff8a;padding-left:.68em;margin-left:.14em}
+#pumpCue #grindOffer kbd,#pumpCue:is([data-cue="grind"],[data-cue="armed"],[data-cue="charged"]) kbd{background:#62ffdc;box-shadow:0 2px 0 #05b9ac}
+#pumpCue:is([data-cue="gold"],[data-cue="grinding"]){min-width:12.4em;padding-bottom:1em}
+#pumpCue[data-cue="gold"]{background:var(--yellow);color:var(--ink)}
+#pumpCue[data-cue="gold"] kbd{background:var(--ink);color:white;box-shadow:none}
+#railTrack{position:absolute;bottom:.33em;left:.55em;right:.55em;height:.35em;background:linear-gradient(90deg,#48f2ec var(--gold),#ffcd00 var(--gold));border-radius:.1em;box-shadow:0 0 0 2px #071938}
+#railTrack i{position:absolute;left:calc(var(--fill) * 100%);width:.28em;height:.8em;background:#fff;border:1px solid var(--ink);border-radius:.05em;transform:translate(-50%,-28%)}
+#touch div:first-child button[data-hold=grind]{height:clamp(40px,5.35vh,56px);grid-column:span 2;width:100%;font:italic 900 clamp(14px,2.18vh,22px)/1 Race;color:#8cffe0;border-color:#8cffe0}
+#touch div:first-child button[data-hold=grind].active{color:var(--ink);background:#62ffdc}
+#touch div:first-child button[data-hold=grind].aim{background:#064d73}
+/* Leave the Rush meter clear when rail tricks have longer labels. */
+@media(pointer:fine) and (orientation:landscape){
+  #hud.city #speedBlock{font-size:clamp(29px,min(7.25vh,4.55vw),96px)}
+  #hud.city #keyline{font-size:clamp(10px,min(2.05vh,1.28vw),24px)}
+}
+@media(min-width:721px) and (max-aspect-ratio:17/10){
+  #hud.city #keyline{left:55%}
+}
+@media(max-width:960px){
+  #hud.city #keyline{gap:.59em}
+}
+@media(max-width:560px){
+  #hud.city #keyline>span:nth-child(5){display:none}
+}
+@media(orientation:portrait){
+  #hud.city #speedBlock{bottom:max(calc(3vh + 123px),19.25vh)}
+  #pumpCue:is([data-cue="gold"],[data-cue="grinding"]){top:35%}
+}
+@media(pointer:coarse) and (orientation:landscape){
+  #hud.city #speedBlock{bottom:max(calc(3vh + 124px),29vh)}
+  #hud.city #pumpCue{left:41%;font-size:min(3.45vh,1.94vw)}
 }

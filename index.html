@@ -7,7 +7,7 @@
   <meta name="description" content="Ride six mountain parks, launch off giant jumps and link wild tricks across five parallel halfpipes in Powder Rush, a free arcade snowboarding game for the browser.">
   <title>Powder Rush — Snowboarding</title>
   <link rel="icon" type="image/svg+xml" href="media/icon.svg">
-  <link rel="stylesheet" href="./style.css?v=3ac8d9bd54">
+  <link rel="stylesheet" href="./style.css?v=388e8441f7">
 </head>
 <body>
 <svg id="symbols" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
@@ -89,7 +89,11 @@
       </div>
       <div id="pipeCombo" hidden><b id="linkCount"></b> <span id="linkMoves"></span></div>
     </div>
-    <div id="pumpCue" hidden><kbd></kbd><b></b></div>
+    <div id="pumpCue" hidden>
+      <kbd></kbd><b id="cueText"></b>
+      <span id="grindOffer" hidden><kbd>G</kbd> Grind</span>
+      <div id="railTrack" hidden><i></i></div>
+    </div>
     <div id="distance">
       <svg><use href="#i-peak"/></svg>
       <div class="progress"><i></i><span></span></div>
@@ -103,9 +107,9 @@
       <div class="bar"><svg><use href="#i-bolt"/></svg><div id="meter"><i></i></div></div>
       <b id="rushLabel" hidden>Rush!</b>
     </div>
-    <div id="keyline"><span><kbd>←</kbd><kbd>→</kbd> Carve</span><span><kbd>Space</kbd> <b id="spaceLabel">Jump</b></span><span><kbd>Z</kbd> Spin</span><span><kbd>X</kbd> Backflip</span><span><kbd>C</kbd> Grab</span><span><kbd>V</kbd> Frontflip</span><span><kbd>B</kbd> Wild</span><span><kbd>T</kbd> Tricks</span></div>
+    <div id="keyline"><span><kbd>←</kbd><kbd>→</kbd> Carve</span><span><kbd>Space</kbd> <b id="spaceLabel">Jump</b></span><span><kbd>Z</kbd> Spin</span><span><kbd>X</kbd> Backflip</span><span><kbd>C</kbd> Grab</span><span><kbd>V</kbd> Frontflip</span><span><kbd>B</kbd> Wild</span><span class="grindKey"><kbd>G</kbd> Grind</span><span><kbd>T</kbd> Tricks</span></div>
     <div id="touch">
-      <div><button data-hold="left" aria-label="Left">←</button><button data-hold="right" aria-label="Right">→</button></div>
+      <div><button data-hold="grind" class="grindKey">Grind</button><button data-hold="left" aria-label="Left">←</button><button data-hold="right" aria-label="Right">→</button></div>
       <div><button data-hold="spin">Spin</button><button data-hold="flip">Backflip</button><button data-hold="front">Frontflip</button><button data-hold="grab">Grab</button><button data-hold="wild">Wild</button><button data-hold="jump">Jump</button></div>
     </div>
   </div>
@@ -142,6 +146,6 @@
   <div id="toast" role="status" hidden></div>
   <noscript>Please enable JavaScript to ride.</noscript>
 </main>
-<script src="./game.js?v=ee7406237c"></script>
+<script src="./game.js?v=364ed960dd"></script>
 </body>
 </html>
