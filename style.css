@@ -319,3 +319,120 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 }
 #app.reduced *,#app.reduced :before,#app.reduced :after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:0s!important}
 
+
+/* Freestyle controls and trick book */
+[data-trail="3"] .trailmeta i{background:var(--yellow);clip-path:polygon(50% 0,100% 100%,0 100%);border-radius:0;width:.78em;height:.74em}
+#learn{display:flex;gap:3.5%;margin-left:-4.1%;width:117%}
+#learn .slab{width:49%;margin:0;gap:.41em;font-size:clamp(17px,min(2.58vh,1.52vw),32px);white-space:nowrap}
+#learn svg{width:1.03em;height:1.03em;stroke-width:2}
+#learn #help svg{width:1.18em}
+#keyline{gap:1em;font-size:clamp(13px,min(1.96vh,1.33vw),24px)}
+#keyline .held kbd,#keyline .ready kbd{color:var(--yellow)}
+#spaceLabel{font-weight:700}
+#trick strong{font-size:min(.91em,6.15vw)}
+#trick.air strong{font-size:min(.79em,6.15vw)}
+#trick[data-wide=true] strong{font-size:min(.73em,4.82vw)}
+#trickInfo{font-size:max(13px,.375em)}
+#trick.air b{font-size:.5em;letter-spacing:.03em}
+#touch button[data-hold=wild]{background:#5525b9}
+#touch button[data-hold=jump].ready{background:#55fcff;border-color:#55fcff}
+.bestMove b{display:block;margin-top:.3em;font:italic 800 1.42em/1.1 Race;text-transform:uppercase;text-wrap:balance}
+.helpButtons{display:flex;gap:14px;margin-top:1.45em}
+.controls>div>div:last-child{margin-bottom:.2em}
+.courses{gap:.6em;margin:1.2em 0}
+.choice{min-height:clamp(59px,9vh,96px);padding:.78em 1em}
+#panel[data-mode=book]{width:min(828px,99vw)}
+#panel[data-mode=book] .paper{--pad:clamp(22px,4.5vh,40px)}
+#bookTabs{display:flex;gap:.48em;margin:1.16em 0}
+#bookTabs button{flex:1;font:italic 800 1.26em/1 Race;letter-spacing:.035em;text-transform:uppercase;color:#b6d2f8;background:#2864a951;border-radius:5px;padding:.47em .33em}
+#bookTabs button:hover,#bookList button:hover{background:#24558f;color:white}
+#bookTabs button[aria-pressed=true]{background:var(--yellow);color:var(--ink)}
+.bookGrid{display:grid;grid-template-columns:minmax(195px,39%) 1fr;gap:1.2em}
+#bookList{display:grid;grid-template-rows:repeat(8,1fr);gap:.34em}
+#bookList button,.caption{display:flex;align-items:center;justify-content:space-between;gap:.35em;text-align:left}
+#bookList button{background:#173968ad;border-radius:5px;padding:.4em .75em;color:#ebf4ff;border:1px solid transparent}
+#bookList button[aria-pressed=true]{background:#0c2447;border-color:var(--yellow);color:var(--yellow)}
+#bookList span{font:italic 800 1.19em/1.04 Race,sans-serif;text-transform:uppercase}
+#bookList kbd,.demo kbd{min-width:1.71em;height:1.56em;border:1px solid;white-space:pre;box-shadow:0 1px 0;font-size:.8em;border-radius:4px;padding:0 .31em .02em}
+#bookList kbd{margin-bottom:.08em}
+.demo{display:flex;flex-direction:column;justify-content:flex-start;gap:.81em}
+#screen{position:relative;isolation:isolate;border-radius:8px;overflow:hidden;background:#208bee}
+#screen canvas{width:100%;display:block;height:auto;aspect-ratio:560/346}
+#previewTime{position:absolute;bottom:0;height:4px;width:100%;left:0;background:var(--yellow);transform-origin:left}
+#bookMotion{position:absolute;bottom:12px;right:12px;font-size:15px}
+.caption{margin-bottom:.39em}
+.caption h3{font-size:1.65em;color:white}
+.caption kbd{font-size:1em;background:var(--yellow);color:var(--ink);border:0;box-shadow:0 2px 0 #d29608}
+#previewDesc,.bookFoot p{font-size:.95em;line-height:1.34;color:#cce2ff}
+#previewDesc{min-height:3.9em}
+.bookFoot{display:flex;gap:1.4em;align-items:center;border-top:1px solid #89aadb55;margin-top:1.14em;padding-top:1em}
+.bookFoot p{flex:1}
+.bookFoot .slab{width:41%;min-height:44px}
+@media(max-height:790px) and (min-width:601px){
+  #panel[data-mode=book]{width:min(755px,99vw)}
+  #panel[data-mode=book] .paper{--pad:24px}
+  #panel[data-mode=book] #panelBody{font-size:15px}
+  #bookList button{padding:.35em .62em}
+  #previewDesc{min-height:2.7em}
+  #bookTabs{margin:.92em 0}
+}
+@media(max-aspect-ratio:3/2){
+  #learn .slab{font-size:clamp(15px,1.81vw,26px)}
+  #keyline>span:last-child{display:none}
+}
+@media(max-aspect-ratio:6/5){
+  #learn{width:119%}
+  #learn .slab{font-size:2.12vw}
+  #keyline span:first-child{display:none}
+}
+@media(max-width:960px){
+  #keyline{font-size:12px;gap:.7em;left:55%}
+  #keyline>span:last-child{display:none}
+}
+@media(max-width:720px){
+  #keyline{left:auto;right:var(--edge);transform:none}
+  #keyline span:first-child{display:none}
+  #learn .slab svg{display:none}
+}
+@media(max-height:600px) and (orientation:landscape){
+  #learn .slab{height:9vh;min-height:0;font-size:clamp(12px,3.86vh,2.19vw)}
+  #keyline{font-size:clamp(10px,2.8vh,13px)}
+  #trickInfo{font-size:max(10px,.4em)}
+}
+@media(orientation:portrait){
+  #learn{width:103%;gap:4%}
+  #learn .slab{height:5.8vh;min-height:38px;font-size:min(2.27vh,4.3vw)}
+  #learn .slab svg{display:none}
+}
+@media(max-width:600px){
+  #panel[data-mode=book] .paper{--pad:18px}
+  .bookGrid{grid-template-columns:1fr;gap:.68em}
+  #bookList{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(4,1fr);gap:.45em}
+  #bookList button{padding:.5em .53em;min-height:35px}
+  #bookList span{font-size:1.12em}
+  #bookList kbd{font-size:.78em}
+  .demo{grid-row:1;gap:.61em}
+  #screen{display:flex;justify-content:center;background:linear-gradient(180deg,#1168de,#aaeeff)}
+  #screen canvas{height:min(22vh,55vw);width:100%;object-fit:cover}
+  #previewDesc{min-height:2.62em}
+  #bookTabs{margin:.9em 0}
+  .bookFoot{gap:.8em;margin-top:.9em}
+  #panelBody .bookFoot .slab,#panelBody .helpButtons .slab{font-size:1.35em;height:3em}
+  #panelBody .bookFoot .slab{width:42%;height:2.72em}
+  .bookFoot p{font-size:.91em}
+  .controls span{display:flex;margin-bottom:.3em}
+  .controls>div>div{margin-bottom:.8em}
+}
+@media(pointer:coarse){
+  #touch div:last-child{grid-template-columns:repeat(3,1fr);gap:7px}
+  #touch div:last-child button{width:clamp(46px,16.8vw,91px);font-size:clamp(14px,4vw,19px)}
+  #touch div:first-child button{width:clamp(43px,15.1vw,90px)}
+  #touch{left:3.4vw;right:3.4vw}
+}
+@media(max-width:400px){
+  #bookList kbd{font-size:.7em}
+  #bookList button{padding:.42em .36em;gap:.21em}
+  #panelBody .bookFoot svg{display:none}
+  #trickInfo{font-size:12px}
+}
+
