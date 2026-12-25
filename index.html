@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#081938">
-  <meta name="description" content="Carve three mountain parks, send big airs and link tricks in Powder Rush, a free arcade snowboarding game for the browser.">
+  <meta name="description" content="Ride four mountain parks, launch off giant ramps and link wild tricks in Powder Rush, a free arcade snowboarding game for the browser.">
   <title>Powder Rush — Snowboarding</title>
   <link rel="icon" type="image/svg+xml" href="media/icon.svg">
-  <link rel="stylesheet" href="./style.css?v=b4c723b8fd">
+  <link rel="stylesheet" href="./style.css?v=46461e7d87">
 </head>
 <body>
 <svg id="symbols" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
@@ -16,6 +16,7 @@
   <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
   <symbol id="i-reduce" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h3v14H6Zm9 0h3v14h-3Z"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="2.5" y="5" width="13" height="14" rx="2"/><path d="m16 10 6-4v12l-6-4Z"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3v18l15-9Z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15.5 5-7 7 7 7"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="m8.5 5 7 7-7 7"/></symbol>
@@ -86,6 +87,22 @@
       <div><button data-hold="spin">Spin</button><button data-hold="flip">Backflip</button><button data-hold="front">Frontflip</button><button data-hold="grab">Grab</button><button data-hold="wild">Wild</button><button data-hold="jump">Jump</button></div>
     </div>
   </div>
+  <section id="replay" aria-label="Trick replay" hidden>
+    <div class="filmHeader"><span><svg><use href="#i-film"/></svg> Replay</span><b id="filmName"></b></div>
+    <button id="exitReplay" class="round" aria-label="Exit replay" title="Back (Esc)"><svg><use href="#i-close"/></svg></button>
+    <div id="filmMove"></div>
+    <div class="filmFooter">
+      <div class="filmScore"><span id="filmStats"></span><strong id="filmPoints"></strong></div>
+      <div id="filmParts"></div>
+      <div class="filmControls">
+        <button id="replayPlay" title="Play or pause (Space)"></button>
+        <input type="range" value="0" min="0" step="1" id="timeline" aria-label="Replay position">
+        <span id="filmClock"></span>
+        <button id="rate" title="Change speed (S)"></button>
+        <button id="angle" title="Change camera (C)"><svg><use href="#i-film"/></svg><span id="angleName"></span></button>
+      </div>
+    </div>
+  </section>
   <nav id="toolbar" aria-label="Game options">
     <button id="sound" class="round" title="Mute sound (M)" aria-label="Mute sound" aria-keyshortcuts="m"><svg><use href="#i-sound"/></svg></button>
     <button id="settings" class="round" title="Settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
@@ -103,6 +120,6 @@
   <div id="toast" role="status" hidden></div>
   <noscript>Please enable JavaScript to ride.</noscript>
 </main>
-<script src="./game.js?v=d3194ade02"></script>
+<script src="./game.js?v=e68ebf53eb"></script>
 </body>
 </html>
