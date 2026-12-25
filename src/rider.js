@@ -3,9 +3,9 @@ import { Geo, group, paint, poly } from './geometry.js';
 import { specialPose } from './tricks.js';
 import { damp, mix, clamp, ease, TAU, railHeight } from './course.js';
 
-const black='#0c162d', dark='#15254a', pant='#203767', blue='#314988', belt='#0a1226';
-const jacket='#ff650b', flare='#ff8221', sun='#ffab30', red='#dd380b', shadow='#b82311';
-const snow='#fff7e2', silver='#c2d7e5', cyan='#16f4ff';
+const black='#101722', dark='#171f34', pant='#25344a', blue='#374762', belt='#070e1a';
+const jacket='#f86610', flare='#ff8019', sun='#ffac42', red='#d8450a';
+const snow='#fbfcff', silver='#c2d7e5', cyan='#16f4ff';
 
 function deckTexture() {
   return paint(1024,192,(ctx,w,h) => {
@@ -25,14 +25,14 @@ function makeBoard(root, lit, boots) {
   const segment = (t, side, height) => {
     const u = clamp((Math.abs(t)-.755)/.245,0,1);
     const edge = Math.sqrt(Math.max(0,1-Math.max(0,(u-.46)/.54)**2));
-    return [t*1.015,.05+u*u*.135 + height, side*(.168 + t*t*.046)*edge];
+    return [t*.932,.045+u*u*.119 + height, side*(.152 + t*t*.036)*edge];
   };
   for (let i=0;i<48;i++) {
     const a = i/24-1, b = (i+1)/24-1;
     const points = h => [segment(a,1,h),segment(b,1,h),segment(b,-1,h),segment(a,-1,h)];
     for (const height of [.012,-.031]) {
       const pts = points(height);
-      const uv = pts.map(([x,,z])=>[.5+x/2.04,.5-z/.43]);
+      const uv = pts.map(([x,,z])=>[.5+x/1.87,.5-z/.38]);
       base.panel(...pts,'#ffffff',...uv);
     }
     for (const s of [-1,1]) {
@@ -81,6 +81,7 @@ function makeBody(parent, lit) {
     if (j===2) return red;
     if (j===4) return i%3===0?jacket:red;
     if (j===7 && i>3 && i<10) return red;
+    if(j===3 || j===5)return i%4===2?'#e45509':jacket;
     return j===8?flare:jacket;
   },14);
   a.box(0,.222,.18,.019,.424,.017,black);
@@ -102,7 +103,8 @@ function makeBody(parent, lit) {
   return torso;
 }
 function makeHelmet(parent,lit) {
-  const head = group(parent,0,.54,.02);
+  const head = group(parent,0,.556,.02);
+  head.scale.set(.82,.86,.84);
   const a = new Geo();
   a.rings([[-.04,.121,.135,0,.034],[.028,.153,.164,0,.026],
     [.118,.17,.17,0,.01],[.17,.168,.175]],(j,i)=>i===0?dark:black,16);
@@ -124,14 +126,15 @@ function makeHelmet(parent,lit) {
     return [(.203+d)*Math.sin(angle),.151+height+((height<0 && Math.abs(i)<2)?.022*(2-Math.abs(i)):0),
       .035+(.21+d)*Math.cos(angle)];
   }
-  const colors = ['#0076cf','#13bbf3','#5dfcff','#1fb8ee','#17e5fc','#0586e1','#0262ad','#054ca4'];
+  const colors = ['#003971','#0077a2','#0da4c5','#21cadc','#168ebb','#056ea0','#014879','#042449'];
   for (let i=-8;i<8;i++) {
     const band = (obj, top,bot,dep,c) => obj.quad(lensPt(i,bot,dep),lensPt(i+1,bot,dep),
       lensPt(i+1,top,dep),lensPt(i,top,dep),c);
     band(a,.078,-.081,.008,belt);
     band(a,.069,-.073,.014,silver);
     band(lens,.057,-.057,.018,colors[Math.abs(i+1)%8]);
-    band(lens,.055,.035,.019,i===-3||i===4?'#fffbd5':'#81ffff');
+    band(lens,.054,.032,.019,i===-3||i===4?'#fffbd5':'#69e0ed');
+    band(lens,-.018,-.051,.019,i%3===0?'#13628b':'#0c4768');
   }
   a.mesh(lit,head);
   lens.mesh(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),head);
@@ -181,7 +184,7 @@ export class Rider {
     this.center = group(this.roll,0,.84);
     this.spin = group(this.center);
     this.frame = group(this.spin,0,-.84);
-    const lit = new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,flatShading:true});
+    const lit = new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,flatShading:false});
     // Keep boots with the skeleton when a trick releases the board.
     this.deck=group(this.frame);
     this.rig=group(this.frame);
@@ -207,7 +210,10 @@ export class Rider {
     const bankAngle = (c.bank(r.x+.1,r.s)-c.bank(r.x-.1,r.s))*5;
     this.lean = half ? half.angle-.045*r.turn*Math.cos(half.angle) : damp(this.lean, a ? r.turn*.09 : Math.atan(bankAngle) - r.turn*.215,11,dt);
     const feel = Math.sin(r.time*5.3);
-    const edge = Math.abs(r.turn);
+    const edge=Math.abs(r.turn);
+    const load=(1-this.rise)*(1-this.slide);
+    const carving=r.turn*load;
+    const balance=grind?.yaw?clamp(grind.yaw,-.68,.68):0;
     const pose=specialPose(a||grind);
     const id=pose?.id, u=pose?.weight||0, phase=pose?.theta||0;
     const released = id && id!=='barrel' ? u : 0;
@@ -283,12 +289,12 @@ export class Rider {
       deck.rotation.x=phase*2;
       rig.position.y=.18*u;
     }
-    const hipY = .85-.31*crouch + .014*feel;
+    const hipY = .88-.31*crouch + .009*feel;
     const hipZ = -.075 - .115*crouch + r.turn*.046;
-    const hipX = -.018 - r.turn*.05 - r.brake*.09;
+    const hipX = -.012 - carving*.079 - r.brake*.09;
     this.body.position.set(hipX,hipY,hipZ);
-    this.body.rotation.set(.22+.52*crouch + r.turn*.12-.28*plant,.55-.22*grab-.46*plant,-.09-r.turn*.08,'YXZ');
-    this.head.rotation.set(-.16-.36*crouch,.71-r.turn*.28, .04-r.turn*.088,'YXZ');
+    this.body.rotation.set(.24+.46*crouch + r.turn*.073-.28*plant,.53-.22*grab-.46*plant+carving*.13,-.09-carving*.16+balance*.18,'YXZ');
+    this.head.rotation.set(-.19-.34*crouch,.74-r.turn*.29+balance*.34,.04-r.turn*.075,'YXZ');
     this.body.updateMatrix();
     for (const b of this.limbs) {
       const s=b.s;
@@ -298,19 +304,25 @@ export class Rider {
       const heel = a?.grip==='Melon'||a?.grip==='Stalefish';
       const nose = a?.grip==='Tail grab'||a?.grip==='Nose grab';
       const hand = (a?.grip==='Tail grab'||a?.grip==='Melon' ? -1 : 1)===s ? grab:0;
-      const stabilize = .32*rail + .22*this.rise;
+      const stabilize = .154*rail + .14*this.rise;
       b.shoulder.set(.216*s,.377,0).applyMatrix4(this.body.matrix);
       b.wrist.set(
-        mix(s*(.617 + stabilize - r.tuck*.31) - .177*r.tuck - .07*edge, (nose?.8:.06)*s,hand),
-        mix(hipY+.098+.093*feel*s+.1*r.turn*s+stabilize + (s<0?.21*grab:0) - .19*r.tuck,.08,hand),
+        mix(s*(.59+stabilize-r.tuck*.28)-.15*r.tuck-.105*edge, (nose?.8:.06)*s,hand),
+        mix(hipY+.017+.069*feel*s+.14*r.turn*s+stabilize*1.93+balance*s*.21+(s<0?.21*grab:0)-.09*r.tuck,.08,hand),
         mix(s<0?.087:.25,heel?-.174:.185,hand));
       if(plant) b.wrist.lerp(vec.set(.31*s,1.672,0),plant);
       if(id==='super' && s===1)b.wrist.lerp(vec.set(.60,1.78,.16),u);
       if(id==='rocket' && s===1)b.wrist.lerp(vec.set(.723,1.19,.16),u);
-      b.elbow.copy(b.shoulder).lerp(b.wrist,.53);
-      b.elbow.x+=s*(.106+.115*hand);
-      b.elbow.y-=.099-.072*r.tuck-.102*plant;
-      b.elbow.z-=.13-.29*hand;
+      // Bend the elbow in a plane perpendicular to shoulder-to-glove.
+      // Keep the sleeves a consistent length as weight shifts or a
+      // hand reaches down for a grab, even at full extension.
+      vec.subVectors(b.wrist,b.shoulder);
+      const reach=vec.length();
+      vec.normalize();
+      b.elbow.set(s*(.47+.27*hand),-.61+r.tuck*.34+plant,.42*hand-.72);
+      b.elbow.addScaledVector(vec,-vec.dot(b.elbow)).normalize();
+      const bend=Math.sqrt(Math.max(.0004,.342**2-(reach*.5)**2));
+      b.elbow.multiplyScalar(bend).addScaledVector(b.shoulder,.49).addScaledVector(b.wrist,.51);
       setBone(b.upper,b.shoulder,b.elbow);
       setBone(b.lower,b.elbow,b.wrist);
       b.glove.position.copy(b.wrist);

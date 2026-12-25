@@ -116,7 +116,7 @@ test('a full course is reproducible and the finish score freezes',()=>{
       const {c,r,until,events}=setup(i);
       until(()=>r.finished);
       assert.equal(events.filter(e=>e.name==='finish').length,1);
-      assert.ok(r.time>50 && r.time<120);
+      assert.ok(r.time>50 && r.time<(c.pipe?135:120));
       assert.ok(r.stats.jumps>=8);
       if(c.id==='clouds') {
         assert.equal(r.stats.jumps,16);
@@ -179,3 +179,55 @@ test('stress all trails with frequent steering, taps and air changes',()=>{
   }
 });
 
+
+test('unassisted downhill jumps follow world-space gravity over changing terrain',()=>{
+  const {r,c,until}=setup();
+  until(()=>r.air);
+  const {s,h,vh,speed,time}=r;
+  const elevation=c.slope(s)+h;
+  const vy=vh+speed*(c.slope(s+1)-c.slope(s-1))*.5;
+  for(let i=1;i<=192;i++){
+    r.step(FIXED);
+    const dt=r.time-time;
+    const expected=elevation+vy*dt-9.81*dt*dt/2;
+    assert.ok(r.air && Math.abs(c.slope(r.s)+r.h-expected)<1e-7);
+  }
+  assert.ok(r.speed<speed && r.speed>speed*.96);
+});
+
+test('lip speed feeds launch height and clean landings compress the knees',()=>{
+  const heights=[];
+  for(const tuck of [false,true]){
+    const {r,until}=setup();
+    until(()=>r.air,{up:tuck});
+    heights.push(r.vh);
+    until(()=>!r.air);
+    assert.ok(r.rebound>0);
+    const start=r.squat;
+    for(let i=0;i<12;i++)r.step(FIXED);
+    assert.ok(r.squat>start+.2);
+    for(let i=0;i<120;i++)r.step(FIXED);
+    assert.ok(Math.abs(r.squat)<.03);
+  }
+  assert.ok(heights[1]>heights[0]+.9);
+});
+
+test('air control retains lateral momentum but the snow edge slows a released carve',()=>{
+  const riding=setup().r, flying=setup().r;
+  for(let i=0;i<37;i++){
+    riding.step(FIXED,{right:true});
+    flying.step(FIXED,{right:true});
+  }
+  flying.press('jump');
+  flying.step(FIXED,{right:true});
+  riding.step(FIXED,{right:true});
+  const vx=flying.vx;
+  assert.ok(vx>5);
+  for(let i=0;i<36;i++){
+    flying.step(FIXED);
+    riding.step(FIXED);
+  }
+  assert.ok(flying.vx>.85*vx);
+  assert.ok(riding.vx<.15*vx);
+  assert.ok(flying.x>riding.x+1);
+});

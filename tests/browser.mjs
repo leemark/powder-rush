@@ -264,6 +264,58 @@ async function pipeCity() {
   console.log('✓ Two consecutive transfers, replay, separate endless records and returning to the solo pipe');
 }
 
+async function railHops() {
+  const page=await browser.newPage({viewport:{width:1366,height:768}});
+  const {key,down,up,click,is,label,text}=details(page);
+  await page.goto(url+'#pipe-city');
+  await key('t');
+  await key('ArrowDown');
+  await label('previewName','Rail hop');
+  await click('bookPlay');
+  await is('playing');
+  await down('g');
+  await down('b');
+  await label('spaceLabel','Hop');
+  await key('ArrowLeft');
+  await label('cueText','Hop left');
+  assert.match(await text('trickInfo'),/Rail 1\/5/);
+  await key('Space');
+  await label('spaceLabel','Charge');
+  await up('g');
+  await key('Space');
+  await label('spaceLabel','Ready');
+  await label('spaceLabel','Drop');
+  await key('ArrowRight');
+  await label('cueText','Hop right');
+  assert.match(await text('trickInfo'),/Rail 2\/5/);
+  await key('v');
+  // A gold window can be shorter than a selector retry. Check every frame.
+  await page.waitForFunction(()=>document.querySelector('#pumpCue[data-cue=gold]:not([hidden])'));
+  await key('g');
+  await label('spaceLabel','Charge');
+  await label('spaceLabel','Drop');
+  assert.match(await text('trickInfo'),/Rail 3\/5/);
+  await key('Space');
+  await label('spaceLabel','Air boost');
+  await label('linkCount','1 wall');
+  await up('b');
+  assert.match(await text('trickName'),/3 rails/);
+  await key('y');
+  await is('replay');
+  await label('filmName','Pipe 3 → 4 · 3 rails');
+  assert.match(await text('filmParts'),/Sky arch.*Backflip.*Switchback.*Frontflip.*Transfer/);
+  assert.ok(await page.evaluate(()=>{
+    const rect=id=>document.getElementById(id).getBoundingClientRect();
+    return rect('filmParts').top>innerHeight*.5 && rect('timeline').bottom<innerHeight;
+  }));
+  await key('End');
+  await key('c');
+  await key('Home');
+  await key('Escape');
+  await is('playing');
+  await page.close();
+  console.log('✓ Three rails, both targeting arrows, automatic flips, gold hop, drop and one replay');
+}
 async function railTransfer() {
   const page=await browser.newPage({viewport:{width:1230,height:819}});
   const {key,down,up,click,is,label,text}=details(page);
@@ -286,7 +338,7 @@ async function railTransfer() {
   }));
   await key('v');
   await label('points','Frontflip ready');
-  await page.waitForSelector('#pumpCue[data-cue=gold]');
+  await page.waitForFunction(()=>document.querySelector('#pumpCue[data-cue=gold]:not([hidden])'));
   await key('Space');
   await label('spaceLabel','Air boost');
   await label('linkCount','1 wall');
@@ -364,6 +416,10 @@ async function phone() {
   await page.waitForFunction(()=>document.querySelector('[data-hold=jump]').textContent==='Charge');
   await page.tap('[data-hold=jump]');
   await page.waitForSelector('#railTrack');
+  await page.waitForFunction(()=>document.querySelector('[data-hold=grind]').textContent==='Hop');
+  await page.tap('[data-hold=grind]');
+  await page.waitForFunction(()=>document.querySelector('[data-hold=jump]').textContent==='Charge');
+  await page.waitForFunction(()=>document.getElementById('trickInfo').textContent.includes('Rail 2/5'));
   await page.tap('[data-hold=front]');
   await page.waitForFunction(()=>document.getElementById('points').textContent==='Frontflip ready');
   await page.tap('[data-hold=jump]');
@@ -423,6 +479,7 @@ try {
   await halfpipe();
   await pipeCity();
   await railTransfer();
+  await railHops();
   await phone();
   await offline();
   assert.deepEqual(issues,[]);

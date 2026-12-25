@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import { paint } from './geometry.js';
 import { bannerTexture } from './pipe-park.js';
+import { railPoint } from './gap-rails.js';
 import { guideRail } from './rail-park.js';
 import { SoftwareRenderer } from './software.js';
 import { Rider } from './rider.js';
 import { buildSection, finishSign, snowSurface, SECTION } from './scenery.js';
 import { Collectibles, Spray, contactShadow, TipTrails } from './effects.js';
-import { clamp, damp, mix, ease as smooth, PIPE } from './course.js';
+import { clamp, damp, mix, ease as smooth, rampHeight, PIPE } from './course.js';
 
 // High transfers expose the entire width of the park. Blend its distant
 // edges into the same scrolling panorama used behind the scene.
@@ -25,9 +27,11 @@ function parkSky(materials,sky,size,horizon){
         uniform vec2 horizon;
       `+shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
         float fade=smoothstep(horizon.x,horizon.y,length(parkView));
-        vec2 skyUV=(parkUV*vec3(gl_FragCoord.xy/parkSize,1.)).xy;
-        vec3 backdrop=linearToOutputTexel(texture2D(parkSky,skyUV)).rgb;
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,backdrop,fade);
+        if (fade > 0.) {
+          vec2 skyUV=(parkUV*vec3(gl_FragCoord.xy/parkSize,1.)).xy;
+          vec3 backdrop=linearToOutputTexel(texture2D(parkSky,skyUV)).rgb;
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,backdrop,fade);
+        }
       `);
     };
   }
@@ -51,8 +55,11 @@ export class Mountain {
       banner:new THREE.MeshBasicMaterial({map:bannerTexture(),side:THREE.DoubleSide}),
       static:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),
       piste:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,map:snowSurface()}),
+      pines:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,alphaTest:.39}),
       sign:new THREE.MeshBasicMaterial({map:finishSign(),side:THREE.DoubleSide}),
     };
+    this.materials.pines.userData.foliage=true;
+    this.materials.details=this.materials.pines.clone();
     this.ambient=new THREE.HemisphereLight('#fffaf1','#bccaf7',1.9);
     this.key=new THREE.DirectionalLight('#fff2d0',2.2);
     this.back=new THREE.DirectionalLight('#d1f4ff',.89);
@@ -99,16 +106,53 @@ export class Mountain {
     }
   }
   async prepare(c) {
-    if(!this.backgrounds.has(c.id)) {
-      const tex=await new THREE.TextureLoader().loadAsync(this.media(c.id+'.webp'));
+    const texture=async name=>{
+      const tex=await new THREE.TextureLoader().loadAsync(this.media(name+'.webp'));
       tex.colorSpace=THREE.SRGBColorSpace;
-      this.backgrounds.set(c.id,tex);
+      return tex;
+    };
+    if(!this.surfaces) {
+      this.surfaces=Promise.all([texture('snow'),texture('pines')]).then(([snow,trees])=>{
+        const {piste,pines}=this.materials;
+        piste.map.image=snow.image;
+        piste.map.needsUpdate=true;
+        // Counter the blue of the ice in linear space, leaving room
+        // above white for tiny sun glints in the texture.
+        if(!this.software)piste.color.setRGB(1.36,1.2,1.07);
+        pines.map=trees;
+      });
     }
-    this.sky=this.backgrounds.get(c.id);
+    if(!c.pipe && !this.details) {
+      this.details=Promise.all([texture('rocks'),this.surfaces]).then(([rocks])=>{
+        const {pines,details}=this.materials;
+        // The upper row holds exposed granite. The lower row reuses the
+        // alpha of the firs to project pale blue shade onto the banks.
+        details.map=paint(1024,1024,ctx=>{
+          ctx.drawImage(pines.map.image,0,532,1024,492);
+          ctx.globalCompositeOperation='source-in';
+          ctx.fillStyle='#e1edff';
+          ctx.fillRect(0,532,1024,492);
+          ctx.globalCompositeOperation='source-over';
+          ctx.drawImage(rocks.image,0,0,1024,502);
+        });
+      });
+    }
+    if(!this.backgrounds.has(c.id))this.backgrounds.set(c.id,texture(c.id));
+    try {
+      [this.sky]=await Promise.all([this.backgrounds.get(c.id),this.surfaces,this.details]);
+    } catch(error) {
+      // Let the existing Try Again action fetch assets after reconnecting.
+      this.backgrounds.delete(c.id);
+      this.surfaces=this.details=null;
+      throw error;
+    }
     this.scene.background=this.sky;
     this.scene.fog=new THREE.Fog(c.fog,47,190);
     this.key.color.set(c.sun);
-    this.key.position.set(c.index===1?-5:5,7,3);
+    const evening=c.id==='sunset'||c.id==='pipe-city';
+    this.key.position.set(evening?-6:5,evening?4:7,-2);
+    this.back.position.set(evening?3:-4,3,4);
+    this.back.color.set(evening?'#f9e6ef':'#d5ecff');
     this.ambient.color.set(c.index===2?'#d5eaff':'#fffdf8');
     this.key.intensity=c.index===2?1.78:2.25;
     this.rider.tilt=this.rider.lean=this.rider.slide=this.rider.rise=0;
@@ -121,8 +165,8 @@ export class Mountain {
     const multi=c.pipes>1;
     this.scene.userData.horizon=multi?this.horizon:null;
     if(multi && !this.park){
-      const {piste,banner,static:buildings}=this.materials;
-      this.park={piste:piste.clone(),static:buildings.clone(),banner:banner.clone()};
+      const {piste,banner,pines,static:buildings}=this.materials;
+      this.park={piste:piste.clone(),static:buildings.clone(),banner:banner.clone(),pines:pines.clone()};
       this.track(c,0);
       // The first section also creates the five numbered sign materials.
       if(!this.software)parkSky(this.park,this.sky,this.size,this.horizon);
@@ -143,6 +187,10 @@ export class Mountain {
     for (let idx=first;idx<=end;idx++)if(!this.sections.has(idx)){
       const section=buildSection(c,idx,multi?this.park:this.materials);
       this.sections.set(idx,section);this.scene.add(section);
+    }
+    if(!c.pipe)for(const section of this.sections.values()){
+      const trees=section.userData.canopies;
+      if(trees)for(const item of trees)item.tree.visible=s<item.s+.2 || s>item.s+11;
     }
   }
   pose(r,dt) {
@@ -175,17 +223,25 @@ export class Mountain {
   }
   syncRail(r) {
     const rail=r.rail?.bridge?r.rail:r.air?.transfer?.rail;
-    if(rail===this.litRail)return;
-    if(this.line){
-      this.scene.remove(this.line);
-      this.line.geometry.dispose();
-      this.line=null;
+    const next=r.grind?.next;
+    if(rail!==this.litRail){
+      this.litRail=rail;
+      this.line=this.changeGuide(this.line,r.course,rail,false);
     }
-    this.litRail=rail;
-    if(rail){
-      this.line=guideRail(r.course,rail,this.park.static);
-      this.scene.add(this.line);
+    if(next!==this.previewRail){
+      this.previewRail=next;
+      this.preview=this.changeGuide(this.preview,r.course,next,true);
     }
+  }
+  changeGuide(old,c,rail,preview){
+    if(old){
+      this.scene.remove(old);
+      old.geometry.dispose();
+    }
+    if(!rail)return null;
+    const mesh=guideRail(c,rail,this.park.static,preview);
+    this.scene.add(mesh);
+    return mesh;
   }
   pipeCamera(r,follow) {
     const {camera,sky,aspect}=this;
@@ -198,7 +254,8 @@ export class Mountain {
     const onLine=follow('onLine',grinding?1:0,10);
     // Once the camera starts moving into the next pipe, a late boost
     // should keep the receiving wall in sight throughout the extra hang.
-    const drop=this.cameraState.drop=grinding?r.grind.progress*.44:
+    const hop=r.air?.approach?.hop;
+    const drop=this.cameraState.drop=(grinding||hop) ? .44 :
       crossing && !r.air.approach?
         Math.max(this.cameraState.drop||0,1-smooth(clamp((r.remainingAir-.065)/.86,0,1))):0;
     const outside=crossing ? p.direction*(1-2*drop) : clamp((x-p.offset)/PIPE.rim,-1,1);
@@ -215,14 +272,23 @@ export class Mountain {
     if(p.multi)this.horizon.set(105+70*intro,171+62*intro);
     const fly=follow('fly',crossing?1:0,7)*motion;
     const retreat=6.45-wall*.91+opening*3.9+Math.max(0,1.25-aspect)*2.3+62*intro**1.6-fly*.24-onLine*.69;
-    const aim=grinding?p.direction*(-.31-.21*Math.sin(Math.PI*r.grind.progress)):crossing?p.direction*mix(-.52-.45*swing,.39,drop):outside*(-.45*wall+swing*1.22);
-    const azimuth=follow('yaw',aim-r.turn*.113*motion,8);
+    let aim=crossing?p.direction*mix(-.52-.45*swing,.39,drop):outside*(-.45*wall+swing*1.22);
+    // Look a few metres ahead along the rail and then toward the catch.
+    // Keep the boom behind the rider through rapid changes of heading.
+    if(grinding){
+      const next=railPoint(r.rail,r.grind.progress+8/r.rail.len);
+      aim=Math.atan2(x-next.x,10)*(.34+motion*.57);
+    } else if(hop) {
+      const next=r.air.approach.rail;
+      aim=Math.atan2(x-next.x,Math.max(17,next.s-s))*(.4+motion*.6);
+    }
+    const azimuth=follow('yaw',aim-r.turn*.091*motion,grinding||hop?5:8);
     const xt=x-normal*.61;
     const yt=c.slope(s)+r.h+.68*Math.cos(p.angle);
     // Keep the boom above the high point behind the rider in deep
     // troughs. The other two shapes get a lower view along the steel.
-    const dip=crossing?.rail?.shape===1||crossing?.rail?.shape===3;
-    const elevation=.615+span*(motion?.219:.08)-wall*.037+intro*.16+fly*.062+onLine*(dip?.239:-.164);
+    const dip=[1,3,7].includes(crossing?.rail?.shape);
+    const elevation=.615+span*(motion?.219:.08)-wall*.037+intro*.16+fly*.062+onLine*(dip?.174:-.114);
     const loft=follow('lift',elevation,10);
     const lead=follow('follow',r.turn*.119-.075*outside*wall,6)*motion;
     camera.position.set(xt+Math.sin(azimuth)*retreat,yt+Math.tan(loft)*retreat,-s+Math.cos(azimuth)*retreat);
@@ -231,7 +297,7 @@ export class Mountain {
     camera.fov=64+Math.max(0,1-aspect)*8+motion*(opening*1.5+fast*3.1+wall*1.5+span*3+intro*10+fly);
     camera.updateProjectionMatrix();
     const width=clamp(.91*aspect/1.75,.29,.94);
-    const height=p.multi?1.66:1.75+span*.14;
+    const height=p.multi?1.66:1.75;
     sky.repeat.set(width,height);
     sky.offset.set((1-width)*.5+clamp((azimuth-lead)*-.17,-(1-width)*.49,(1-width)*.49),1-height-.165-span*.081);
     this.placeShadow(r,0);
@@ -253,16 +319,22 @@ export class Mountain {
       return;
     }
     const h = r.air || r.rail ? c.bank(r.x,s) : r.h;
-    this.shadow.position.set(cx-.12,c.slope(s)+h+.097,-s);
-    const lateral=(c.bank(r.x+.5,s)-c.bank(r.x-.5,s));
-    const gradient=c.floor(r.x,s+.5)-c.floor(r.x,s-.5)-lateral*Math.tan(curve);
+    const gap=Math.max(0,r.h-h);
+    this.shadow.scale.set(1+gap*.087,1+gap*.032,1);
+    this.shadow.position.set(cx-this.key.position.x*(.019+gap*.032),c.slope(s)+h+.072,-s+.081+gap*.11);
+    let lateral=c.bank(r.x+.5,s)-c.bank(r.x-.5,s);
+    let gradient=c.floor(r.x,s+.5)-c.floor(r.x,s-.5);
+    if(r.ramp) {
+      const ramp=c.objects[r.ramp.id];
+      lateral=rampHeight(ramp,s,r.x+.5)-rampHeight(ramp,s,r.x-.5);
+      gradient+=rampHeight(ramp,s+.5,r.x)-rampHeight(ramp,s-.5,r.x);
+    }
+    gradient-=lateral*Math.tan(curve);
     const normal=new THREE.Vector3(-lateral,1,gradient).normalize();
     this.shadow.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);
-    this.shadow.rotateZ(-curve-.37+r.turn*.77);
-    this.shadow.material.opacity=.61-clamp((r.h-h)*.044,0,.31);
-    this.shadow.visible=!r.ramp;
-    const size=1+clamp((r.h-h)*.04,0,.4);
-    this.shadow.scale.set(size,size,1);
+    this.shadow.rotateZ(curve+.39-r.turn*.85);
+    this.shadow.material.opacity=.56-clamp(gap*.054,0,.49);
+    this.shadow.visible=true;
   }
   // Replays borrow the mountain and its textures. Hide transient objects
   // from the live run while the user views a different part of the trail.
@@ -295,7 +367,8 @@ export class Mountain {
       // The camera needs to be inside the departure wall at takeoff and
       // inside the receiving wall at touchdown. Use position so scrubbing,
       // boosts and changing targets mid-flight cannot shift the transition.
-      const progress=clamp(1+(transfer.target-r.x)*side/transfer.distance,0,1);
+      const progress=transfer.rail ? clamp((t-.095)/.81,0,1)
+        : clamp(1+(transfer.target-r.x)*side/transfer.distance,0,1);
       const turn=smooth(progress);
       if(angle===0)spin=(1.4+(Math.PI*2-2.8)*turn)*side;
       if(angle===1)spin=1.38*(1-2*smooth(clamp((progress-.52)/.44,0,1)))*side;
@@ -310,10 +383,10 @@ export class Mountain {
     // and derive the clearance from position, even if the clip is scrubbed.
     let reach=d, lift=height;
     if(transfer?.rail){
-      const line=transfer.rail;
+      const line=r.rail||r.air?.transfer?.rail||transfer.rail;
       const gap=smooth(clamp(1+Math.min(s-line.s,line.s+line.len-s)/11,0,1));
       const depth=smooth(clamp((PIPE.radius+.85-r.h)/3.6,0,1));
-      const deep=line.shape===1||line.shape===3;
+      const deep=[1,3,7].includes(line.shape);
       const pitch=mix(Math.atan2(height,d),deep?.71+.28*depth:.38+.28*depth,gap);
       const boom=Math.hypot(d,height);
       reach=boom*Math.cos(pitch);
@@ -351,7 +424,7 @@ export class Mountain {
     this.pose(r,dt);
     this.rider.update(r,dt);
     this.collect.update(r);
-    this.spray.update(r,dt*r.airScale,this.settings.lowMotion);
+    this.spray.update(r,dt,this.settings.lowMotion,this.camera);
     this.trails.update(this.rider,r,dt,this.settings.lowMotion);
     this.renderer.render(this.scene,this.camera);
   }

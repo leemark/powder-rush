@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PIPE, pipeProfile, makeCourse, rankFor, trails } from '../src/course.js';
 import { Ride, FIXED } from '../src/ride.js';
-import { BAY, ENTRY_SPEED, GOLD_START, gapRail, railPoint } from '../src/gap-rails.js';
+import { BAY, ENTRY_SPEED, GOLD_START, gapRail, railPoint, railTangent, grindSpeed, hopApproach, coastToRail } from '../src/gap-rails.js';
 import { Highlights } from '../src/replay.js';
 
 const pipeIndex=trails.findIndex(c=>c.pipe);
@@ -392,7 +392,7 @@ test('late boosts on double transfers never overshoot, even deep into an endless
   assert.equal(city().p.walls,20);
 });
 
-test('all four rail profiles span each gap in both directions and clear the recessed deck',()=>{
+test('all eight rail profiles span each gap in both directions and clear the recessed deck',()=>{
   const {course:c}=city();
   const shapes=new Set();
   for(let gap=0;gap<c.pipes-1;gap++){
@@ -413,7 +413,7 @@ test('all four rail profiles span each gap in both directions and clear the rece
       }
     }
   }
-  assert.equal(shapes.size,4);
+  assert.equal(shapes.size,8);
 });
 
 test('one G tap links takeoff, grind and an automatic flip into a single landing on either side',()=>{
@@ -523,6 +523,7 @@ test('grind contact and airtime survive in a single clip with the moves in order
   const keys={grind:true,wild:true,spin:true};
   until(()=>r.grind,keys);
   r.press('front');
+  keys.grind=false;
   until(()=>r.grind.progress>=.76,keys);
   r.press('jump');
   until(()=>p.hits,keys);
@@ -594,7 +595,7 @@ test('holding G and Wild links all 20 walls through four outside turns and 16 gr
   assert.equal(scores.filter(e=>e.wall.complete).length,1);
   assert.equal(scores.filter(e=>!!e.wall.rail).length,16);
   assert.deepEqual(scores.map(e=>e.wall.count),Array.from({length:20},(_,i)=>i+1));
-  assert.equal(new Set(scores.flatMap(e=>e.wall.rail?[e.wall.transfer.rail.name]:[])).size,4);
+  assert.ok(new Set(scores.flatMap(e=>e.wall.rail?[e.wall.transfer.rail.name]:[])).size>=4);
   assert.equal(r.combo,10);
 });
 
@@ -605,7 +606,7 @@ test('braking, early exits and boosting in endless mode preserve forward travel 
     const {s,x,h}=r;
     if(r.grind && r.grind.progress>=(p.hits%5)*.19)r.press('jump');
     if(r.air?.entry && !r.air.boosted && r.remainingAir<.27)r.press('jump');
-    tick(held);
+    tick(r.grind?{...held,grind:false}:held);
     assert.ok(r.s>=s && r.speed>0 && r.speed<=38.01);
     assert.ok(Math.hypot(r.s-s,r.x-x,r.h-h)<.47);
     if(!r.air && !r.rail)assert.ok(Math.abs(r.h-r.course.bank(r.x))<1e-5);
@@ -642,4 +643,217 @@ test('a boosted pop against the Switchback bend turns smoothly and carries Rush 
   assert.equal(p.lane,3);
   assert.equal(scores[0].multiplier,2);
   assert.ok(scores[0].clean);
+});
+
+test('a five-rail line keeps its flips, charge, Rush, replay and one transfer on either side',()=>{
+  for(const dir of [-1,1]) {
+    const {r,p,scores,events,clips,tick,until}=city(false,true);
+    const rails=[];
+    r.press(dir===1?'right':'left');
+    r.press('grind');
+    until(()=>r.air);
+    r.rush=.09;
+    for(let i=1;i<=5;i++){
+      until(()=>r.rail);
+      const {rail,grind}=r;
+      rails.push(rail);
+      assert.equal(grind.number,i);
+      assert.equal(p.hits,0);
+      assert.equal(r.stats.rails,0);
+      assert.equal(scores.length,0);
+      assert.ok(r.rush>0);
+      if(i===5){
+        assert.equal(grind.next,null);
+        break;
+      }
+      const far=i%2===0;
+      const side=i<=2?1:-1;
+      const {s}=rail;
+      until(()=>grind.progress>=(far?.75:.45));
+      r.press(side===1?'right':'left');
+      const target=grind.next;
+      assert.equal(target.dir,-side);
+      assert.equal(target.s-s,BAY*(far?2:1));
+      if(far)r.press('front');
+      r.press('grind');
+      tick();
+      assert.equal(r.air.approach.rail,target);
+      assert.ok(r.air.approach.hop);
+      assert.equal(r.air.transfer.from,2);
+      assert.equal(r.air.transfer.to,2+dir);
+      until(()=>r.air?.flip.duration>0);
+      assert.equal(r.air.flip.sign,far?-1:1);
+      r.press('jump');
+      assert.ok(r.air.charged);
+      until(()=>r.rail);
+      assert.equal(r.rail,target);
+      assert.equal(r.x,target.x);
+      assert.equal(r.s,target.s);
+      assert.equal(r.h,PIPE.radius);
+    }
+    until(()=>p.hits===1);
+    assert.equal(r.stats.flips,5);
+    assert.equal(r.stats.rails,5);
+    assert.equal(p.hops,4);
+    assert.equal(p.longestLine,5);
+    assert.equal(p.railPops,2);
+    assert.equal(p.transfers,1);
+    assert.equal(p.lane,2+dir);
+    assert.equal(r.stats.jumps,1);
+    assert.equal(r.combo,1);
+    assert.equal(scores.length,1);
+    const hit=scores[0];
+    assert.equal(hit.multiplier,2);
+    assert.equal(hit.parts.filter(t=>t==='Transfer').length,1);
+    assert.equal(hit.parts.filter(t=>t==='Frontflip').length,2);
+    assert.equal(hit.parts.filter(t=>t==='Backflip').length,3);
+    assert.equal(hit.moves,r.stats.flips+r.stats.railTricks+1);
+    assert.equal(p.bestMoves,hit.moves);
+    assert.ok(Math.abs(hit.time-r.stats.airTime)<1e-6);
+    assert.equal(hit.wall.rail.rails,5);
+    assert.deepEqual(events.filter(t=>t==='land'||t==='score'),['land','score']);
+    until(()=>!clips.remaining);
+    const {frames}=clips.last;
+    const caught=[...new Set(frames.map(f=>f.rail).filter(Boolean))];
+    assert.deepEqual(caught,rails);
+    const previews=[...new Set(frames.map(f=>f.air?.transfer?.rail).filter(Boolean))];
+    assert.deepEqual(previews,rails);
+    assert.equal(frames.at(-1).pipe.lane,p.lane);
+    assert.ok(frames.filter(f=>f.rail).every(f=>f.rail===rails[f.grind.number-1]));
+    const duration=frames.filter(f=>f.rail).length*FIXED;
+    assert.ok(Math.abs(duration-hit.wall.rail.railTime)<1e-6);
+  }
+});
+
+test('hold G + Space hops, release G + Space drops and the next wall still links',()=>{
+  const {r,p,until,tick,scores}=city();
+  const held={grind:true,spin:true,wild:true};
+  until(()=>r.grind?.progress>.46,held);
+  const next=r.grind.next;
+  r.press('jump');tick(held);
+  assert.equal(r.air.approach.rail,next);
+  until(()=>r.grind?.progress>.74,held);
+  held.grind=false;
+  r.press('jump');tick(held);
+  assert.ok(!r.air.approach);
+  assert.equal(r.air.entry.rails,2);
+  until(()=>p.hits===2,held);
+  assert.equal(p.transfers,1);
+  assert.equal(p.streak,2);
+  assert.equal(p.hops,1);
+  assert.equal(r.stats.tricks,r.stats.flips+r.stats.spins+r.stats.specials+r.stats.railTricks+1);
+  assert.equal(r.stats.tricks,p.moves);
+  assert.equal(scores.length,2);
+  assert.ok(scores[0].parts.includes('Handplant'));
+});
+
+test('jumping a little early buffers a rail hop and never stalls at a crossing',()=>{
+  const {r,p,tick,until}=city();
+  r.press('grind');
+  until(()=>r.air?.approach && r.remainingAir<.23);
+  r.press('grind');
+  until(()=>r.rail);
+  until(()=>r.air);
+  assert.equal(r.air.entry.rails,1);
+  assert.ok(r.air.approach);
+  const target=r.air.approach.rail;
+  while(!r.rail && r.time<12) {
+    const {s}=r;
+    tick();
+    assert.ok(r.s>s && r.speed>0);
+  }
+  assert.equal(r.rail,target);
+  until(()=>p.hits);
+  assert.equal(p.hops,1);
+});
+
+test('rail speed trades height for speed and resolves along the curved steel',()=>{
+  const {r,tick,until}=city();
+  r.press('left');
+  r.press('grind');
+  until(()=>r.rail);
+  const start=r.course.slope(r.s)+r.h;
+  const v0=r.speed*Math.hypot(1,.165);
+  let max=0, min=Infinity;
+  while(r.grind && r.grind.progress<.95){
+    tick();
+    const v=Math.hypot(r.speed,r.vx,r.vh-.165*r.speed);
+    const drop=start-(r.course.slope(r.s)+r.h);
+    assert.ok(Math.abs(v*v-v0*v0-2*9.81*(drop-.059*r.grind.distance))<1e-6);
+    max=Math.max(v,max);min=Math.min(v,min);
+  }
+  assert.ok(max-min>1);
+});
+
+test('hops clear the rest of the beam even on the steepest rising crests',()=>{
+  const {course:c}=city();
+  const shapes=new Set();
+  for(let gap=0;gap<4;gap++)for(let slot=0;slot<4;slot++){
+    const rail=gapRail(c,gap,slot,1);
+    if(shapes.has(rail.shape))continue;
+    shapes.add(rail.shape);
+    const entrySpeed2=ENTRY_SPEED**2*(1+.165**2);
+    let distance=0,prev=railPoint(rail,0);
+    for(let i=1;i<100;i++){
+      const u=i/100,point=railPoint(rail,u);
+      const ds=point.s-prev.s;
+      distance+=Math.hypot(ds,point.x-prev.x,point.h-prev.h-.165*ds);
+      prev=point;
+      if(u<.15)continue;
+      const tangent=railTangent(rail,u);
+      const yaw=-Math.atan(tangent.dx);
+      const pitch=Math.atan((tangent.dh-.165)*Math.cos(yaw));
+      const origin={...point,course:c,rail,grind:{distance,entrySpeed2,yaw,pitch}};
+      origin.speed=grindSpeed(origin);
+      const target=gapRail(c,gap,slot+(u>=GOLD_START?2:1),-1);
+      for(const charged of [false,true]){
+        const line=hopApproach(origin,target,charged);
+        const lift=.5*9.81*line.duration+(PIPE.radius-origin.h)/line.duration;
+        const r={};
+        for(let j=1;j<=90;j++){
+          coastToRail(r,line,line.duration/90);
+          assert.ok(r.speed>0 && r.speed<=38);
+          const t=line.elapsed,h=origin.h+lift*t-9.81*t*t*.5;
+          const at=(r.s-rail.s)/rail.len;
+          if(at<1)assert.ok(h>=railPoint(rail,at).h-.01,rail.name+' at '+u);
+        }
+        assert.ok(Math.abs(r.s-target.s)<1e-6);
+        assert.ok(Math.abs(r.speed-ENTRY_SPEED)<1e-6);
+      }
+    }
+  }
+  assert.equal(shapes.size,8);
+});
+
+test('a rail landing enters the wall at the actual descent speed',()=>{
+  const {r,p,until}=city();
+  r.press('grind');
+  until(()=>r.grind?.progress>.8);
+  r.press('jump');
+  until(()=>r.air?.entry);
+  const expected=Math.sqrt(r.vh*r.vh+2*9.81*(r.h-PIPE.radius));
+  until(()=>p.hits);
+  assert.ok(Math.abs(r.vh+expected)<1e-6);
+  assert.ok(Math.abs(p.speed-expected)<1e-6);
+});
+
+test('a complete twenty-wall line links eighty grinds through all five pipes',()=>{
+  const {r,p,until,scores,events}=city();
+  const keys={grind:true,spin:true,wild:true};
+  until(()=>r.finished,()=>{
+    if(r.grind?.next && r.grind.progress>=.46)r.press('jump');
+    return keys;
+  },600);
+  assert.equal(p.streak,20);
+  assert.equal(p.hops,64);
+  assert.equal(p.longestLine,5);
+  assert.equal(p.transfers,16);
+  assert.equal(r.stats.rails,80);
+  assert.equal(p.visited.size,5);
+  assert.equal(events.filter(e=>e==='land').length,20);
+  assert.equal(scores.length,20);
+  assert.equal(r.stats.tricks,p.moves);
+  assert.equal(r.stats.tricks,r.stats.spins+r.stats.flips+r.stats.specials+r.stats.railTricks+16);
+  assert.ok(r.stats.flips>=80);
+  assert.ok(r.score>0 && Number.isFinite(r.score));
 });

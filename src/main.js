@@ -168,22 +168,22 @@ function how() {
   const row=(labels,what)=>`<div><span>${labels.map(kbd).join('')}</span>${what}</div>`;
   const pipe=trails[current].pipe;
   const multi=current===city;
-  const intro=multi?`Start in pipe 3. Hold ${hasTouch?'Grind + Wild':'G + B'} to ride the lit rails, handplant and flip into each new pipe. Keep holding through the outer walls to link your combo.`:pipe?'Pick a wall with an arrow. The board carries you across after each landing. Press the arrow toward the next wall to pump for more height.':'You ride downhill automatically. Steer onto a ramp to take off or jump anywhere.';
-  const advice=multi?`<p>${icon('bolt')}<span><b>Launch higher.</b> Tap ${hasTouch?'Charge':'Space'} on the way to the rail. Tap ${hasTouch?'Pop':'Space again'} when the bar hits gold for a bigger flip.</span></p>
-      <p>${icon('pipe')}<span><b>Pick your flip.</b> Ride off for a backflip. Press ${hasTouch?'Nose press':'V'} on the rail for a frontflip. Add ${hasTouch?'Spin':'Z'} to spin on the rail and in the air.</span></p>
-      <p>${icon('city')}<span><b>Fly across.</b> Release ${hasTouch?'Grind':'G'} and hold an arrow through takeoff. Tap it again at the skip prompt to clear two gaps. Visit all five pipes for a bonus.</span></p>`:pipe?`<p>${icon('pipe')}<span><b>Go higher.</b> Tap ${hasTouch?'Pop':'Space'} as you cross the blue line. Tap ${hasTouch?'Boost':'Space again'} in the air for extra lift.</span></p>
+  const intro=multi?`Start in pipe 3. Tap ${hasTouch?'Grind':'G'} to catch a rail. On the rail, aim with ← → and tap ${hasTouch?'Hop':'G again'} to flip onto the pink line. Chain up to five rails in one jump.`:pipe?'Pick a wall with an arrow. The board carries you across after each landing. Press the arrow toward the next wall to pump for more height.':'You ride downhill automatically. Steer onto a ramp to take off or jump anywhere.';
+  const advice=multi?`<p>${icon('bolt')}<span><b>Jump farther.</b> ${hasTouch?'Tap Hop':'Tap G'} on gold to clear an extra crossing. ${hasTouch?'Charge':'Space'} in the air powers up your next jump.</span></p>
+      <p>${icon('pipe')}<span><b>Flip into the pipe.</b> Ride off the end, or ${hasTouch?'tap Drop':'release G and tap Space'}. Press ${hasTouch?'Nose press':'V'} for a frontflip. Hold ${hasTouch?'Spin + Wild':'Z + B'} to stack tricks.</span></p>
+      <p>${icon('city')}<span><b>Keep going.</b> ${hasTouch?'Hold Grind to take every rail.':'Hold G to catch each rail and tap Space to hop.'} To fly straight across, hold just an arrow off the lip. Tap again to skip a pipe.</span></p>`:pipe?`<p>${icon('pipe')}<span><b>Go higher.</b> Tap ${hasTouch?'Pop':'Space'} as you cross the blue line. Tap ${hasTouch?'Boost':'Space again'} in the air for extra lift.</span></p>
       <p>${icon('bolt')}<span><b>Link walls.</b> Hold ${hasTouch?'Wild':'B'} through landings and add ${hasTouch?'a spin or flip':'Z + X'} in the air. Land a trick on every wall to keep your streak. Rush doubles your points.</span></p>
       <p>${icon('pipe')}<span><b>Alley-oop.</b> While airborne, hold ${hasTouch?'Spin':'Z'} and the arrow toward the opposite wall to spin uphill.</span></p>`:
     `<p>${icon('peak')}<span><b>Stack tricks.</b> Hold B to chain wild moves. Add a flip or a spin. Release, then press again on the next jump. Your board levels out to land.</span></p>
     <p>${icon('bolt')}<span><b>Build Rush.</b> Collect bolts, hit rings and mix up tricks for double points and a burst of speed. Try the same keys on rails.</span></p>`;
   const mobile=pipe && hasTouch;
   const controls=mobile?`<div class="controls">
-    <div><h3>On the snow</h3>${row(['←','→'],multi?'Transfer':'Pump')}${multi?row(['Grind'],'Catch rail'):row(['Pop'],'Extra height')}</div>
+    <div><h3>On the snow</h3>${row(['←','→'],multi?'Transfer':'Pump')}${multi?row(['Grind'],'Catch / hop'):row(['Pop'],'Extra height')}</div>
     <div><h3>In the air</h3>${row(['Wild'],'Chain tricks')}${row(['Boost'],'More air')}</div>
   </div>`:`<div class="controls">
     <div><h3>On the snow</h3>
     ${row(['←','→'],multi?'Pump / transfer':pipe?'Pump left / right':'Carve')}
-    ${multi?row(['G'],'Catch rail'):row(['↑','↓'],'Tuck / brake')}
+    ${multi?row(['G'],'Catch / hop'):row(['↑','↓'],'Tuck / brake')}
     ${row(['Space'],pipe?'Pop off lip':'Jump')}
     ${row(['T'],'Trick book')}</div>
     <div><h3>In the air</h3>
@@ -305,6 +305,7 @@ function results() {
   const cityStats=p?.multi?[
     `${p.visited.size} / ${p.centers.length} pipes visited`,
     st.rails && `${st.rails} grind${st.rails===1?'':'s'} (${fmt(p.railDistance)} m)`,
+    p.hops && `${p.longestLine} rails in one jump`,
     p.railPops && `${p.railPops} gold pop${p.railPops===1?'':'s'}`,
     (p.doubles || !st.rails) && `${p.doubles} double transfer${p.doubles===1?'':'s'}`
   ].filter(Boolean).join(' &nbsp; · &nbsp; '):'';

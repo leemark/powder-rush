@@ -145,13 +145,24 @@ export class SoftwareRenderer {
     this.opacity=mat.opacity;
     this.depthWrite=mat.depthWrite;
     this.alphaTest=mat.alphaTest*255;
-    this.snow=false;
+    this.snow=this.foliage=false;
     if(mat.map && uv) {
       const source=mat.map.image;
       this.snow=mat.map.wrapS===THREE.RepeatWrapping;
-      const w=this.snow ? 512:source.width, h=this.snow ? 512:source.height;
-      if (!this.cache.has(source))this.cache.set(source,pixels(source,w,h));
-      this.texture=this.cache.get(source);
+      this.foliage=!!mat.userData.foliage;
+      const w=this.snow?512:source.width, h=this.snow?512:source.height;
+      if (!this.cache.has(source)){
+        const data=this.snow || this.foliage?[512,256,128].map(n=>pixels(source,n,n)):pixels(source,w,h);
+        // Bake signed RGB offsets into each snow mip. A texel can then
+        // shade a full packed pixel with one addition and no channel math.
+        if(this.snow)for(const level of data)for(let i=0;i<level.length;i++){
+          const d=clamp(((level[i]&255)-217)*.61|0,-53,10);
+          level[i]=d+(d>>1)*256+(d>>2)*65536;
+        }
+        this.cache.set(source,data);
+      }
+      if(this.snow || this.foliage)this.mips=this.cache.get(source);
+      this.texture=this.snow || this.foliage?this.mips[0]:this.cache.get(source);
       this.tw=w;this.th=h;
     }
     const cr=baseColor.r,cg=baseColor.g,cb=baseColor.b;
@@ -185,7 +196,9 @@ export class SoftwareRenderer {
       if(!crossing && Math.abs(area)<.23)continue;
       let power=1;
       if(lit) {
-        const a=norms[i],b=norms[i+1],d=norms[i+2];
+        const a=norms[i]+norms[i+3]+norms[i+6];
+        const b=norms[i+1]+norms[i+4]+norms[i+7];
+        const d=norms[i+2]+norms[i+5]+norms[i+8];
         light.set(n[0]*a+n[3]*b+n[6]*d,n[1]*a+n[4]*b+n[7]*d,n[2]*a+n[5]*b+n[8]*d).normalize();
         if(area>0)light.negate();
         power=.48+.22*light.y+.82*Math.max(0,light.dot(viewLight))+.2*Math.max(0,-light.z);
@@ -204,8 +217,18 @@ export class SoftwareRenderer {
       const green=Math.round(srgb(g)*(1-fog)+this.fg*fog);
       const blue=Math.round(srgb(b)*(1-fog)+this.fb*fog);
       this.red=red;this.green=green;this.blue=blue;
-      this.fill=packed(red,green,blue);
+      this.fill=this.snow?packed(Math.min(red,245),Math.min(green,250),Math.min(blue,253)):packed(red,green,blue);
       this.useTex=!!this.texture && (!this.snow||dist<53);
+      if(this.useTex && this.snow) {
+        const level=dist>28?2:dist>14?1:0;
+        this.tw=512>>level;
+        this.texture=this.mips[level];
+      }
+      if(this.foliage) {
+        const level=dist>47?2:dist>24?1:0;
+        this.tw=512>>level;
+        this.texture=this.mips[level];
+      }
       this.texFog=this.useTex && !this.snow?fog:0;
       if (crossing) {
         const points=[[ax,ay,az,uv?.[j]||0,uv?.[j+1]||0],[bx,by,bz,uv?.[j+2]||0,uv?.[j+3]||0],
@@ -270,6 +293,11 @@ export class SoftwareRenderer {
     const snow=this.snow;
     const opacity=this.opacity,alphaTest=this.alphaTest,write=this.depthWrite;
     const r=this.red,g=this.green,b=this.blue;
+    const foliage=this.foliage;
+    // Precompute the channel weights once per triangle. Alpha-tested
+    // needles write opaque pixels, so they need no destination read.
+    const red=r-fr|0,green=g-fg|0,blue=b-fb|0;
+    const haze=packed(fr|0,fg|0,fb|0);
     for(let row=minY;row<maxY;row++) {
       const y=row+.5;
       const xp=x0+(y-y0)*left;
@@ -285,15 +313,25 @@ export class SoftwareRenderer {
         for(;i<last;i++,z+=dzx) {
           if(depth[i]<z){buf[i]=fill;depth[i]=z}
         }
+      } else if(tex && foliage) {
+        let u=u0+offset*dux+dy*duy;
+        let v=v0+offset*dvx+dy*dvy;
+        const mask=tw-1;
+        for(;i<last;i++,z+=dzx,u+=dux,v+=dvx) {
+          if(depth[i]>=z)continue;
+          const scale=tw/z;
+          const pixel=tex[((u*scale)&mask)+((~(v*scale))&mask)*tw];
+          if((pixel>>>24)<100)continue;
+          buf[i]=haze+((pixel&255)*red>>8)+(((pixel>>>8)&255)*green&65280)+((((pixel>>>16)&255)*blue&65280)<<8);
+          depth[i]=z;
+        }
       } else if(tex && snow) {
         let u=u0+offset*dux+dy*duy;
         let v=v0+offset*dvx+dy*dvy;
         for(;i<last;i++,z+=dzx,u+=dux,v+=dvx) {
           if(depth[i]>=z)continue;
-          const scale=512/z;
-          const pixel=tex[((u*scale)&511)+(((-v*scale)&511)<<9)];
-          const brightness=(pixel&255)-255;
-          buf[i]=packed(Math.max(0,r+brightness),Math.max(0,g+(brightness>>1)),b);
+          const scale=tw/z,mask=tw-1;
+          buf[i]=fill+tex[((u*scale)&mask)+((-v*scale)&mask)*tw];
           depth[i]=z;
         }
       } else {

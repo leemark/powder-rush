@@ -9,7 +9,7 @@ function sample(r) {
   const {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air:a}=r;
   const ramp=r.ramp?{...r.ramp}:null;
   const air=a && {
-    t:a.t,railYaw:a.railYaw,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
+    t:a.t,hop:a.approach?.hop,railYaw:a.railYaw,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
     spin:{...a.spin},flip:{...a.flip},
     special:a.special,specialTime:a.specialTime,specialLength:a.specialLength,
     boosted:a.boosted,transfer:a.transfer,alley:a.alley,combo:a.combo,move:a.move,entryPress:a.entryPress
@@ -82,9 +82,13 @@ export class Replay {
       this.seek(this.scrub.valueAsNumber*FIXED);
     };
     const t=clip.wall?.transfer;
-    $('filmName').textContent=t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+(t.rail?t.rail.name:t.distance+' m'):best?'Best trick':'Last trick';
+    const rails=clip.wall?.rail?.rails;
+    $('filmName').textContent=t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+(rails>1?rails+' rails':t.rail?t.rail.name:t.distance+' m'):best?'Best trick':'Last trick';
     $('filmPoints').textContent='+'+clip.pts.toLocaleString('en-US');
-    $('filmParts').textContent=summary(clip.parts).join(' + ');
+    const parts=$('filmParts');
+    parts.textContent=summary(clip.parts).join(' + ');
+    parts.classList.toggle('long',parts.textContent.length>130);
+    parts.scrollTop=0;
     $('filmStats').textContent=clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air'+(clip.wall?'  ·  '+clip.wall.above.toFixed(1)+' m':'');
     $('exitReplay').onclick=exit;
     $('replayPlay').onclick=()=>this.toggle();
@@ -113,10 +117,11 @@ export class Replay {
     const frame=this.clip.frames[i];
     const a=frame.air;
     let text=frame.grind?grindParts(frame.grind,true).join(' + ')||'Boardslide':'';
-    if(frame.rail?.bridge)text=Math.floor(frame.grind.distance)+' m · '+text;
+    if(frame.rail?.bridge)text=frame.rail.name+' · '+Math.floor(frame.grind.distance)+' m · '+text;
     if(a) {
       const rotations=rotationName(a,true);
       text=[rotations,a.gripPose>.26?a.grip:'',a.special?.name].filter(Boolean).join(' + ');
+      if(a.hop)text=(text?text+' → ':'Hop to ')+a.transfer.rail.name;
       if(!text && a.transfer)text=a.transfer.steps===2?'Double transfer':'Transfer';
       if(!text)text=a.combo?'Landing':'Takeoff';
     }

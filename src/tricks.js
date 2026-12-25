@@ -78,7 +78,7 @@ export function moveName(a,live=false) {
   const parts=summary(comboParts(a,live));
   if(a.entry && a.transfer?.rail) {
     const exit=rotationName(a,live)||a.special?.name||a.tricks.at(-1)?.name;
-    const rail=a.transfer.rail.name;
+    const rail=a.approach?'Hop to '+a.transfer.rail.name:a.entry.rails>1?a.entry.rails+' rails':a.transfer.rail.name;
     return exit?rail+' + '+exit:rail+' transfer';
   }
   const all=parts.join(' + ');
@@ -156,7 +156,7 @@ export function updateTricks(r,k,dt) {
   const left=r.remainingAir;
   const held=key=>k[key]&&!r.spent[key];
   const front=r.taps.front>0 || (!r.taps.flip && held('front') && (!held('flip') || a.flip.sign>0));
-  rotate(r,a.spin,'spin',k.left?-1:1,.60,left,dt,held('spin'));
+  rotate(r,a.spin,'spin',k.left?-1:1,.71,left,dt,held('spin'));
   rotate(r,a.flip,front?'front':'flip',front?-1:1,.78,left,dt,front?held('front'):held('flip'));
   const holding=left>.115 && (r.taps.grab>0 || held('grab'));
   if(holding) {

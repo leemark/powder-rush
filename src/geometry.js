@@ -106,7 +106,29 @@ export class Geo {
     geom.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));
     geom.setAttribute('color',new THREE.Float32BufferAttribute(this.c,3));
     if (this.tex) geom.setAttribute('uv',new THREE.Float32BufferAttribute(this.tex,2));
-    if (normals) geom.computeVertexNormals();
+    if (normals) {
+      geom.computeVertexNormals();
+      // Share lighting around the rider's curved surfaces while keeping
+      // sharp creases at the boot edges, vents and bindings. This runs
+      // once at construction and adds no vertices to the rendered mesh.
+      const faces=new Map();
+      const attr=geom.attributes.normal;
+      const n=attr.array.slice();
+      for(let i=0;i<this.p.length;i+=3) {
+        const key=this.p.slice(i,i+3).map(x=>Math.round(x*100000)).join(',');
+        if(!faces.has(key))faces.set(key,[]);
+        faces.get(key).push(i);
+      }
+      for(const group of faces.values())for(const i of group) {
+        let x=0,y=0,z=0;
+        for(const j of group) {
+          if(n[i]*n[j]+n[i+1]*n[j+1]+n[i+2]*n[j+2]<.48)continue;
+          x+=n[j];y+=n[j+1];z+=n[j+2];
+        }
+        const length=Math.sqrt(x*x+y*y+z*z)||1;
+        attr.setXYZ(i/3,x/length,y/length,z/length);
+      }
+    }
     geom.computeBoundingSphere();
     return geom;
   }

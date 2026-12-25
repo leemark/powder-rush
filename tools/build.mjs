@@ -33,18 +33,19 @@ const {outputFiles} = await build({
   entryPoints:['src/main.js'],target:'es2020',format:'iife',bundle:true,minify:true,write:false,legalComments:'eof'
 });
 const js = outputFiles[0].text;
-const toData = s => s.replace(/media\/([a-z0-9.-]+\.(?:woff2|webp|mp3|svg))/ig, (url,key) => {
+const replaceMedia = (s,inline) => s.replace(/media\/([a-z0-9.-]+\.(?:woff2|webp|mp3|svg))/ig, (url,key) => {
   if (!uris[key]) throw Error('No such asset: ' + key);
-  return uris[key];
+  return inline?uris[key]:url+'?v='+revision(uris[key]);
 });
 const revision = data => createHash('sha256').update(data).digest('hex').slice(0,10);
-const dynamicMedia = Object.fromEntries(Object.entries(uris).filter(([k])=>/^(peak|aurora|sunset|clouds|halfpipe|pipe-city|first-chair)\./.test(k)));
+const dynamicMedia = Object.fromEntries(Object.entries(uris).filter(([k])=>/^(peak|aurora|sunset|clouds|halfpipe|pipe-city|pines|rocks|snow|first-chair)\./.test(k)));
+const urls=Object.fromEntries(Object.entries(dynamicMedia).map(([k,v])=>[k,'media/'+k+'?v='+revision(v)]));
 function emitHTML(inline) {
-  const style = inline ? '<style>' + toData(css) + '</style>' : '<link rel="stylesheet" href="./style.css?v=' + revision(css) + '">';
+  const style = inline ? '<style>' + replaceMedia(css,true) + '</style>' : '<link rel="stylesheet" href="./style.css?v=' + revision(css) + '">';
   const game = inline ?
     '<script>window.embeddedMedia=' + JSON.stringify(dynamicMedia) + ';<\/script><script>' + js.replaceAll('</script','<\\/script') + '</script>' :
-    '<script src="./game.js?v=' + revision(js) + '"></script>';
-  const page = inline ? toData(template) : template;
+    '<script>window.embeddedMedia=' + JSON.stringify(urls) + ';</script><script src="./game.js?v=' + revision(js) + '"></script>';
+  const page = replaceMedia(template,inline);
   return page.replace('<!-- styles -->', () => style)
     .replace('<!-- game -->', () => game)
     .replace('</body>', () => (inline ? '<!--\n'+ licenses.replaceAll('--','—') + '\n-->\n' : '') + '</body>');

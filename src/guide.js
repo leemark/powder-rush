@@ -44,22 +44,23 @@ const standardGroups=[
 ];
 const cityGroups=[...standardGroups.slice(0,3),['Rails',[
   ['Gap grind','G','Tap G on the wall to catch the lit rail. Ride off for a backflip into the next pipe.',{gap:true,pop:true}],
-  ...rails.slice(1,-1),
+  ['Rail hop','G','Tap G on a rail to flip onto the pink line. Aim with ← or →. A gold hop clears an extra crossing.',{gap:true,hop:true,pop:true}],
+  ...rails.slice(1,3),...rails.slice(4,-1),
   ['Nose to flip','V Space','Press V on the rail, then hit Space on gold to launch a frontflip.',{gap:true,press:-1,pop:true,flip:-1}]
-],'Hold G + B to chain rail transfers. Tap Space on the way in to charge the kicker.']];
+],'Holding G? Tap Space to hop. Release G and tap Space to drop into the next pipe.']];
 const flat={center:()=>0,slope:()=>0,bank:()=>0};
 const box={s:-5,len:10,curve:false};
-function demoRail(gap=false) {
+function demoRail(gap=false,pink=false) {
   const rail=new THREE.Group();
   function beam(color,w,height,y,x=0,length=6.5,z=0) {
     const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,height,length),new THREE.MeshBasicMaterial({color}));
     mesh.position.set(x,y,z);
     rail.add(mesh);
   }
-  beam(gap?'#15617d':'#6639d8',1.26,.35,-.24);
+  beam(pink?'#bb1b81':gap?'#15617d':'#6639d8',1.26,.35,-.24);
   beam('#091832',1.28,.1,-.05);
-  for(const side of [-1,1])beam(gap?'#47ffdb':'#ffe31e',.14,.021,.004,side*.57);
-  if(gap)beam('#ffd610',1.29,.18,-.07,0,1.82,-2.34);
+  for(const side of [-1,1])beam(pink?'#ff69cb':gap?'#47ffdb':'#ffe31e',.14,.021,.004,side*.57);
+  if(gap&&!pink)beam('#ffd610',1.29,.18,-.07,0,1.82,-2.34);
   return rail;
 }
 const turn=u=>TAU*(u*.55+ease(u)*.45);
@@ -92,15 +93,18 @@ class Preview {
     this.grind=grindState();
     this.rail=demoRail();
     this.gap=demoRail(true);
-    this.scene.add(this.rail,this.gap);
+    this.target=demoRail(true,true);
+    this.scene.add(this.rail,this.gap,this.target);
   }
   render(pose,t,rails) {
     if(!this.sky.naturalWidth) return;
     let u=clamp((t-.105)/.79,0,1);
     // Show the catch, the gold kicker and the exit in a single loop.
-    const lead=pose.gap?.21:0, exit=pose.gap?.55:.29;
+    const lead=pose.hop?0:pose.gap?.21:0;
+    const exit=pose.hop?.23:pose.gap?.55:.29;
+    const catchAt=pose.hop?.77:1;
     const approach=u<lead;
-    const pop=!!pose.pop && u>exit;
+    const pop=!!pose.pop && u>exit && (u<catchAt || !pose.hop);
     const rail=rails && !pop && !approach;
     const r=this.ride;
     r.rail=rail?box:null;
@@ -110,10 +114,21 @@ class Preview {
     this.rider.rise=rail?0:1;
     this.rail.visible=rails && !pose.gap;
     this.gap.visible=!!pose.gap;
-    if(pose.gap)this.gap.position.z=6.5*((u-lead)/(exit-lead)-.5);
+    this.target.visible=!!pose.hop;
+    this.gap.position.set(0,0,0);
+    this.gap.rotation.y=0;
+    if(pose.hop) {
+      // Two diagonal beams slide under the rider in the camera's frame.
+      const across=ease(clamp((u-exit)/(catchAt-exit),0,1));
+      const z=(u-.5)*7.4;
+      this.gap.rotation.y=.42;
+      this.target.rotation.y=-.42;
+      this.gap.position.set(Math.tan(.42)*(z+3.8)-across*3.4,0,z+3.8);
+      this.target.position.set(-Math.tan(.42)*(z-3.8)+(1-across)*3.4,0,z-3.8);
+    } else if(pose.gap)this.gap.position.z=6.5*((u-lead)/(exit-lead)-.5);
     if(approach)u/=lead;
-    else if(pop)u=(u-exit)/(1-exit);
-    else if(pose.gap)u=(u-lead)/(exit-lead);
+    else if(pop)u=(u-exit)/(catchAt-exit);
+    else if(pose.gap)u=clamp((u-lead)/(exit-lead),0,1);
     this.rail.position.z=pop?6.9*u:0;
     r.h=(approach||pop)?Math.sin(u*Math.PI)*(pose.gap?1:.7):0;
     this.camera.position.set(pose.gap?3.65:rails?1.92:.5,(rails?1.72:1.22)+r.h,pose.gap?-3.86:-4.91);

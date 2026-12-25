@@ -1,47 +1,19 @@
 import * as THREE from 'three';
 import { pipePark } from './pipe-park.js';
-import { clamp, rng, mix, TAU, APRON, rampHeight, railHeight } from './course.js';
-import { Geo, tint, rgb, paint, poly } from './geometry.js';
+import { clamp, rng, APRON, rampHeight, railHeight } from './course.js';
+import { Geo, tint, paint } from './geometry.js';
 
 const white='#fffef6', ink='#0b2343', orange='#ff4e16', lemon='#ffdf00';
 export const SECTION = 80;
 export const point = (c,x,s,y=0) => [c.center(s)+x, c.slope(s)+y,-s];
 export const ground = (c,x,s,offset=0) => [c.center(s)+x,c.floor(x,s)+offset,-s];
 
+// A single filtered snow sample gives the groomed runs granular detail.
+// The same mapping continues across the streamed section boundaries.
 export function snowSurface() {
-  const tex = paint(1024,1024,(ctx,w,h)=>{
-    const rand = rng(199);
-    ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,w,h);
-    // Grooming lines, granular ice and little blue scoops of windblown snow.
-    for(let i=0;i<256;i++) {
-      ctx.fillStyle='rgba(101,165,237,'+(.022+rand()*.035)+')';
-      ctx.fillRect(i*4,0,1,h);
-    }
-    for(let i=0;i<5700;i++) {
-      const x=rand()*w,y=rand()*h,a=rand()*.145,l=rand()**6;
-      ctx.fillStyle='rgba(87,143,235,'+a+')';
-      ctx.fillRect(x,y,1+1.8*rand(),2+l*22);
-    }
-    for(let i=0;i<370;i++) {
-      const x=rand()*w,y=rand()*h,d=rand()**2;
-      poly(ctx,'rgba(79,144,228,'+(.038+.07*rand())+')',
-        [x,y,x+4*d,y-26*d,x+23*d,y-37*d,x+8*d,y-24*d,x+11*d,y-23*d]);
-      poly(ctx,'#fff',[x,y,x+10*d,y-20*d,x+18*d,y-24*d,x+7*d,y]);
-    }
-    for (let k=0;k<3;k++) {
-      for (let j=0;j<2;j++) {
-        ctx.strokeStyle=j?'rgba(235,248,255,.72)':'rgba(101,167,247,.16)';
-        ctx.lineWidth=j?3:6;
-        ctx.beginPath();
-        for (let y=0;y<=h;y+=8) {
-          const x=200+320*k + 105*Math.sin(y/h*TAU+k*2.3) + j*3;
-          ctx.lineTo(x,y);
-        }
-        ctx.stroke();
-      }
-    }
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  const tex=new THREE.Texture();
+  tex.colorSpace=THREE.SRGBColorSpace;
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
   tex.anisotropy=4;
   return tex;
 }
@@ -67,10 +39,10 @@ function piste(g,c,from) {
       const rim = clamp((side-12)/6,0,1);
       const light = .052*Math.sin(x*.25+s*.09) + .04*Math.sin(x*.47-s*.26) + .036*Math.cos(s*.33+x*.06);
       const extra = mound*(Math.sin(x*.33+s*.071)*.86 + .54*Math.cos(x*.36-s*.193));
-      let shadow = .23 + light*1.13 + rim * (x>0?.44:.07) + mound * .12;
-      if (c.index === 1) shadow += rim*(x<0?.38:-.22);
+      let shadow = .19 + light*1.47 + rim * (x>0?.53:.06) + mound * .17;
+      if (c.index === 1) shadow += rim*(x<0?.54:-.4);
       const color = tint(c.snow,c.shade,clamp(shadow,0,1));
-      return [ground(c,x,s,extra),color,[x/24,s/24]];
+      return [ground(c,x,s,extra),color,[x/16,s/16]];
     });
     for(let i=1;prev && i<lanes.length;i++) {
       for(const vertex of [prev[i-1],prev[i],row[i],row[i],row[i-1],prev[i-1]]) g.vertex(...vertex);
@@ -85,63 +57,42 @@ function stripe(g,c,x1,x2,s,dist,col,offset=.065) {
     g.quad(ground(c,x1,a,offset),ground(c,x2,a,offset),ground(c,x2,b,offset),ground(c,x1,b,offset),col);
   }
 }
-function shadow(g,c,x,s,w,h) {
-  const sign = c.index===1?1:-1;
-  const dx = sign*h*.56;
-  const color = tint(c.shade,c.shadeDeep,.19);
-  const a=(t,off)=>ground(c,x+dx*t,s-1.1*t+off,.078);
-  g.tri(a(0,w*.55),a(0,-w*.55),a(1,0),color);
-  if (h>2) {
-    g.quad(a(.24,w*.85),a(.24,-w*.85),a(.56,-w*.37),a(.56,w*.37),color);
-    g.tri(a(.37,w*.92),a(.39,-w*.92),a(1.21,-.12),color);
-    g.tri(a(.67,w*.62),a(.69,-w*.62),a(1.15,.18),color);
-  }
-}
-
+// Pack distant firs into one alpha-tested batch per section. Angle the
+// silhouettes toward the piste. Only on-trail obstacles need a second face.
 function pine(g,c,rand,x,s,h,near=true) {
-  const [px,py,pz]=ground(c,x,s,near?-.54:-1.42);
-  const w = h*(.159+rand()*.066);
-  const bark = tint(c.tree,ink,.28);
-  if (near) {
-    g.box(px,py+.18*h,pz,w*.23,h*.45,w*.23,{front:'#493449',side:bark,top:ink});
-    shadow(g,c,x,s,w,h);
-  }
-  const shift = rand()*6, n=near?8:5;
-  const levels=near?4:3;
-  const az=rand();
-  for (let j=0;j<levels;j++) {
-    const t=j/(levels-1), bottom=.14+t*.52;
-    const size=w*(1.03-.55*t);
-    let low,top;
-    const peak=[px,py+(bottom+.405-.018*t)*h,pz];
-    const tip=[px,py+(bottom+.44-.018*t)*h,pz];
-    for(let i=0;i<=n;i++){
-      const a=shift+j*.92+i*TAU/n;
-      const cos=Math.cos(a), sin=Math.sin(a), alt = i%2;
-      const branch=[px+sin*size*(1+alt*.13),py+(bottom+.057*alt)*h,pz+cos*size*(1+alt*.13)];
-      const cap=[px+sin*size*(.83+alt*.16),py+(bottom+.088+.032*alt+Math.sin(a*3)*.025)*h,pz+cos*size*(.83+alt*.16)];
-      const darkSide = sin*(c.index===1?-1:1) < -.04;
-      if (i) {
-        const shade = darkSide?tint(c.tree,ink,.2):tint(c.tree,c.shadeDeep,.25+az*.17);
-        g.tri(low,branch,peak,shade);
-        const pineSnow=darkSide ? tint(c.shade,c.shadeDeep,.21+alt*.20) : tint(c.snow,c.shade,alt*.3+.08);
-        g.tri(top,cap,tip,pineSnow);
-        if(near) {
-          const topLip=[top[0],top[1]-h*.033,top[2]],capLip=[cap[0],cap[1]-h*.026,cap[2]];
-          g.quad(top,cap,capLip,topLip,darkSide?c.shadeDeep:c.shade);
-        }
-      }
-      low=branch;top=cap;
-    }
+  const [px,py,pz]=ground(c,x,s,near?-.55:-1.35);
+  const w=h*(.188+rand()*.068);
+  const u0=rand()<.5?.002:.502, u1=u0+.496;
+  const lean=Math.sign(x)*(.37+rand()*.51);
+  const light=tint(c.snow,c.shade,near?.035:rand()*.51);
+  const trees=g.forest??=new Geo();
+  const face=(dx,dz,shade)=>{
+    const p=(i,j)=>[px+i*dx,py+j*h,pz+i*dz];
+    trees.panel(p(-1,0),p(1,0),p(1,1),p(-1,1),shade,[u0,0],[u1,0],[u1,1],[u0,1]);
+  };
+  face(w,w*lean,light);
+  if(Math.abs(x)<c.half && !c.pipe)face(-w*lean,w,light);
+  // A cutout projected down the bank makes branch shadows with no
+  // extra shadow pass. Split at the bank to prevent floating tips.
+  if(!near || Math.abs(x)>25)return;
+  const shade=tint(c.shade,c.snow,.46);
+  const dx=h*(c.index===1?1.07:-.76);
+  const p=(i,j)=>ground(c,x+dx*j,s-h*.36*j+w*i,.055);
+  for(let i=0;i<4;i++){
+    const a=i/4,b=a+.25;
+    const details=g.details??=new Geo();
+    details.panel(p(-1,a),p(1,a),p(1,b),p(-1,b),shade,[u0,a*.48],[u1,a*.48],[u1,b*.48],[u0,b*.48]);
   }
 }
 function boulder(g,c,rand,x,s,w,h) {
-  const [px,py,pz]=ground(c,x,s,-.9), t=rand();
-  const shade=tint(c.rock,c.tree,.47);
-  g.rings([[py-.9,w,w*.91,px,pz],[py+h*.74,w*.86,w*.8,px-.24,pz],[py+h,w*.41,w*.37,px+.14,pz]],
-    (j,i)=>tint(shade,c.rock,(i*1.7+j*.4+t)%1),7,t);
-  g.rings([[py+h*.75,w*.89,w*.81,px-.28,pz],[py+h*.84,w*.88,w*.77,px-.20,pz],[py+h*1.05,w*.52,w*.43,px+.14,pz]],
-    (j,i)=>!j?c.shade:tint(c.snow,c.shade,i%3*.31),7,t);
+  const [px,py,pz]=ground(c,x,s,-1.42);
+  const tall=rand()>.46;
+  const u=tall?.522:.002,v=tall?.999:.517;
+  const details=g.details??=new Geo();
+  const light=tint(c.snow,c.shade,.095);
+  // Set the wide base into the bank so the silhouette meets the snow.
+  const p=(i,j)=>[px+i*w,py+j*h,pz+Math.sign(x)*i*w*.48];
+  details.panel(p(-1,0),p(1,0),p(1,1),p(-1,1),light,[u,.51],[v,.51],[v,1],[u,1]);
 }
 function pennant(g,c,x,s,side,col,tall=false) {
   const [xx,y,z] = ground(c,x,s);
@@ -190,15 +141,17 @@ function marker(g,at,x,s,w,len,col) {
   }
 }
 
-function kicker(g,c,o) {
+function kicker(g,c,o,terrain) {
   const {x,s,w,len,mega} = o, start=s-len;
   const lipColor=o.xl?'#6521d1':mega?c.flags:c.second;
   const p=(i,j,k=0)=>point(c,i,j,rampHeight(o,j)+k);
   // A thick edge of painted ice and a pair of bright takeoff boards.
   for(let i=0;i<12;i++){
     const a=start+len*i/12, b=start+len*(i+1)/12, l=x-w*.5,r=x+w*.5;
-    const top=i===11 ? lipColor : tint(c.snow,c.shade,.18+.27*i/12);
-    g.quad(p(l,a,.04),p(r,a,.04),p(r,b,.04),p(l,b,.04),top);
+    const top=tint(c.snow,c.shade,.16+.2*i/12);
+    terrain.panel(p(l,a,.04),p(r,a,.04),p(r,b,.04),p(l,b,.04),top,
+      [l/16,a/16],[r/16,a/16],[r/16,b/16],[l/16,b/16]);
+    if(i===11)g.quad(p(l,b-.32,.058),p(r,b-.32,.058),p(r,b,.058),p(l,b,.058),lipColor);
     for(const u of [-1,1]){
       const k=x+u*w*.5;
       g.quad(p(k,a,.055),p(k,b,.055),point(c,k+u*APRON,b,.005),point(c,k+u*APRON,a,.005),
@@ -211,7 +164,7 @@ function kicker(g,c,o) {
     }
   }
   const at=(a,b)=>p(a,b,.093);
-  for(let i=0;i<(o.xl?4:mega?3:2);i++) marker(g,at,x,s-5.56-2.52*i,w*.48,3.58,lipColor);
+  for(let i=0;i<(o.xl?4:mega?3:2);i++) marker(g,at,x,s-5.56-2.52*i,w*.4,2.63,tint(lipColor,c.shade,.15));
   for (const side of [-1,1]) pennant(g,c,x+side*(w/2+.28),s-.35,side,lipColor,true);
   for(const side of [-1,1]){
     const k=x+side*w*.5;
@@ -321,7 +274,6 @@ export function buildSection(c,idx,materials) {
   const root=new THREE.Group();
   const g=new Geo(), terrain=new Geo(), signs=new Geo();
   piste(terrain,c,from);
-  terrain.mesh(materials.piste,root);
   for(const side of [-1,1]) {
     for(let i=0;i<(c.index===3?5:13);i++) {
       const s=from+(i+rngLocal())*SECTION/13;
@@ -354,13 +306,26 @@ export function buildSection(c,idx,materials) {
   if(c.index!==3 && idx>=0 && (idx===0 || idx%5===0) && from<c.length-130) gondolas(g,c,from+73);
   for(const o of c.objects) {
     if(o.s<from || o.s>=from+SECTION) continue;
-    if(o.type==='ramp') kicker(g,c,o);
+    if(o.type==='ramp') kicker(g,c,o,terrain);
     if(o.type==='rail') rail(g,c,o);
     if(o.type==='boost') boost(g,c,o);
-    if(o.type==='log'||o.type==='pine') hazard(g,c,rngLocal,o);
+    if(o.type==='log')hazard(g,c,rngLocal,o);
+    if(o.type==='pine'){
+      // Separate the obstacle canopy so the chase camera can see past
+      // it immediately after a collision or a close pass.
+      const item=new Geo();
+      hazard(item,c,rngLocal,o);
+      const tree=item.forest.mesh(materials.pines,root);
+      (root.userData.canopies??=[]).push({tree,s:o.s});
+      item.mesh(materials.static,root);
+      item.details?.mesh(materials.details,root);
+    }
     if(o.type==='finish') finish(g,c,signs);
   }
+  terrain.mesh(materials.piste,root);
   g.mesh(materials.static,root);
+  g.forest?.mesh(materials.pines,root);
+  g.details?.mesh(materials.details,root);
   if(signs.p.length) signs.mesh(materials.sign,root);
   return root;
 }

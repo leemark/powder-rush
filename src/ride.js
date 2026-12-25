@@ -1,6 +1,6 @@
 import { takeoff, trickScore, trickKeys, specialMap, updateTricks, comboParts, moveName, grindState, updateGrind, transferGrind } from './tricks.js';
 import { Halfpipe } from './pipe.js';
-import { coastToRail, ENTRY_SPEED } from './gap-rails.js';
+import { coastToRail } from './gap-rails.js';
 import { clamp, damp, APRON, rampHeight, railHeight, PIPE, GRAVITY } from './course.js';
 
 const CHAIN_TIME = 5.8;
@@ -15,9 +15,8 @@ export class Ride {
     this.emit = emit;
     this.time = 0;
     this.x = this.s = this.h = this.vx = this.vh = 0;
-    this.speed = 11;
+    this.speed = this.boardSpeed = 11;
     this.steer = this.tuck = this.brake = this.turn = this.pump = 0;
-    this.airScale=1;
     this.tour=0;
     this.squat=0;
     this.rebound=0;
@@ -60,10 +59,11 @@ export class Ride {
       this.taps[key]=key==='jump' ? .16 : onLip ? 1.45 : queued ? .83 : .37;
     }
   }
-  get velocity() {
-    const across=this.pipe?(this.air||this.rail?Math.hypot(this.vh,this.vx):this.pipe.speed):0;
-    return Math.round(Math.hypot(across,this.speed)*3.6);
+  gradeAt(s) {
+    const c=this.course;
+    return .5*(c.slope(s+1)-c.slope(s-1));
   }
+  get velocity() {return Math.round(this.boardSpeed*3.6)}
   get timer() { return this.chain / CHAIN_TIME; }
   get multiplier() { return Math.max(1, this.combo) * (this.rush ? 2 : 1); }
   get remainingAir() {
@@ -110,9 +110,12 @@ export class Ride {
   launch(kind, impulse, pop = false, railPop=null) {
     this.rail = this.grind = this.ramp = null;
     this.air = takeoff(kind,pop);
-    // Carry speed off the lip, including a little extra lift after a tuck.
-    const natural = kind==='ramp'||kind==='mega'||kind==='xl';
-    if(natural) impulse += clamp((this.speed-this.course.speed)*.135,-.82,1.08);
+    // Downhill height is relative to the changing piste. Carry the actual
+    // vertical speed of the takeoff surface into the world-space arc.
+    if(!this.pipe) {
+      this.air.s=this.s;
+      this.air.gradeSpeed=this.speed*this.gradeAt(this.s);
+    }
     this.air.velocity=impulse;
     this.vh = impulse;
     this.taps.jump = 0;
@@ -134,7 +137,7 @@ export class Ride {
     // an early second tap from carrying the rider off the top of the screen.
     const ceiling=this.pipe?PIPE.radius+PIPE.boostedMax:a.kind==='xl'?21:14.8;
     const cap=Math.sqrt(Math.max(0,2*GRAVITY*(ceiling-this.h)));
-    this.vh=Math.max(this.vh,Math.min(cap,Math.max(8.9,this.vh+5.6)));
+    this.vh=Math.max(this.vh,Math.min(cap,Math.max(7.35,this.vh+4.25)));
     this.stats.boosts++;
     this.emit('airBoost');
   }
@@ -174,10 +177,14 @@ export class Ride {
     const base = Math.round(scale *
       (a.t*62 + (wall?wall.bonus:a.pop?140:0) + (a.hoop?350:0) + trickScore(a)) *
       (style?1.28:1-this.stale*.17) * (clean?1.13:1));
-    this.rebound=wall ? .42 : clamp(-this.vh*.082,.15,1.22);
+    // Only speed into the surface compresses the legs. A pipe landing
+    // runs along the vertical tangent and carries its speed into the carve.
+    const contact=wall?0:Math.max(0,-this.vh);
+    this.rebound=wall?.18:clamp(contact*.096,.12,1.24);
+    if(!wall && !clean)this.speed*=1-clamp(contact*.006,.018,.12);
     this.vx*=clean?.82:.66;
     if(clean && n>0) this.pump=Math.min(3.1,1.2+n*.31);
-    this.impact = clamp(-this.vh * .07, .3, 1);
+    this.impact = wall?.21:clamp(contact*.083,.18,1);
     this.vh = 0;
     this.air = null;
     this.emit('land', { clean, big: a.t > 1.4 });
@@ -196,7 +203,7 @@ export class Ride {
     // rainbow rail for a little more lift than on its downhill half.
     const slope=(railHeight(rail,this.s+.15)-railHeight(rail,this.s-.15))/.3;
     const lift=pop?clamp(this.speed*slope*.42,-1.2,1.45):0;
-    this.launch('rail',(pop?10.4:6)+lift,pop);
+    this.launch('rail',(pop?7.9:4.5)+lift,pop);
     transferGrind(this.air,grind);
   }
   slam(o) {
@@ -252,16 +259,9 @@ export class Ride {
       return;
     }
     const c = this.course;
-    const realDt=dt;
-    this.time+=realDt;
+    this.time+=dt;
     for(const key of trickKeys)if(!k[key])this.spent[key]=false;
     if(this.air && this.taps.jump)this.airBoost();
-    // Brief hang time near the apex lets the rider put moves together.
-    // Travel and gravity use the same clock so the landing point is stable.
-    const peak=this.air ? 1-clamp(Math.abs(this.vh)/14,0,1) : 0;
-    const focus=this.pipe ? .42 : this.air?.kind==='xl' ? .5 : .37;
-    this.airScale=1-focus*peak;
-    dt*=this.airScale;
     this.pump*=Math.exp(-dt*1.42);
     this.rebound-= (this.squat*12+this.rebound*8)*dt;
     this.squat+=this.rebound*dt*11;
@@ -279,20 +279,19 @@ export class Ride {
     this.steer = damp(this.steer, direction, 16, dt);
     this.tuck = damp(this.tuck, k.up && !this.crash ? 1 : 0, 10, dt);
     this.brake = damp(this.brake, k.down && !this.crash ? 1 : 0, 10, dt);
-    const grade=(c.slope(this.s-1)-c.slope(this.s+1))*.5;
-    const carve=Math.abs(this.turn)*1.45;
-    const aim=this.pipe ? c.speed+this.tuck*2.5-this.brake*4+(this.rush?2:0) : c.speed+this.tuck*4-this.brake*10+(this.rush?6:this.boost?5:0)+
-      (grade-.218)*10+this.pump-carve;
-    this.speed=this.rail?.bridge ? ENTRY_SPEED : damp(this.speed,this.crash?7:aim,this.air?.28:this.rush||this.boost||k.down?3.5:1.3,dt);
-    this.stats.topSpeed = Math.max(this.velocity,this.stats.topSpeed);
-
-    const prevS = this.s;
+    this.advanceSpeed(k,dt);
+    const prevS=this.s, prevX=c.center(this.s)+this.x, prevY=c.slope(this.s)+this.h;
     if(this.air?.approach)coastToRail(this,this.air.approach,dt);
     else if(this.rail?.bridge)this.s=Math.min(this.rail.s+this.rail.len,this.s+this.speed*dt);
     else this.s+=this.speed*dt;
     this.score += (this.s - prevS) * 1.5;
-    if(this.pipe)this.pipe.step(this,k,dt,realDt,GRAVITY);
-    else this.park(k,dt,realDt,prevS,direction,raw);
+    if(this.pipe)this.pipe.step(this,k,dt);
+    else this.park(k,dt,prevS,direction,raw);
+    // Measure actual board travel, including carving, grade and vertical
+    // speed. Brief smoothing removes single-step noise at the lip.
+    const travel=Math.hypot(c.center(this.s)+this.x-prevX,c.slope(this.s)+this.h-prevY,this.s-prevS);
+    this.boardSpeed=damp(this.boardSpeed,travel/dt,16,dt);
+    this.stats.topSpeed=Math.max(this.velocity,this.stats.topSpeed);
     for (const key in this.taps) this.taps[key] = Math.max(0, this.taps[key] - dt);
     if (this.pipe?this.pipe.done:this.s>=c.length) {
       if (this.air) this.land();
@@ -301,21 +300,51 @@ export class Ride {
       this.emit('finish');
     }
   }
-  park(k,dt,realDt,prevS,direction,raw) {
+  advanceSpeed(k,dt) {
+    // The gap-rail and approach solvers supply their own speed.
+    if(this.rail?.bridge || this.air?.approach)return;
+    const c=this.course;
+    if(this.pipe){
+      const aim=c.speed+this.tuck*2.5-this.brake*4+(this.rush?2:0);
+      this.speed=damp(this.speed,aim,this.air?.24:1.3,dt);
+    } else if(this.air) {
+      // Flight retains takeoff speed with a little aerodynamic drag.
+      this.speed/=1+dt*.00046*this.speed;
+    } else {
+      // The automatic run-in keeps laptop controls simple. Steeper grades
+      // and tucking add speed. Cutting a hard edge or skidding scrubs it.
+      const grade=-this.gradeAt(this.s);
+      const carve=this.turn*this.turn*(1.5+this.speed*.05);
+      const aim=c.speed+this.tuck*4-this.brake*10+(this.rush?6:this.boost?5:0)+
+        (grade-.218)*21+this.pump-carve;
+      const response=this.rush||this.boost||k.down?3.3:1.18;
+      this.speed+=clamp(((this.crash?7:aim)-this.speed)*response,-18,12)*dt;
+    }
+  }
+  park(k,dt,prevS,direction,raw) {
     const c=this.course;
     if (this.rail) {
       this.x = damp(this.x, this.rail.x, 23, dt);
       this.vx = 0;
       this.h = Math.min(this.h + 17*dt, railHeight(this.rail, this.s));
-      updateGrind(this,k,realDt);
+      updateGrind(this,k,dt);
       if (this.taps.jump || this.s > this.rail.s + this.rail.len) this.exitRail(!!this.taps.jump);
     } else {
-      const strafe = this.air ? 8.5 : 12.3;
-      // Float sideways in the air, then set the edge quickly on the snow.
-      this.vx = damp(this.vx, direction * strafe, this.air ? (direction?4.1:2.85) : raw ? 10 : 11.5, dt);
+      if(this.air) {
+        // Keep lateral momentum. Small corrections in flight are assisted
+        // so a player can still line up a landing with the arrow keys.
+        const rate=direction?1.46:.32;
+        this.vx=damp(this.vx,direction*8.3,rate,dt);
+      } else {
+        const strafe=clamp(this.speed*.58,7.5,13.4)*(1-.24*this.brake);
+        const grip=raw?8.8:7.6;
+        const accel=clamp((direction*strafe-this.vx)*grip,-46,46);
+        this.vx+=accel*dt;
+      }
       this.x = clamp(this.x + this.vx * dt, -c.half, c.half);
     }
-    this.turn = damp(this.turn, this.vx / 12.3, 12, dt);
+    const edge=clamp(this.vx/13,-1,1);
+    this.turn=damp(this.turn,this.air?edge:edge*.68+this.steer*.32,10,dt);
 
     // Test only the nearby, longitudinally sorted features.
     const objects = c.objects;
@@ -333,8 +362,14 @@ export class Ride {
           if (this.air) this.land();
           this.h = height;
           const pop = this.ramp?.pop || this.taps.jump > 0;
-          const lip = Math.min(1,.38 + height/o.height*.7);
-          this.launch(o.xl ? 'xl' : o.mega ? 'mega' : 'ramp', (o.xl ? 17.25 : o.mega ? 13.3 : 10.8)*lip + (pop ? 1.65 : 0), pop);
+          // The derivative of rampHeight at the lip is 1.75 h / length.
+          // Redirect the approach speed along that tangent. The rider
+          // extends their legs at takeoff, with extra spring on XL ramps.
+          const tangent=1.75*height/o.len;
+          const spring=(o.xl?3.4:o.mega?1.28:1.06)+(pop?1.38:0);
+          this.speed/=Math.hypot(1,tangent);
+          const lift=this.speed*tangent+spring;
+          this.launch(o.xl ? 'xl' : o.mega ? 'mega' : 'ramp',lift,pop);
           ramp = null;
         } else if(ds>0) {
           ground = Math.max(ground, height);
@@ -362,9 +397,15 @@ export class Ride {
       }
     }
     if (this.air) {
-      this.vh -= GRAVITY * dt;
-      this.h += this.vh * dt;
-      updateTricks(this,k,realDt);
+      const a=this.air;
+      if(a.s!==this.s) {
+        const vy=this.vh+a.gradeSpeed;
+        this.h+=vy*dt-.5*GRAVITY*dt*dt+c.slope(a.s)-c.slope(this.s);
+        a.s=this.s;
+        a.gradeSpeed=this.speed*this.gradeAt(this.s);
+        this.vh=vy-GRAVITY*dt-a.gradeSpeed;
+      }
+      updateTricks(this,k,dt);
       if (this.h <= ground) {
         this.land();
         this.h = ground;
@@ -372,7 +413,7 @@ export class Ride {
     }
     if (!this.air && !this.rail) {
       if (this.h > ground + .28 && !this.crash) {
-        this.launch('bank', 4.9);
+        this.launch('bank', 3.7);
       } else {
         this.h = this.crash ? Math.max(ground,this.h-12*dt) : ground;
         if (ramp && !this.crash) {
@@ -384,9 +425,9 @@ export class Ride {
           if (Math.abs(this.x) >= c.half - .05 && !this.crash) {
             this.vx = -Math.sign(this.x) * 10.8;
             this.bankLock = .77;
-            this.launch('bank', 9.7);
+            this.launch('bank', 7.45);
           } else if (this.taps.jump && !this.crash) {
-            this.launch('ollie', 8.3);
+            this.launch('ollie', 6.1);
           }
         }
       }

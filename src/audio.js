@@ -138,6 +138,7 @@ export class Sound {
       case 'railCharge': this.swish(500,6300,.55,.24);this.beep(190,1200,.43,.064);break;
       case 'railPop':
         this.beep(1890,440,.13,.093);this.swish(320,info.sweet?7100:4000,.48,.34);
+        if(info.hop)this.swish(290,4650,.51,.22,.1);
         if(info.sweet)this.beep(170,1330,.29,.078,.039,'triangle');break;
       case 'rail': this.beep(1870,890,.23,.1);this.swish(6410,3025,.18,.18);break;
       case 'land':

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Geo, paint, poly, tint } from './geometry.js';
-import { TAU, clamp, rng, pipeProfile } from './course.js';
+import { GRAVITY, TAU, clamp, rng, pipeProfile } from './course.js';
 import { point } from './scenery.js';
 
 function coinTexture() {
@@ -90,15 +90,32 @@ export class Spray {
     this.at=0;
     this.dust=[];
     this.tmp=new THREE.Object3D();
-    this.puffs=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
-      new THREE.MeshBasicMaterial({depthWrite:true}),this.max);
+    // A soft, granular tuft shared by all the spray. One instanced draw
+    // covers powder, ice crystals and the narrow streaks kicked off rails.
+    const dust=paint(64,64,ctx=>{
+      const random=rng(721);
+      const falloff=ctx.createRadialGradient(32,32,1,32,32,31);
+      falloff.addColorStop(0,'#fffffff0');
+      falloff.addColorStop(.31,'#ffffffaa');
+      falloff.addColorStop(.7,'#ffffff30');
+      falloff.addColorStop(1,'#ffffff00');
+      ctx.fillStyle=falloff;ctx.fillRect(0,0,64,64);
+      for(let i=0;i<85;i++){
+        const a=random()*TAU,r=random()*29;
+        const size=random()*1.9;
+        ctx.fillStyle='rgba(255,255,255,'+(.12+random()*.7)+')';
+        ctx.fillRect(32+Math.sin(a)*r,32+Math.cos(a)*r,size,size);
+      }
+    });
+    this.puffs=new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2),
+      new THREE.MeshBasicMaterial({map:dust,transparent:true,depthWrite:false}),this.max);
     this.puffs.frustumCulled=false;
     this.puffs.renderOrder=2;
     scene.add(this.puffs);
     const ribbon=new THREE.BufferGeometry();
     this.trails = new Float32Array(6*3*108);
     ribbon.setAttribute('position',new THREE.BufferAttribute(this.trails,3).setUsage(THREE.DynamicDrawUsage));
-    this.track=new THREE.Mesh(ribbon,new THREE.MeshBasicMaterial({color:'#639bdb',transparent:true,opacity:.4,side:THREE.DoubleSide,depthWrite:false}));
+    this.track=new THREE.Mesh(ribbon,new THREE.MeshBasicMaterial({color:'#5479a3',transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false}));
     this.track.frustumCulled=false;
     scene.add(this.track);
     this.last=null;
@@ -116,19 +133,19 @@ export class Spray {
     const nx=-Math.sin(angle),ny=Math.cos(angle);
     for(let i=0;i<amount;i++){
       const snow=type==='snow';
-      const initial = snow ? (.045+random()*.125)*force : .037+random()*.048;
+      const initial=snow?(.054+random()**2*.21)*force:.043+random()*.051;
       const life=(snow?.33:.52)+random()*.31;
       const scatter=random()-.5;
       let obj=this.dust[this.at];
       if(!obj) this.dust[this.at]=obj={};
       const rail=type==='rail';
-      const fy = (snow?0:rail?.1:1.1);
+      const fy=snow?0:rail?.06:1.1;
       Object.assign(obj,{
-        x:x+scatter*.61-.27,
+        x:x+scatter*.5-r.turn*.48-.1,
         y:y+fy+.09+random()*.16,
         z:z+.32+random()*.43,
         dx:(scatter*7+(snow?side*Math.abs(r.turn)*3.1:0))*force,
-        dy:(1.2+random()*4.6)*force, dz:(random()*2.6)-2.6,
+        dy:(.62+random()*(rail?2.62:4.1))*force, dz:-random()*2.6-(snow?r.speed*.12:0),
         rot:random()*6.2,life,left:life,initial,
         color:snow ? tint(cr.snow,cr.shade,random()*.75) : random()>.6?'#fffad0':type==='rush'?'#08edff':'#ffcb00',
         rail
@@ -146,7 +163,7 @@ export class Spray {
       this.at=(this.at+1)%this.max;
     }
   }
-  update(r,dt,lowMotion) {
+  update(r,dt,lowMotion,camera) {
     const g=r.course;
     const contact=!r.air&&!r.rail&&!r.ramp;
     this.freq+= dt*(r.rail?67:contact?55+Math.abs(r.turn)*55+r.brake*64:r.rush?22:0)*(lowMotion?.48:1);
@@ -154,7 +171,7 @@ export class Spray {
       this.spray(r,Math.floor(this.freq),r.rail?.69:.57+.3*Math.abs(r.turn),r.rail?'rail':r.rush?'rush':'snow');
       this.freq%=1;
     }
-    const half=.075+.088*Math.abs(r.turn);
+    const half=.054+.067*Math.abs(r.turn);
     if (!contact) this.last=null;
     else if (!this.last || this.last.s<r.s-.24) {
       const pair={s:r.s};
@@ -181,13 +198,16 @@ export class Spray {
       if (obj.left<=0)continue;
       obj.left-=dt;
       obj.x+=dt*obj.dx; obj.y+=dt*obj.dy; obj.z+=dt*obj.dz;
-      obj.dy-=12*dt;
+      obj.dy-=GRAVITY*dt;
       if (obj.y < g.slope(-obj.z)-.12) { obj.left=0; continue; }
       const size=obj.initial*Math.max(0,obj.left/obj.life);
       const m=this.tmp;
       m.position.set(obj.x,obj.y,obj.z);
-      m.rotation.set(obj.rot+obj.left*5,obj.rot*.8,0);
-      m.scale.set(size,size,obj.rail?size*4:size);
+      if(camera)m.quaternion.copy(camera.quaternion);
+      else m.quaternion.identity();
+      m.rotateZ(obj.rot+obj.left*(obj.rail?.6:2.2));
+      if(obj.rail)m.scale.set(size*.62,size*3.45,1);
+      else m.scale.set(size,size,1);
       m.updateMatrix();
       this.puffs.setMatrixAt(n,m.matrix);
       this.puffs.setColorAt(n,Array.isArray(obj.color)?mColor.fromArray(obj.color):mColor.set(obj.color));
@@ -203,11 +223,14 @@ const mColor=new THREE.Color();
 export function contactShadow(scene) {
   const tex=paint(128,128,ctx=>{
     const gr=ctx.createRadialGradient(64,64,0,64,64,62);
-    gr.addColorStop(0,'#fff'); gr.addColorStop(.45,'#ffffffd5');gr.addColorStop(.76,'#ffffff86');gr.addColorStop(1,'#fff0');
+    gr.addColorStop(0,'#fff');gr.addColorStop(.33,'#ffffffb5');gr.addColorStop(.76,'#ffffff2a');gr.addColorStop(1,'#fff0');
     ctx.fillStyle=gr;ctx.fillRect(0,0,128,128);
+    ctx.filter='blur(5px)';
+    ctx.fillStyle='#ffffffd8';
+    ctx.beginPath();ctx.ellipse(64,64,11,45,0,0,TAU);ctx.fill();
   });
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.8,2.94),new THREE.MeshBasicMaterial({
-    map:tex,transparent:true,opacity:.52,color:'#1b479a',depthWrite:false,side:THREE.DoubleSide
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.65,2.68),new THREE.MeshBasicMaterial({
+    map:tex,transparent:true,opacity:.52,color:'#142c58',depthWrite:false,side:THREE.DoubleSide
   }));
   scene.add(shadow);
   return shadow;

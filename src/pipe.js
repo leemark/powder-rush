@@ -1,6 +1,6 @@
-import { PIPE, pipeProfile, clamp, damp, ease } from './course.js';
+import { GRAVITY, PIPE, pipeProfile, clamp, damp, ease } from './course.js';
 import { updateTricks, grindState, updateGrind, transferGrind, comboParts, trickScore } from './tricks.js';
-import { railApproach, railPoint, railTangent, ENTRY_SPEED, GOLD_START } from './gap-rails.js';
+import { grindSpeed, nextRail, hopApproach, railApproach, railPoint, railTangent, ENTRY_SPEED, GOLD_START } from './gap-rails.js';
 
 const {radius,arc,flat,popLine,maxAir}=PIPE;
 const top=Math.PI*.5;
@@ -16,7 +16,7 @@ export class Halfpipe {
     this.visited=new Set([this.lane]);
     this.transfers=this.doubles=0;
     this.armed=false;
-    this.railDistance=this.railPops=0;
+    this.railDistance=this.railPops=this.hops=this.longestLine=0;
     this.hits=0;
     this.q=0;
     this.angle=0;
@@ -47,7 +47,12 @@ export class Halfpipe {
     this.target=clamp(this.target+amount*(1-this.target/maxAir),2.2,maxAir);
   }
   steer(r,side) {
-    if(!side || this.ending || r.rail)return;
+    if(!side || this.ending)return;
+    if(r.rail){
+      r.grind.side=side;
+      r.grind.next=nextRail(r,side);
+      return;
+    }
     if(r.air){
       // A fresh tap on the way up can commit a transfer, or extend
       // one that's underway. On the way down buffer the next pump.
@@ -81,7 +86,14 @@ export class Halfpipe {
     return (r.x-this.offset)*this.direction<PIPE.rim+2.2;
   }
   requestRail(r) {
-    if(!this.multi || this.ending || r.rail)return;
+    if(!this.multi || this.ending)return;
+    if(r.rail) {
+      r.grind.pop=true;
+      r.grind.hop=!!r.grind.next;
+      return;
+    }
+    // A slightly early tap still counts when the board touches down.
+    if(r.air?.approach && r.remainingAir<.27)r.air.hopQueued=true;
     if(!r.air) {
       if(!this.direction || this.hasLane())this.armed=!this.armed;
       return;
@@ -156,10 +168,14 @@ export class Halfpipe {
     // Gravity speeds the board up through the flat, then the wall turns
     // that cross-pipe speed into a vertical launch. Braking scrubs energy.
     this.target=Math.max(2.2,this.target-r.brake*dt*5);
-    this.energy=damp(this.energy,this.target,10,dt);
+    this.energy=damp(this.energy,this.target,this.q*dir<0?3.3:10,dt);
     const potential=Math.max(0,radius+this.energy-r.h);
     const speed=Math.sqrt(2*g*potential);
-    this.speed=damp(this.speed,speed,this.hits||this.q*dir>flat?30:4.2,dt);
+    // Sample halfway along the turn so even a steep wall exchanges
+    // potential and kinetic energy without a lag in either direction.
+    const mid=pipeProfile(this.q+dir*speed*dt*.5);
+    const tangentSpeed=Math.sqrt(2*g*Math.max(0,radius+this.energy-mid.h));
+    this.speed=this.hits||this.q*dir>flat?tangentSpeed:damp(this.speed,tangentSpeed,4.2,dt);
     this.q=clamp(this.q+dir*this.speed*dt,-arc,arc);
     if(this.ending && this.q*dir>=-1) {
       this.q=-dir;
@@ -194,10 +210,16 @@ export class Halfpipe {
     const a=r.air,rail=a.approach.rail;
     const grind=r.grind=grindState();
     grind.incoming=a;
+    grind.number=(a.entry?.rails||0)+1;
     grind.progress=grind.distance=0;
-    grind.yaw=grind.pitch=0;
+    const slope=r.gradeAt(rail.s);
+    grind.yaw=0;
+    grind.pitch=Math.atan(slope);
+    grind.entrySpeed2=ENTRY_SPEED**2*(1+slope*slope);
     this.angle=0;
     r.rail=rail;
+    grind.next=nextRail(r,0);
+    if(a.hopQueued && grind.next)grind.pop=grind.hop=true;
     r.air=null;
     r.s=rail.s;
     r.x=rail.x;
@@ -215,48 +237,63 @@ export class Halfpipe {
     g.distance+=Math.hypot(pos.x-r.x,pos.h-r.h+ds*slope,ds);
     g.s=pos.s;
     r.x=pos.x;r.h=pos.h;
-    r.vx=tangent.dx*r.speed;
-    r.vh=tangent.dh*r.speed;
     g.yaw=-Math.atan(tangent.dx);
     g.pitch=Math.atan((tangent.dh+slope)*Math.cos(g.yaw));
+    r.speed=grindSpeed(r);
+    r.vx=tangent.dx*r.speed;
+    r.vh=tangent.dh*r.speed;
     this.height=Math.max(0,r.h-radius);
     this.crouch=damp(this.crouch,u>=GOLD_START?.4:.12,12,dt);
-    r.turn=damp(r.turn,this.direction*.54,10,dt);
+    r.turn=damp(r.turn,clamp(tangent.dx*1.3,-.8,.8),9,dt);
+    const side=Number(!!k.right)-Number(!!k.left);
+    if(side)g.side=side;
+    g.next=nextRail(r,g.side);
     if(k.front || r.taps.front)g.outFlip='front';
     else if(k.flip || r.taps.flip)g.outFlip='flip';
     updateGrind(r,k,dt);
-    if(r.taps.jump)g.pop=true;
+    if(r.taps.jump){
+      g.pop=true;
+      if(k.grind && g.next)g.hop=true;
+      r.taps.jump=0;
+    }
     if(u>=1 || (g.pop && u>=.15))this.kickOut(r);
   }
   kickOut(r) {
     const g=r.grind,first=g.incoming;
     const sweet=!!g.pop && g.progress>=GOLD_START;
-    const lift=14+(g.pop?1.8:0)+(sweet?3:0)+(first.charged?2.4:0)+clamp(r.vh*.19,-1,2);
-    r.launch('pipe',lift,true,{sweet,rail:first.transfer.rail});
+    const line=g.hop?hopApproach(r,g.next,first.charged):null;
+    const lift=line?.duration
+      ? .5*GRAVITY*line.duration+(radius-r.h)/line.duration
+      : 10.6+(g.pop?1.35:0)+(sweet?2.4:0)+(first.charged?1.85:0)+clamp(r.vh*.18,-.85,1.65);
+    // Leave each earlier transfer intact for replay and trick history.
+    r.launch('pipe',lift,true,{sweet,rail:first.transfer.rail,hop:!!line});
     const a=r.air;
-    a.transfer=first.transfer;
+    a.transfer=line?{...first.transfer,rail:line.rail}:first.transfer;
+    if(line)a.approach=line;
     a.railYaw=g.yaw;
     a.wall=first.wall;a.pumped=first.pumped;a.perfect=first.perfect;
     a.queue=first.queue;
     transferGrind(a,g);
-    // Keep both flights and the grind in one unbanked sequence. The
-    // transfer itself gets counted exactly once on the second flight.
-    const entry=a.entry;
-    entry.airTime=first.t;
-    entry.railTime=g.t;
-    entry.distance=g.distance;
-    entry.railMoves=entry.count+1;
+    // Each approach reserves one move for the grind. Carry the whole
+    // line unbanked and award the actual transfer only at the final lip.
+    const entry=a.entry, prev=first.entry;
+    entry.rails=g.number;
+    entry.airTime=first.t+(prev?.airTime||0);
+    entry.railTime=g.t+(prev?.railTime||0);
+    entry.distance=g.distance+(prev?.distance||0);
+    entry.railMoves=entry.count+1+(prev?.railMoves||0);
     entry.sweet=sweet;
+    entry.gold=(prev?.gold||0)+Number(sweet);
     entry.parts=[...comboParts(first),first.transfer.rail.name,...entry.parts];
     entry.count+=first.combo;
-    entry.points+=trickScore(first)+first.t*62+410+g.distance*24+(sweet?620:0);
+    entry.points+=trickScore(first)+first.t*62+410+g.distance*24+(sweet?620:0)+(g.number-1)*375;
     a.combo=entry.count+1;
     r.countTricks(first);
     // The kicker supplies a default backflip. Nose press queues a
     // frontflip instead, and holding a key keeps rotating in the air.
     r.taps[g.outFlip||'flip']=.32;
   }
-  inAir(r,k,dt,realDt,g) {
+  inAir(r,k,dt,g) {
     const a=r.air;
     const dir=this.direction;
     if(a.transfer)this.flyAcross(r,dt);
@@ -280,9 +317,12 @@ export class Halfpipe {
     // Unwind the bank over the new ascent instead of snapping level.
     if(a.recoveryAngle)this.angle+=a.recoveryAngle*(1-ease(clamp((a.t-a.kickTime)/.36,0,1)));
     const steer=a.transfer ? .58+Math.min(.36,Math.abs(r.vx)/80) : .75*clamp(r.vh/7,-1,1);
-    r.turn=damp(r.turn,dir*steer,11,realDt);
-    updateTricks(r,k,realDt);
+    r.turn=damp(r.turn,dir*steer,11,dt);
+    updateTricks(r,k,dt);
     if(r.vh>0 || r.h>radius)return;
+    // Resolve the exact contact speed at lip height. A rail drop or
+    // boost can return with different energy from the first takeoff.
+    const incoming=Math.sqrt(Math.max(0,r.vh*r.vh+2*g*(r.h-radius)));
     r.h=radius;
     if(a.approach){this.catchRail(r);return}
     if(a.transfer){
@@ -299,8 +339,9 @@ export class Halfpipe {
     this.direction=-landingSide;
     this.pumped=false;
     this.pop=0;
-    this.speed=Math.sqrt(2*g*this.energy);
-    r.vh=-this.speed;
+    this.speed=incoming;
+    this.energy=incoming*incoming/(2*g);
+    r.vh=-incoming;
   }
   link(r,a,clean,style) {
     if(a.combo) {
@@ -316,8 +357,10 @@ export class Halfpipe {
     let transferBonus=0, complete=false;
     if(a.entry){
       this.railDistance+=a.entry.distance;
-      if(a.entry.sweet)this.railPops++;
-      r.stats.rails++;
+      this.railPops+=a.entry.gold;
+      this.hops+=a.entry.rails-1;
+      this.longestLine=Math.max(this.longestLine,a.entry.rails);
+      r.stats.rails+=a.entry.rails;
     }
     if(a.transfer){
       this.transfers++;
@@ -339,9 +382,9 @@ export class Halfpipe {
       bonus:Math.round(transferBonus+above*12+(a.perfect?340:a.pop?90:0)+(a.pumped?140:0)+(a.alley?330:0))
     };
   }
-  step(r,k,dt,realDt,g) {
-    if(r.rail)this.onRail(r,k,realDt);
-    else if(r.air)this.inAir(r,k,dt,realDt,g);
-    else this.onSnow(r,k,dt,g);
+  step(r,k,dt) {
+    if(r.rail)this.onRail(r,k,dt);
+    else if(r.air)this.inAir(r,k,dt,GRAVITY);
+    else this.onSnow(r,k,dt,GRAVITY);
   }
 }

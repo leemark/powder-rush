@@ -42,13 +42,14 @@ function snow(g,c,from,length,outer) {
     for(let s=from;s<=from+length;s+=c.colors?10:5){
       const row=lanes.map(({x,h,q,angle})=>{
         const u=Math.sin(angle);
-        const variation=.025*Math.sin(s*.45+q*.18)+.03*Math.cos(s*.103-q*.38);
-        const bank=x>rim?.26:.18+u*(sign>0?.46:.24);
+        const variation=.042*Math.sin(s*.45+q*.18)+.051*Math.cos(s*.103-q*.38);
+        const facing=c.colors?sign:-sign;
+        const bank=x>rim?.19:.32+u*(facing<0?.49:-.25)+.13*u**6;
         const under=clamp((x-rim-5)/20,0,1);
         const tilt=under*(Math.cos(s*.14+q)*.57-.15);
         const color=tint(c.snow,c.shade,clamp(bank+variation+under*.37,0,1));
         const xyz=[sign*x,c.slope(s)+h+tilt,-s];
-        return [xyz,color,[q*sign/22,s/22]];
+        return [xyz,color,[q*sign/16,s/16]];
       });
       if(prev)for(let i=1;i<row.length;i++){
         for(const v of [prev[i-1],prev[i],row[i],row[i],row[i-1],prev[i-1]])g.vertex(...v);
@@ -72,7 +73,7 @@ function markings(g,c,from,length,side) {
   line(arc-.64,.63,ink);
   line(arc-.68,.06,navy);
   if(c.colors) {
-    line(arc-2.45,1.24,ink);
+    line(arc-2.45,1.24,tint(ink,c.shade,.14));
     line(arc-2.65,.21,navy);
     line(flat+.39,.14,ink);
   }
@@ -94,14 +95,14 @@ function markings(g,c,from,length,side) {
     }
     for(let n=0;n<3;n++){
       const q=flat+13.3+n*2.32;
-      const col=n===2?ink:blue;
+      const col=tint(n===2?ink:blue,c.shade,n===2?.12:.38);
       const div=c.colors?3:8;
       for(let k=0;k<div;k++){
         const u=k/div,v=(k+1)/div;
         const a=q-2.5*u,b=q-2.5*v;
         for(const d of [-1,1]) {
           const z=s+10+d*u*3.54,f=s+10+d*v*3.54;
-          g.quad(p(a,z,.062),p(b,f,.062),p(b+1.36,f,.062),p(a+1.36,z,.062),col);
+          g.quad(p(a,z,.062),p(b,f,.062),p(b+1.02,f,.062),p(a+1.02,z,.062),col);
         }
       }
     }
@@ -219,34 +220,26 @@ function foothills(g,c,from,length,side,random) {
   }
 }
 
-// Recess the transfer decks between lips. The coloured edges and
-// chevrons mark destinations without putting a fence in the flight path.
-function deck(g,c,from,length,side) {
-  const ink=c.flags;
+// A ploughed channel between pipes keeps the fixed posts below the
+// landing path. Snow and the closest pipe wall share a groomed surface.
+function deck(g,terrain,c,from,length,side) {
   const p=(x,s,lift=0)=>[side*(rim+x),c.slope(s)+c.bank(side*(rim+x))+lift,-s];
-  const strip=(a,b,color)=>g.quad(p(a,from),p(b,from),p(b,from+length),p(a,from+length),color);
-  strip(0,.3,ink);
-  strip(.3,5.5/1.75,navy);
-  strip(5.5/1.75,3.69,ink);
-  strip(3.69,9.83,'#334e83');
-  strip(9.83,10,'#85b1ee');
-  const accent=tint(ink,navy,.31);
-  for(let s=from;s<from+length;s+=20){
-    for(const sign of [-1,1]) {
-      const v=(x,z)=>p(x,s+10+sign*z,.084);
-      for(let i=0;i<2;i++){
-        const x=4.67+i*1.86;
-        g.quad(v(x,0),v(x+1.25,2.34),v(x+2.08,2.34),v(x+.83,0),i?accent:'#9ac6ff');
-      }
-    }
-    for(let i=0;i<4;i++){
-      const z=s+i*5;
-      g.quad(p(.53,z,.094),p(.53,z+.33,.094),p(2.93,z+1.96,.094),p(2.93,z+1.63,.094),accent);
-    }
-    for(const x of [3.96,9.33]){
-      g.quad(p(x,s,.046),p(x+.23,s,.046),p(x+.23,s+2.11,.046),p(x,s+2.11,.046),'#78f9ff');
-    }
+  const ink=tint(c.flags,navy,.08);
+  const base=5.5/1.75;
+  const strip=(a,b,color,lift=0)=>g.quad(p(a,from,lift),p(b,from,lift),p(b,from+length,lift),p(a,from+length,lift),color);
+  strip(0,.26,ink);
+  strip(.26,base,side===1?'#657992':'#45596f');
+  strip(.32,.56,'#d5e4f4',.045);
+  strip(base,base+.38,navy);
+  const floor=tint(c.shade,'#9daec4',.63);
+  for(let s=from;s<from+length;s+=10){
+    const a=base+.38,b=10;
+    terrain.panel(p(a,s),p(b,s),p(b,s+10),p(a,s+10),floor,
+      [a*side/16,s/16],[b*side/16,s/16],[b*side/16,(s+10)/16],[a*side/16,(s+10)/16]);
+    g.quad(p(.56,s,.055),p(.56,s+.14,.055),p(base,s+.14,.055),p(base,s,.055),'#34455d');
+    g.quad(p(.59,s,.06),p(.59,s+2.7,.06),p(.79,s+2.7,.06),p(.79,s,.06),ink);
   }
+  strip(9.86,10,'#849ab5',.024);
 }
 
 function numberPlate(number,ink) {
@@ -305,12 +298,11 @@ function buildLane(c,idx,materials,length,pine,lodge,lane,outer,root){
   const from=idx*length;
   const random=rng(c.seed+idx*6793);
   snow(terrain,c,from,length,outer);
-  terrain.mesh(materials.piste,root);
   if(c.colors)wayfinding(c,from,length,lane,root,g,materials);
   for(const side of [-1,1]){
     markings(g,c,from,length,side);
     if(!outer.includes(side)){
-      deck(g,c,from,length,side);
+      deck(g,terrain,c,from,length,side);
       continue;
     }
     barriers(g,panels,c,from,length,side);
@@ -325,7 +317,9 @@ function buildLane(c,idx,materials,length,pine,lodge,lane,outer,root){
       pine(g,c,random,x,s,6+random()*13,false);
     }
   }
+  terrain.mesh(materials.piste,root);
   g.mesh(materials.static,root);
+  g.forest?.mesh(materials.pines,root);
   if(panels.p.length)panels.mesh(materials.banner,root);
 }
 
