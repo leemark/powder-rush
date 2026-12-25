@@ -1,3 +1,4 @@
+import { PIPE } from './course.js';
 import { RUSH_TIME } from './ride.js';
 import { rotationName, specialMap, tour, grindParts } from './tricks.js';
 const $=id=>document.getElementById(id);
@@ -39,6 +40,7 @@ export class HUD {
     this.jumpButton=document.querySelector('[data-hold=jump]');
     this.railButtons=['flip','front','wild'].map(k=>document.querySelector('[data-hold='+k+']'));
     this.spans=[...$('keyline').children];
+    this.arrows=['left','right'].map(k=>document.querySelector('[data-hold='+k+']'));
     this.reset();
     let wind='';
     for(let i=0;i<52;i++) {
@@ -50,6 +52,9 @@ export class HUD {
   reset() {
     this.holdUntil=0; this.pickupEnd=0; this.tipText='';
     this.flashUntil=0;
+    this.pipeMode=null;this.cue='';
+    for(const el of this.arrows)el.classList.remove('aim');
+    for(const id of ['pipeHud','pumpCue','pipeCombo'])$(id).hidden=true;
     for(const id of ['tip','pickup','trick','chain','rushLabel']) $(id).hidden=true;
     $('rushFlash').classList.remove('active');
     $('keyline').style.opacity='1';
@@ -65,24 +70,83 @@ export class HUD {
     put($('points'),pts||'');
     if(!air) pop(tr);
   }
+  pickup(text,now) {
+    this.pickupEnd=now+.8;
+    const el=$('pickup');
+    el.hidden=false;
+    put(el,text);
+    pop(el);
+  }
   event(r,name,e) {
     const now=r.time;
     if (name==='score'){
       this.holdUntil=now+(e.moves>=3?1.55:1.22);
       const flair=e.ring?'Ring bonus':e.pop?'Super pop':e.style?'Fresh trick':e.clean?'Clean landing':'Landed';
-      const headline=e.moves>=2?e.moves+' moves  ·  '+(e.clean?'Clean landing':'Landed'):flair;
-      this.popup(e.name,headline+(e.multiplier>1?'  ×'+e.multiplier:''),'+'+fmt(e.pts));
+      let headline=e.moves>=2?e.moves+' moves  ·  '+(e.clean?'Clean landing':'Landed'):flair;
+      let title=e.name;
+      if(e.wall){
+        headline=e.wall.above.toFixed(1)+' m air';
+        if(e.moves) {
+          headline+='  ·  '+e.moves+(e.moves===1?' move':' moves');
+          pop($('pipeCombo'),'linked');
+        } else if(e.wall.perfect)title='Perfect pop';
+      }
+      this.popup(title,headline+(e.multiplier>1?'  ×'+e.multiplier:''),'+'+fmt(e.pts));
     } else if(name==='crash'){
       this.holdUntil=now+1.09;
       this.popup('Wipeout!','Chain reset');
-    } else if(name==='bolt' || name==='boost' || name==='airBoost' || name==='hoop' || name==='rush'){
-      this.pickupEnd=now+.8;
-      const text=name==='airBoost'?'Air boost!':name==='bolt'?'+'+e.pts:name==='boost'?'Boost!':name==='hoop'?'Ring +350':'Rush!';
-      $('pickup').hidden=false;
-      $('pickup').textContent=text;
-      pop($('pickup'));
+    } else if(name==='pump' && this.pickupEnd<=now) this.pickup('Pumped!',now);
+    else if(name==='alley')this.pickup('Alley-oop!',now);
+    else if(name==='linked')this.pickup(e.count+' walls linked!',now);
+    else if(name==='pipePop' && e.perfect)this.pickup('Perfect pop!',now);
+    else if(name==='bolt')this.pickup('+'+e.pts,now);
+    else if(name==='airBoost')this.pickup('Air boost!',now);
+    else if(name==='boost')this.pickup('Boost!',now);
+    else if(name==='hoop')this.pickup('Ring +350',now);
+    else if(name==='rush'){
+      this.pickup('Rush!',now);
+      this.flashUntil=now+1.35;
     }
-    if (name==='rush') this.flashUntil=now+1.35;
+  }
+  pipe(r) {
+    const p=r.pipe;
+    const n=p.hits,air=!!r.air;
+    const wall=Math.min(n+1,p.walls);
+    if(!p.endless)fill(this.progress,n/p.walls);
+    put($('distanceText'),p.endless?'Endless  ·  Wall '+wall:'Wall '+wall+' / '+p.walls);
+    // The profile follows the actual arc. Compress heights above the rim
+    // to fit the full range of a boosted launch in the same small display.
+    const dot=$('pipeDot');
+    dot.setAttribute('cx',(42+32*r.x/PIPE.rim).toFixed(2));
+    dot.setAttribute('cy',(60-22*Math.min(1,r.h/PIPE.radius)-31*Math.sqrt(p.height/PIPE.boostedMax)).toFixed(2));
+    $('pipeGuide').style.transform=p.direction>0?'translateX(64px)':'';
+    $('pipeGuide').style.opacity=p.direction?'1':'0';
+    const rising=air && r.vh>0 && p.height===p.peak;
+    put($('heightLabel'),rising?'Above lip':air?'Peak air':n?'Last air':'Above lip');
+    put($('heightValue'),(air?p.peak:p.lastPeak).toFixed(1));
+    const moves=p.moves+(r.air?.combo||0);
+    show($('pipeCombo'),moves>0);
+    if(moves){
+      put($('linkCount'),p.streak?p.streak+(p.streak===1?' wall':' walls'):'Combo');
+      put($('linkMoves'),moves+(moves===1?' move':' moves'));
+    }
+    const cue=$('pumpCue');
+    const hints=this.settings.hints && !p.ending && !air && p.pop!==2;
+    show(cue,hints);
+    if(this.touch)this.arrows.forEach((el,i)=>el.classList.toggle('aim',hints && !p.pumped && p.direction===i*2-1));
+    if(!hints)return;
+    const side=p.direction>0?'right':'left';
+    const state=!p.direction?'start':p.sweetSpot?'pop':!p.pumped?side:p.pop?'loaded':'pumped';
+    if(this.cue!==state){
+      this.cue=cue.dataset.cue=state;
+      const popKey=this.touch?'Pop':'Space';
+      const [button,action]={
+        start:['← →','Choose a wall'],left:['←','Pump left'],right:['→','Pump right'],
+        pumped:[popKey,this.touch?'At blue line':'Pop at blue line'],loaded:['✓','Pop ready'],pop:[popKey,this.touch?'Now!':'Pop now!']
+      }[state];
+      put(cue.firstElementChild,button);
+      put(cue.lastElementChild,action);
+    }
   }
   update(r,k) {
     const time=r.time;
@@ -94,8 +158,19 @@ export class HUD {
     }
     show($('rushLabel'),r.rush);
     fill(this.bar,r.rush?r.rush/RUSH_TIME:r.energy);
-    fill(this.progress,Math.min(1,r.s/r.course.length));
-    put($('distanceText'),Math.max(0,Math.ceil((r.course.length-r.s)/10)*10).toLocaleString('en-US')+' m');
+    if(this.pipeMode!==!!r.pipe) {
+      this.pipeMode=!!r.pipe;
+      show($('pipeHud'),this.pipeMode);
+      $('hud').classList.toggle('pipe',this.pipeMode);
+      $('distance').classList.toggle('endless',!!r.pipe?.endless);
+      $('distance').querySelector('use').setAttribute('href',r.pipe?.endless?'#i-infinity':r.pipe?'#i-pipe':'#i-peak');
+      this.spans[0].lastChild.textContent=r.pipe?' Pump':' Carve';
+    }
+    if(r.pipe)this.pipe(r);
+    else {
+      fill(this.progress,Math.min(1,r.s/r.course.length));
+      put($('distanceText'),Math.max(0,Math.ceil((r.course.length-r.s)/10)*10).toLocaleString('en-US')+' m');
+    }
     $('rushFlash').classList.toggle('active',!this.settings.lowMotion && !!(r.rush||r.boost));
     show($('pickup'),this.pickupEnd>time);
     const a=r.air;
@@ -120,7 +195,7 @@ export class HUD {
         $('trick').hidden=true;
         if(this.settings.hints) {
           tip=this.touch?'Hold Wild for tricks':key('B')+' Wild tricks';
-          if(!a.boosted)tip+=this.touch?'  ·  Jump to boost':'  ·  '+key('Space')+' Air boost';
+          if(!a.boosted)tip+=this.touch?'  ·  Tap Boost':'  ·  '+key('Space')+' Air boost';
         }
       }
       this.holdUntil=0;
@@ -140,7 +215,7 @@ export class HUD {
       $('tip').innerHTML=tip;
       $('tip').hidden=!tip;
     }
-    const help=this.settings.hints && (!!a || !!r.rail || time<(this.settings.plays===0?30:10));
+    const help=this.settings.hints && (!!a || !!r.rail || !!r.pipe || time<(this.settings.plays===0?30:10));
     $('keyline').style.opacity=help?'1':'0';
     const ready=!!a && !a.boosted;
     const jump=this.jumpButton;
@@ -153,12 +228,14 @@ export class HUD {
         this.railButtons[i].textContent=labels[i];
       });
     }
+    const pop=grinding || !!r.pipe;
+    const now=ready || (!a && r.pipe?.sweetSpot && r.pipe.pop!==2);
     if(this.touch) {
-      put(jump,ready?'Boost':a?'Used':grinding?'Pop':'Jump');
-      jump.classList.toggle('ready',ready);
+      put(jump,ready?'Boost':a?'Used':pop?'Pop':'Jump');
+      jump.classList.toggle('ready',!!now);
     } else {
-      put($('spaceLabel'),ready?'Air boost':a?'Used':grinding?'Pop':'Jump');
-      this.spans[1].classList.toggle('ready',ready);
+      put($('spaceLabel'),ready?'Air boost':a?'Used':pop?'Pop':'Jump');
+      this.spans[1].classList.toggle('ready',!!now);
       const actions=[k.left||k.right,k.jump,k.spin,k.flip,k.grab,k.front,k.wild];
       this.spans.forEach((span,i)=>span.classList.toggle('held',!!actions[i]));
     }

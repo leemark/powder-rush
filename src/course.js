@@ -81,11 +81,45 @@ export const trails = [
       [1368,'K-11 X0 B11'], [1478,'R-11 X0 P10'], [1588,'B-11 X0 R10'],
       [1698,'B-11 X0 B11']
     ]
+  },
+  {
+    name: 'Halfpipe', id: 'halfpipe', level: 'Freestyle', icon: 'pipe', pipe:true,
+    seed: 3917, speed: 18, walls: 18, medals: [100000, 600000, 1500000],
+    snow: '#f6fbff', shade: '#7bafff', shadeDeep: '#3950ad', fog: '#445fb8',
+    tree: '#132960', rock: '#485d9e', flags: '#ff2675', second: '#06e5ff',
+    sky: '#282bb5', rail:'#3153c3', sun:'#ffe5fb'
   }
 ];
 
+// q measures distance along the snow from the centre of the pipe.
+// The mesh, board, contact shadow and tracks share these quarter circles.
+const radius=18, flat=8;
+export const PIPE = {
+  radius, flat, rim:flat+radius, arc:flat+Math.PI*radius/2,
+  popLine:flat+radius*.65, maxAir:56, boostedMax:66
+};
+export function pipeProfile(q) {
+  const {radius,flat,arc}=PIPE;
+  const side=Math.sign(q);
+  if (Math.abs(q)<=flat)return {x:q,h:0,angle:0};
+  const angle=(Math.min(Math.abs(q),arc)-flat)/radius;
+  return {x:side*(flat+radius*Math.sin(angle)),h:radius*(1-Math.cos(angle)),angle:angle*side};
+}
+function makePipe(trail,index) {
+  const {flat,radius,rim}=PIPE;
+  const center=()=>0;
+  const slope=s=>-.165*s;
+  const bank=x=>{
+    if(Math.abs(x)>rim)return radius-Math.max(0,Math.abs(x)-rim-26)*.27;
+    const dx=clamp(Math.abs(x)-flat,0,radius);
+    return radius-Math.sqrt(Math.max(0,radius*radius-dx*dx));
+  };
+  return {...trail,index,half:rim,center,slope,bank,floor:(x,s)=>slope(s)+bank(x),objects:[]};
+}
+
 export function makeCourse(index = 0) {
   const trail = trails[index];
+  if(trail.pipe)return makePipe(trail,index);
   const objects = [];
   const add = (type, x, s, props) => objects.push({ type, x, s, ...props });
   const rand = rng(trail.seed);

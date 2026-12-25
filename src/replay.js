@@ -12,10 +12,11 @@ function sample(r) {
     t:a.t,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
     spin:{...a.spin},flip:{...a.flip},
     special:a.special,specialTime:a.specialTime,specialLength:a.specialLength,
-    boosted:a.boosted,combo:a.combo,move:a.move,entryPress:a.entryPress
+    boosted:a.boosted,alley:a.alley,combo:a.combo,move:a.move,entryPress:a.entryPress
   };
   const grind=r.grind && {...r.grind,moves:[...r.grind.moves],spin:{...r.grind.spin}};
-  return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,crash:0};
+  const pipe=r.pipe && {angle:r.pipe.angle,crouch:r.pipe.crouch,height:r.pipe.height,direction:r.pipe.direction};
+  return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,pipe,crash:0};
 }
 export class Highlights {
   constructor() {
@@ -37,7 +38,7 @@ export class Highlights {
       this.last={frames:this.flight,...e};
       if(!this.best || this.last.pts>this.best.pts)this.best=this.last;
       this.flight=null;
-      this.remaining=34;
+      this.remaining=e.wall?85:34;
     }
   }
   record(r) {
@@ -49,7 +50,7 @@ export class Highlights {
       this.flight=null;
       this.start.push(frame);
       // Keep the approach if a rail flows straight into an air trick.
-      if(!r.rail && this.start.length>28)this.start.shift();
+      if(!r.rail && this.start.length>(r.pipe?100:28))this.start.shift();
       if(this.remaining>0) {
         this.last.frames.push(frame);
         this.remaining--;
@@ -68,7 +69,7 @@ export class Replay {
   constructor(mountain,clip,best,exit) {
     this.mountain=mountain;
     this.clip=clip;
-    this.side=clip.frames[0].x>0?-1:1;
+    this.side=clip.wall?-clip.wall.side:clip.frames[0].x>0?-1:1;
     this.exit=exit;
     this.camera=mountain.settings.lowMotion?1:0;
     this.speed=1;
@@ -83,7 +84,7 @@ export class Replay {
     $('filmName').textContent=best?'Best trick':'Last trick';
     $('filmPoints').textContent='+'+clip.pts.toLocaleString('en-US');
     $('filmParts').textContent=summary(clip.parts).join(' + ');
-    $('filmStats').textContent=clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air';
+    $('filmStats').textContent=clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air'+(clip.wall?'  ·  '+clip.wall.above.toFixed(1)+' m':'');
     $('exitReplay').onclick=exit;
     $('replayPlay').onclick=()=>this.toggle();
     $('angle').onclick=()=>this.view();

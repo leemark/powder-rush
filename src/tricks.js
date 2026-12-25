@@ -43,10 +43,11 @@ export function comboParts(a,live=false) {
   const parts=[];
   const rotation=rotationName(a,live);
   if(rotation)parts.push(rotation);
+  if(a.alley)parts.push('Alley-oop');
   if(a.entry)parts.push(...a.entry.parts);
   parts.push(...a.grabs,...a.tricks.map(t=>t.name));
   if (live && a.special) parts.push(a.special.name);
-  if(!parts.length)parts.push(({rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]);
+  if(!parts.length)parts.push(({pipe:'Wall air',rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]);
   return parts;
 }
 // Keep the main rotation visible on the short in-run label. The replay
@@ -90,6 +91,12 @@ function rotate(r,turn,key,sign,duration,remaining,dt,held) {
   if(u>=1) {
     turn.count++;
     if(turn.sign>0)turn.positive++;
+    // Spinning back uphill, against the normal turn at the lip.
+    const a=r.air;
+    if(key==='spin' && a?.wall && turn.sign===-a.wall && !a.alley){
+      a.alley=true;
+      r.emit('alley');
+    }
     turn.t=turn.duration=turn.angle=0;
     r.emit('rotation',key);
   }

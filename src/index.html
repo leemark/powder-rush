@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#081938">
-  <meta name="description" content="Ride four mountain parks, launch off giant ramps and link wild tricks in Powder Rush, a free arcade snowboarding game for the browser.">
+  <meta name="description" content="Ride five mountain parks, launch off huge jumps and link wild tricks in a giant halfpipe in Powder Rush, a free arcade snowboarding game for the browser.">
   <title>Powder Rush — Snowboarding</title>
   <link rel="icon" type="image/svg+xml" href="media/icon.svg">
   <!-- styles -->
@@ -26,6 +26,8 @@
   <symbol id="i-cup" viewBox="0 0 24 24"><path d="M6 4H2c0 6 2 8 6 8m10-8h4c0 6-2 8-6 8M12 14v5M7 21h10"/><path d="M6 3h12c0 8-.5 12-6 12S6 11 6 3Z" fill="currentColor"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="m12 1-9 13h7L7 24 22 8h-8l5-7Z"/></symbol>
   <symbol id="i-peak" viewBox="0 0 32 24"><path stroke="none" fill="currentColor" d="M0 22 13.7 2l5.1 8L22 5l10 17H0Zm13.5-14.9-4.8 7.6 4.6-2.3 2.2 1.4 3.4 2.5-5.4-9.2Zm8.3 4.4L20 14l3.6 5h3Z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-pipe" viewBox="0 0 28 24"><path d="M1.5 5H4c0 8 3 14 10 14s10-6 10-14h2.5M9 6l8-3m-7 8 5-2 3 3"/></symbol>
+  <symbol id="i-infinity" viewBox="0 0 28 24"><path d="M14 12C11 8 9 6 6.6 6 0 6 0 18 6.6 18 12 18 16 6 21.4 6 28 6 28 18 21.4 18 19 18 17 16 14 12Z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
   <symbol id="i-sunset" viewBox="0 0 24 24"><path d="M7 15a5 5 0 0 1 10 0M12 3v3M4 7l2 2m12 0 2-2M2 15h20M5 19h14"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a8.8 8.8 0 1 0 11 11Zm-2-12v6m-3-3h6"/></symbol>
@@ -53,6 +55,7 @@
       </div>
     </div>
     <div id="record"><svg><use href="#i-cup"/></svg><span>Personal best<strong id="best">0</strong></span></div>
+    <button class="slab" id="quickPipe"><svg><use href="#i-pipe"/></svg><span>Ride halfpipe</span></button>
     <div id="trails" role="group" aria-label="Choose a trail">
       <button id="previous" aria-label="Previous trail" aria-keyshortcuts="ArrowLeft"><svg><use href="#i-back"/></svg></button>
       <button id="trailInfo" aria-label="Choose trail and view medal targets">
@@ -68,6 +71,20 @@
       <div class="label">Score</div><strong id="score">0</strong>
       <div id="chain" hidden><b id="combo">×2</b><em id="comboTime"></em></div>
     </div>
+    <div id="pipeHud" hidden>
+      <div id="pipeHeight">
+        <svg viewBox="0 0 84 69" aria-hidden="true">
+          <path d="M10 38q0 22 22 22h20q22 0 22-22" stroke="#cbe2ff" stroke-width="5"/>
+          <path d="M4 37h12" stroke="#00edff" stroke-width="5"/>
+          <path d="M68 37h12" stroke="#ff4089" stroke-width="5"/>
+          <path id="pipeGuide" d="M10 37V6" stroke="#d8edff" stroke-dasharray="1 5"/>
+          <circle id="pipeDot" cx="42" cy="60" r="5.5" stroke="#0b214a" fill="#ffdf00"/>
+        </svg>
+        <div><span id="heightLabel">Above lip</span><strong id="heightValue">0.0</strong> m</div>
+      </div>
+      <div id="pipeCombo" hidden><b id="linkCount"></b> <span id="linkMoves"></span></div>
+    </div>
+    <div id="pumpCue" hidden><kbd></kbd><b></b></div>
     <div id="distance">
       <svg><use href="#i-peak"/></svg>
       <div class="progress"><i></i><span></span></div>

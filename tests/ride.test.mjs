@@ -123,6 +123,9 @@ test('a full course is reproducible and the finish score freezes',()=>{
         assert.equal(r.stats.rails,0,'the freestyle line stays clear of rails');
         assert.equal(c.objects.filter(o=>o.xl).length,16);
         assert.ok(c.objects.some(o=>o.type==='rail' && o.x!==0));
+      } else if(c.pipe) {
+        assert.equal(r.stats.jumps,c.walls);
+        assert.equal(r.stats.rails,0);
       } else assert.ok(r.stats.rails>=1);
       assert.equal(rankFor(c,r.score),0,'coasting must not earn a medal');
       const score=r.score;
@@ -170,7 +173,7 @@ test('stress all trails with frequent steering, taps and air changes',()=>{
       assert.ok(r.h>=0);
       assert.ok(Math.abs(r.h-old)<.6,'discontinuous height at '+r.s);
       assert.ok(r.energy>=0 && r.energy<=1);
-      assert.ok(r.combo>=0 && r.combo<=5);
+      assert.ok(r.combo>=0 && r.combo<=(c.pipe?10:5));
     }
     assert.ok(r.finished && r.score>1000);
   }

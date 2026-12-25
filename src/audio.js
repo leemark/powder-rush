@@ -111,7 +111,17 @@ export class Sound {
     switch(name) {
       case 'ui': this.beep(590,850,.09,.096,0,'triangle');break;
       case 'go': this.swish(250,4900,.42,.29);this.beep(127,560,.32,.13,0,'triangle');break;
+      case 'pump': this.swish(170,1400,.38,.23);this.beep(112,250,.24,.086,0,'triangle');break;
+      case 'pipePop':
+        this.swish(530,3700,.25,.23);
+        this.beep(320,info.perfect?1300:650,.22,.085,0,'triangle');
+        if(info.perfect)this.beep(580,1750,.27,.06,.049);break;
       case 'jump': this.swish(800,6700,.45,.28);this.beep(149,76,.139,.093);break;
+      case 'linked':
+        this.swish(175,2350,.63,.26,.12);
+        this.beep(276,938,.29,.071,.16,'triangle');
+        this.beep(375,1550,.4,.053,.25,'triangle');break;
+      case 'alley': this.swish(400,3500,.45,.18);break;
       case 'trick': this.swish(400,1850,.5,.12); break;
       case 'special':
         this.swish(190,3800,info.duration*.8,.19);
@@ -155,7 +165,7 @@ export class Sound {
   }
   update(r) {
     if(!this.playing || !this.ctx)return;
-    const v=r.speed/22;
+    const v=r.pipe?Math.min(1.58,r.velocity/106):r.speed/22;
     this.activity(v*(r.air?1.12:.82),r.air||r.rail?0:v*(.44+Math.abs(r.turn)+r.brake),r.rail?1:0);
     this.music.gain.setTargetAtTime(this.settings.music*(r.air?.67:.86),this.ctx.currentTime,.14);
   }

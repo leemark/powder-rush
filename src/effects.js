@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Geo, paint, poly, tint } from './geometry.js';
-import { TAU, clamp, rng } from './course.js';
+import { TAU, clamp, rng, pipeProfile } from './course.js';
 import { point } from './scenery.js';
 
 function coinTexture() {
@@ -112,6 +112,8 @@ export class Spray {
     const random=this.seed;
     const side=Math.sign(-r.vx||1);
     const cr=r.course, x=cr.center(r.s)+r.x, y=cr.slope(r.s)+r.h, z=-r.s;
+    const angle=r.pipe?.angle||0;
+    const nx=-Math.sin(angle),ny=Math.cos(angle);
     for(let i=0;i<amount;i++){
       const snow=type==='snow';
       const initial = snow ? (.045+random()*.125)*force : .037+random()*.048;
@@ -131,6 +133,16 @@ export class Spray {
         color:snow ? tint(cr.snow,cr.shade,random()*.75) : random()>.6?'#fffad0':type==='rush'?'#08edff':'#ffcb00',
         rail
       });
+      if(r.pipe){
+        // Spray leaves the edge along the wall's normal as the board
+        // rolls through vertical, including both sides of a lip landing.
+        const lift=obj.y-y, sideways=scatter*.44;
+        obj.x=x+nx*lift+ny*sideways;
+        obj.y=y+ny*lift-nx*sideways;
+        const outward=obj.dy, along=obj.dx;
+        obj.dx=ny*along+nx*outward;
+        obj.dy=ny*outward-nx*along;
+      }
       this.at=(this.at+1)%this.max;
     }
   }
@@ -146,8 +158,17 @@ export class Spray {
     if (!contact) this.last=null;
     else if (!this.last || this.last.s<r.s-.24) {
       const pair={s:r.s};
-      pair.a=point(g,r.x-half,r.s,r.h+.045);
-      pair.b=point(g,r.x+half,r.s,r.h+.045);
+      if(r.pipe) {
+        const across=r.pipe.speed*r.pipe.direction, v=Math.hypot(across,r.speed)||1;
+        const edge=offset=>{
+          const {x,h,angle}=pipeProfile(r.pipe.q+offset*r.speed/v);
+          return point(g,x-.048*Math.sin(angle),r.s-offset*across/v,h+.048*Math.cos(angle));
+        };
+        pair.a=edge(-half);pair.b=edge(half);
+      } else {
+        pair.a=point(g,r.x-half,r.s,r.h+.045);
+        pair.b=point(g,r.x+half,r.s,r.h+.045);
+      }
       if(this.last) {
         this.trails.set([...this.last.a,...this.last.b,...pair.a,...pair.a,...this.last.b,...pair.b],this.pos);
         this.pos=(this.pos+18)%this.trails.length;

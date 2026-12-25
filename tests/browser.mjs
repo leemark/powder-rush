@@ -38,10 +38,13 @@ async function laptop() {
   await is('home');
   assert.equal(await text('best'),'12,345');
   await key('ArrowLeft');
+  assert.equal(await text('trailName'),'Halfpipe');
+  assert.equal(await text('length'),'18 walls');
+  await key('ArrowLeft');
   assert.equal(await text('trailName'),'Big Air');
   assert.equal(await text('best'),'0');
   await click('trailInfo');
-  assert.equal(await page.locator('.choice').count(),4);
+  assert.equal(await page.locator('.choice').count(),5);
   await click('course1');
   await key('Escape');
   assert.equal(await text('trailName'),'Ember Pass');
@@ -111,10 +114,77 @@ async function laptop() {
   await is('home');
   assert.equal(await text('trailName'),'Big Air');
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')));
-  assert.deepEqual(saved.best,[12345,87,25,0]);
+  assert.deepEqual(saved.best,[12345,87,25,0,0]);
   assert.equal(saved.quality,'Low');
   await page.close();
   console.log('✓ Laptop controls, old scores, course picker, trick previews, big combo, replay, pause and restart');
+}
+
+async function halfpipe() {
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  const {key,down,up,click,is,label,text}=details(page);
+  await page.goto(url+'#halfpipe');
+  await label('trailName','Halfpipe');
+  await key('Enter');
+  await is('playing');
+  await label('distanceText','Wall 1 / 18');
+  await key('ArrowLeft');
+  await down('b');
+  await down('x');
+  await label('spaceLabel','Air boost');
+  await key('Space');
+  await label('spaceLabel','Used');
+  await label('distanceText','Wall 2 / 18');
+  await label('linkCount','1 wall');
+  assert.ok(Number(await text('heightValue'))>7);
+  await key('ArrowRight');
+  await label('spaceLabel','Air boost');
+  await label('linkCount','2 walls');
+  await up('b');
+  await up('x');
+  await key('y');
+  await is('replay');
+  assert.match(await text('filmStats'),/ m$/);
+  await key('c');
+  await label('angleName','Side');
+  await key('End');
+  await key('Escape');
+  await is('playing');
+  await key('Escape');
+  await click('pauseHelp');
+  await label('panelTitle','Ride the pipe');
+  await key('Escape');
+  await click('quit');
+  await is('home');
+  await click('guide');
+  await label('bookPlay','Ride Halfpipe');
+  await key('Escape');
+  await click('quickPipe');
+  await is('playing');
+  await label('distanceText','Endless  ·  Wall 1');
+  await key('r');
+  await is('playing');
+  await label('distanceText','Endless  ·  Wall 1');
+  await key('Escape');
+  await click('quit');
+  await is('results');
+  await label('panelTitle','Endless ride');
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')));
+  assert.equal(saved.best[4],0);
+  assert.ok(saved.endlessBest>0);
+  await click('otherTrail');
+  await is('playing');
+  await label('distanceText','Wall 1 / 18');
+  await key('Escape');
+  await click('quit');
+  await click('next');
+  await click('play');
+  await is('playing');
+  assert.equal(await page.locator('#pipeHud').isVisible(),false);
+  assert.equal(await page.locator('#pumpCue').isVisible(),false);
+  await label('spaceLabel','Jump');
+  await page.close();
+  console.log('✓ Halfpipe link, two-wall combo, wall replay, endless mode, score isolation and switching trails');
 }
 
 async function phone() {
@@ -140,6 +210,19 @@ async function phone() {
     return left>=0&&right<=innerWidth&&top>0&&bottom<=innerHeight;
   }));
   assert.equal(visible,true);
+  await page.tap('#pause');
+  await page.tap('#quit');
+  await page.tap('#quickPipe');
+  await is('playing');
+  await page.tap('[data-hold=left]');
+  await page.tap('[data-hold=jump]');
+  await page.waitForFunction(()=>document.querySelector('[data-hold=jump]').textContent==='Boost');
+  await page.tap('[data-hold=wild]');
+  await page.waitForFunction(()=>/Orbit/.test(document.getElementById('trickName').textContent));
+  await page.tap('[data-hold=jump]');
+  await page.waitForFunction(()=>document.querySelector('[data-hold=jump]').textContent==='Used');
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.getElementById('linkCount').textContent==='1 wall');
   await page.close();
   console.log('✓ Touch jump, wild trick, boost, pause, rotate and resume');
 }
@@ -163,13 +246,24 @@ async function offline() {
   await label('trickName','Backflip');
   await key('Escape');
   await is('paused');
+  await click('quit');
+  await click('trailInfo');
+  await click('course4');
+  await click('goEndless');
+  await is('playing');
+  await label('distanceText','Endless  ·  Wall 1');
+  await key('ArrowRight');
+  await label('spaceLabel','Air boost');
+  await key('v');
+  await label('trickName','Frontflip');
   assert.deepEqual(requests,[]);
   await page.close();
-  console.log('✓ Standalone HTML, no network requests, reduced motion and backflip');
+  console.log('✓ Standalone HTML, no network requests, reduced motion, backflip and endless frontflip');
 }
 
 try {
   await laptop();
+  await halfpipe();
   await phone();
   await offline();
   assert.deepEqual(issues,[]);

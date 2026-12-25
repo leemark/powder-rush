@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pipePark } from './pipe-park.js';
 import { clamp, rng, mix, TAU, APRON, rampHeight, railHeight } from './course.js';
 import { Geo, tint, rgb, paint, poly } from './geometry.js';
 
@@ -314,6 +315,7 @@ function gondolas(g,c,s) {
 }
 
 export function buildSection(c,idx,materials) {
+  if(c.pipe)return pipePark(c,idx,materials,SECTION,pine,lodge);
   const from=idx*SECTION;
   const rngLocal=rng(c.seed+6394349*(idx+5));
   const root=new THREE.Group();

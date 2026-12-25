@@ -192,19 +192,20 @@ export class Rider {
     this.slide = this.tilt = this.lean = this.rise = 0;
   }
   update(r,dt) {
-    const c=r.course, a=r.air, grind=r.grind;
+    const c=r.course, a=r.air, grind=r.grind, half=r.pipe;
     const heading=Math.atan((c.center(r.s+1)-c.center(r.s-1))/2);
     const ramp = r.ramp ? c.objects[r.ramp.id] : null;
     const up = (c.slope(r.s+1)-c.slope(r.s-1))*.5;
     let lip=0;
     if (ramp) lip=ramp.height*(1.75+1.5*(r.s-ramp.s)/ramp.len)/ramp.len;
     if(r.rail)lip=(railHeight(r.rail,r.s+.16)-railHeight(r.rail,r.s-.16))/.32;
-    const pitch = a ? clamp(r.vh*.023,-.24,.32) : Math.atan(up+lip);
+    const pitch = half ? Math.atan(up)+(a?Math.cos(half.angle)*clamp(r.vh*.013,-.1,.39):0) :
+      a ? clamp(r.vh*.023,-.24,.32) : Math.atan(up+lip);
     this.slide = damp(this.slide, r.rail?1:0,19,dt);
     this.rise = damp(this.rise, a ? 1:0,14,dt);
     this.tilt = damp(this.tilt, pitch,18,dt);
     const bankAngle = (c.bank(r.x+.1,r.s)-c.bank(r.x-.1,r.s))*5;
-    this.lean = damp(this.lean, a ? r.turn*.09 : Math.atan(bankAngle) - r.turn*.215,11,dt);
+    this.lean = half ? half.angle-.045*r.turn*Math.cos(half.angle) : damp(this.lean, a ? r.turn*.09 : Math.atan(bankAngle) - r.turn*.215,11,dt);
     const feel = Math.sin(r.time*5.3);
     const edge = Math.abs(r.turn);
     const pose=specialPose(a||grind);
@@ -212,7 +213,7 @@ export class Rider {
     const released = id && id!=='barrel' ? u : 0;
     const grab = (a?.gripPose||grind?.gripPose||0)*(1-released);
     const railPress=grind?.press || (a?.entryPress||0)*Math.exp(-13*(a?.t||0));
-    const press=r.ramp?.pop ? .32 : 0;
+    const press=half ? half.crouch : r.ramp?.pop ? .32 : 0;
     const airKick=a?Math.max(0,1-(a.t-a.kickTime)*2.8):0;
     const extended = id==='hand'||id==='super'||id==='rocket';
     const squat = Number.isFinite(r.squat) ? r.squat : 0;
@@ -220,8 +221,9 @@ export class Rider {
       .63*squat + press + Math.abs(railPress)*.22 + airKick*.18 - (extended?.49:.11)*u,0,1);
     const crash = Math.sin(r.crash/.72*Math.PI);
     const rail = this.slide;
-    const yaw = 2.01 - r.turn*.97 + .085*Math.sin(r.time*1.6) + r.brake*.78;
-    this.root.position.set(c.center(r.s)+r.x, c.slope(r.s)+r.h+.054, -r.s);
+    const yaw = (half?1.78-r.turn*1.29:2.01-r.turn*.97) + .085*Math.sin(r.time*1.6) + r.brake*.78;
+    const tilt=half?.angle||0;
+    this.root.position.set(c.center(r.s)+r.x-.066*Math.sin(tilt),c.slope(r.s)+r.h+.056*Math.cos(tilt),-r.s);
     this.root.rotation.y = -heading;
     this.slope.rotation.x = this.tilt;
     this.roll.rotation.z = this.lean;

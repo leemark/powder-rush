@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { bannerTexture } from './pipe-park.js';
 import { SoftwareRenderer } from './software.js';
 import { Rider } from './rider.js';
 import { buildSection, finishSign, snowSurface, SECTION } from './scenery.js';
 import { Collectibles, Spray, contactShadow, TipTrails } from './effects.js';
-import { clamp, damp, mix } from './course.js';
+import { clamp, damp, mix, ease as smooth, PIPE } from './course.js';
 
 export class Mountain {
   constructor(canvas,settings,media) {
@@ -20,6 +21,7 @@ export class Mountain {
     this.camera=new THREE.PerspectiveCamera(60,1,.06,265);
     this.scene=new THREE.Scene();
     this.materials={
+      banner:new THREE.MeshBasicMaterial({map:bannerTexture(),side:THREE.DoubleSide}),
       static:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),
       piste:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,map:snowSurface()}),
       sign:new THREE.MeshBasicMaterial({map:finishSign(),side:THREE.DoubleSide}),
@@ -96,7 +98,7 @@ export class Mountain {
     this.sections.delete(i);
   }
   track(c,s,replay=false) {
-    const first=Math.floor((s-(replay?143:16))/SECTION),end=Math.floor((s+(replay?150:182))/SECTION);
+    const first=Math.floor((s-(replay||c.pipe?156:16))/SECTION),end=Math.floor((s+(replay?150:182))/SECTION);
     for (const [idx] of this.sections) if (idx<first || idx>end) this.removeSection(idx);
     for (let idx=first;idx<=end;idx++)if(!this.sections.has(idx)){
       const section=buildSection(c,idx,this.materials);
@@ -106,6 +108,7 @@ export class Mountain {
   pose(r,dt) {
     const camera=this.camera,c=r.course, m=this.cameraState;
     const ease=(name,target,rate=8)=>m[name]=m[name]===undefined?target:damp(m[name],target,rate,dt);
+    if(r.pipe)return this.pipeCamera(r,ease);
     const motions=this.settings.lowMotion ? 0 : 1;
     const s=r.s, turn=r.turn;
     const boost=ease('fast',r.rush?1:r.boost?.6:0,3);
@@ -130,9 +133,54 @@ export class Mountain {
     sky.offset.set((1-width)*.5+clamp(heading*.105,-(1-width)*.48,(1-width)*.48),1-height-.131+(vertical+.397)*.63);
     this.placeShadow(r,curve);
   }
+  pipeCamera(r,follow) {
+    const {camera,sky,aspect}=this;
+    const {course:c,s,x,pipe:p}=r;
+    const normal=Math.sin(p.angle);
+    const motion=this.settings.lowMotion?0:1;
+    const tall=smooth(clamp(p.height/19,0,1));
+    const outside=clamp(x/PIPE.rim,-1,1);
+    const wall=outside*outside;
+    const opening=motion*(1-smooth(clamp((r.time-.32)/1.45,0,1)));
+    const fast=follow('fast',r.rush?1:0,4);
+    // Stay on the inside of the curve until the rider clears the lip.
+    // As the air gets bigger swing over the deck to reveal both walls.
+    const span=follow('span',tall,7);
+    const swing=motion?span:0;
+    const retreat=6.45-wall*.91+opening*3.9+Math.max(0,1.25-aspect)*2.3;
+    const azimuth=follow('yaw',outside*(-.45*wall+swing*1.22)-r.turn*.113*motion,7);
+    const xt=x-normal*.61;
+    const yt=c.slope(s)+r.h+.68*Math.cos(p.angle);
+    const elevation=.615+span*(motion?.219:.08)-wall*.037;
+    const loft=follow('lift',elevation,10);
+    const lead=follow('follow',r.turn*.119-.075*outside*wall,6)*motion;
+    camera.position.set(xt+Math.sin(azimuth)*retreat,yt+Math.tan(loft)*retreat,-s+Math.cos(azimuth)*retreat);
+    const framing=.156+opening*.065-span*.081;
+    camera.rotation.set(-loft+framing,azimuth-lead,follow('roll',r.turn*.052*motion,6),'YXZ');
+    camera.fov=64+Math.max(0,1-aspect)*8+motion*(opening*1.5+fast*3.1+wall*1.5+span*3);
+    camera.updateProjectionMatrix();
+    const width=clamp(.91*aspect/1.75,.29,.94);
+    const height=1.75+span*.14;
+    sky.repeat.set(width,height);
+    sky.offset.set((1-width)*.5+clamp((azimuth-lead)*-.17,-(1-width)*.49,(1-width)*.49),1-height-.165-span*.081);
+    this.placeShadow(r,0);
+  }
   placeShadow(r,curve) {
     const {course:c,s}=r;
     const cx=c.center(s)+r.x;
+    if(r.pipe){
+      this.shadow.visible=!r.air;
+      if(r.air)return;
+      const a=r.pipe.angle;
+      const pitch=Math.atan((c.slope(s+1)-c.slope(s-1))*.5);
+      this.shadow.position.set(cx-Math.sin(a)*.055,c.slope(s)+r.h+Math.cos(a)*.06,-s);
+      this.shadow.rotation.set(pitch,0,a,'XYZ');
+      this.shadow.rotateX(-Math.PI/2);
+      this.shadow.rotateZ(-r.turn*1.12);
+      this.shadow.scale.set(1,1,1);
+      this.shadow.material.opacity=.51;
+      return;
+    }
     const h = r.air || r.rail ? c.bank(r.x,s) : r.h;
     this.shadow.position.set(cx-.12,c.slope(s)+h+.097,-s);
     const lateral=(c.bank(r.x+.5,s)-c.bank(r.x-.5,s));
@@ -169,11 +217,13 @@ export class Mountain {
     // scrubber looks the same moving forward and backward.
     this.rider.update(r,2);
     const camera=this.camera;
-    const spin=angle===0?(.68+3.22*t)*side:angle===1?1.24*side:.12;
+    let spin=angle===0?(.68+3.22*t)*side:angle===1?1.24*side:.12;
+    if(r.pipe)spin=angle===0?(.28+2.55*t)*side:angle===1?1.45*side:.52*side;
     const direction=spin-curve;
     const d=(angle===2?5.5:5.1)*Math.max(1,.79/this.aspect);
-    const x=c.center(s)+r.x,y=c.slope(s)+r.h+.85;
-    const height=angle===2?2.52:.7+.78*Math.cos(spin);
+    const lean=r.pipe?.angle||0;
+    const x=c.center(s)+r.x-.78*Math.sin(lean),y=c.slope(s)+r.h+.85*Math.cos(lean);
+    const height=(angle===2?2.52:.7+.78*Math.cos(spin))+(r.pipe?1.15*r.pipe.height/(r.pipe.height+9):0);
     camera.position.set(x+Math.sin(direction)*d,y+height,-s+Math.cos(direction)*d);
     camera.lookAt(x,y-.06,-s);
     camera.fov=angle===2?51:47;
@@ -190,6 +240,8 @@ export class Mountain {
     if(name==='jump') fx.spray(r,29,.97);
     if(name==='crash') fx.spray(r,150,1.79);
     if(name==='airBoost') fx.spray(r,68,1.22,'rush');
+    if(name==='linked' && !this.settings.lowMotion) fx.spray(r,62,1.92,'gold');
+    if(name==='alley') fx.spray(r,15,.99,'rush');
     if(name==='specialDone') fx.spray(r,12,.74,'gold');
     if(name==='hoop') fx.spray(r,37,1.69,'gold');
     if(name==='bolt') fx.spray(r,14,.75,'gold');
