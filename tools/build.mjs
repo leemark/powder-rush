@@ -1,0 +1,57 @@
+import { build } from 'esbuild';
+import { readFile, writeFile, mkdir, copyFile, readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+
+process.chdir(fileURLToPath(new URL('..', import.meta.url)));
+const read = file => readFile(file, 'utf8');
+const dest = 'dist/site';
+await mkdir(dest + '/media', { recursive: true });
+const fonts = {
+  'anton.woff2': 'anton:400-normal',
+  'barlow-bold.woff2': 'barlow:700-normal',
+  'condensed.woff2': 'barlow-condensed:800-italic',
+  'condensed-heavy.woff2': 'barlow-condensed:900-italic',
+  'condensed-bold.woff2': 'barlow-condensed:700-normal',
+};
+const links = Object.fromEntries((await readdir('assets')).filter(f => !f.startsWith('.')).map(f => [f,'assets/'+f]));
+for (const [name, meta] of Object.entries(fonts)) {
+  const [font, spec] = meta.split(':');
+  links[name] = 'node_modules/@fontsource/' + font + '/files/' + font + '-latin-' + spec + '.woff2';
+}
+const uris = {};
+const mime = { webp:'image/webp', woff2:'font/woff2', mp3:'audio/mpeg', svg:'image/svg+xml' };
+for (const [name,path] of Object.entries(links)) {
+  await copyFile(path, dest + '/media/' + name);
+  uris[name] = 'data:' + mime[name.split('.').at(-1)] + ';base64,' + (await readFile(path)).toString('base64');
+}
+const licenses = (await Promise.all(['three','@fontsource/anton','@fontsource/barlow','@fontsource/barlow-condensed']
+  .map(async module => module + '\n\n' + await read('node_modules/' + module + '/LICENSE')))).join('\n\n');
+const template = await read('src/index.html');
+const css = await read('src/style.css');
+const {outputFiles} = await build({
+  entryPoints:['src/main.js'],target:'es2020',format:'iife',bundle:true,minify:true,write:false,legalComments:'eof'
+});
+const js = outputFiles[0].text;
+const toData = s => s.replace(/media\/([a-z0-9.-]+\.(?:woff2|webp|mp3|svg))/ig, (url,key) => {
+  if (!uris[key]) throw Error('No such asset: ' + key);
+  return uris[key];
+});
+function emitHTML(inline) {
+  const style = inline ? '<style>' + toData(css) + '</style>' : '<link rel="stylesheet" href="./style.css">';
+  const game = inline ?
+    '<script>window.embeddedMedia=' + JSON.stringify(uris) + ';<\/script><script>' + js.replaceAll('</script','<\\/script') + '</script>' :
+    '<script src="./game.js"></script>';
+  const page = inline ? toData(template) : template;
+  return page.replace('<!-- styles -->', () => style)
+    .replace('<!-- game -->', () => game)
+    .replace('</body>', () => (inline ? '<!--\n'+ licenses.replaceAll('--','—') + '\n-->\n' : '') + '</body>');
+}
+await Promise.all([
+  writeFile(dest + '/index.html',emitHTML(false)),
+  writeFile(dest + '/.nojekyll',''),
+  writeFile(dest + '/licenses.txt',licenses),
+  writeFile(dest + '/style.css',css),
+  writeFile(dest + '/game.js',js),
+  writeFile('dist/Powder-Rush.html',emitHTML(true))
+]);
+console.log('Built GitHub Pages site and standalone HTML.');

@@ -1,0 +1,156 @@
+import * as THREE from 'three';
+import { Rider } from './rider.js';
+import { buildSection, finishSign, snowSurface, SECTION } from './scenery.js';
+import { Collectibles, Spray, contactShadow } from './effects.js';
+import { clamp, damp, mix } from './course.js';
+
+export class Mountain {
+  constructor(canvas,settings,media) {
+    this.settings=settings;
+    this.media=media;
+    this.canvas=canvas;
+    const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
+    if(!gl) throw new Error('WebGL 2 unavailable');
+    this.renderer=new THREE.WebGLRenderer({canvas,context:gl,antialias:true,alpha:false});
+    const ext=gl.getExtension('WEBGL_debug_renderer_info');
+    this.software=!!(ext && /swiftshader|llvmpipe|software renderer/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)));
+    this.camera=new THREE.PerspectiveCamera(60,1,.06,265);
+    this.scene=new THREE.Scene();
+    this.materials={
+      static:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),
+      piste:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,map:snowSurface()}),
+      sign:new THREE.MeshBasicMaterial({map:finishSign(),side:THREE.DoubleSide}),
+    };
+    this.ambient=new THREE.HemisphereLight('#fffaf1','#bccaf7',1.9);
+    this.key=new THREE.DirectionalLight('#fff2d0',2.2);
+    this.back=new THREE.DirectionalLight('#d1f4ff',.89);
+    this.back.position.set(-4,3,-3);
+    this.scene.add(this.ambient,this.key,this.back);
+    this.sections=new Map();
+    this.backgrounds=new Map();
+    this.rider=new Rider(this.scene);
+    this.shadow=contactShadow(this.scene);
+    this.collect=new Collectibles(this.scene,this.materials.static);
+    this.spray=new Spray(this.scene);
+    this.limit=this.software?760:1920;
+    this.count=0;this.average=0;
+    this.cameraState={};
+    this.resize();
+  }
+  resize() {
+    const w=this.canvas.clientWidth||innerWidth,h=this.canvas.clientHeight||innerHeight;
+    const quality=this.settings.quality;
+    const budget=quality==='High'?2560:quality==='Low'?950:this.limit;
+    const ratio=Math.min(devicePixelRatio||1,1.65,budget/w,budget*.78/h);
+    this.renderer.setSize(Math.round(w*ratio),Math.round(h*ratio),false);
+    this.camera.aspect=w/h;
+    this.camera.updateProjectionMatrix();
+    this.aspect=w/h;
+  }
+  performance(elapsed) {
+    if(this.settings.quality!=='Auto' || elapsed>.24) return;
+    this.count++;
+    this.average+=elapsed;
+    if(this.count>33) {
+      const dt = this.average/this.count;
+      const budget = dt>1/39 ? Math.max(640,Math.round(this.limit*.8)) :
+        (dt < 1/58 && !this.software ? Math.min(1920,this.limit+112):this.limit);
+      if(this.limit!==budget) {
+        this.limit=budget; this.resize();
+      }
+      this.count=0;
+      this.average=0;
+    }
+  }
+  async prepare(c) {
+    if(!this.backgrounds.has(c.id)) {
+      const tex=await new THREE.TextureLoader().loadAsync(this.media(c.id+'.webp'));
+      tex.colorSpace=THREE.SRGBColorSpace;
+      this.backgrounds.set(c.id,tex);
+    }
+    this.sky=this.backgrounds.get(c.id);
+    this.scene.background=this.sky;
+    this.scene.fog=new THREE.Fog(c.fog,47,190);
+    this.key.color.set(c.sun);
+    this.key.position.set(c.index===1?-5:5,7,3);
+    this.ambient.color.set(c.index===2?'#d5eaff':'#fffdf8');
+    this.key.intensity=c.index===2?1.78:2.25;
+    this.rider.tilt=this.rider.lean=this.rider.slide=this.rider.rise=0;
+    this.spray.reset();
+    this.cameraState={};
+    if(this.lastCourse!==c.id){
+      for(const [i] of this.sections) this.removeSection(i);
+      this.lastCourse=c.id;
+    }
+    this.track(c,0);
+    this.resize();
+  }
+  removeSection(i) {
+    const section = this.sections.get(i);
+    this.scene.remove(section);
+    section.traverse(node=>{if(node.geometry)node.geometry.dispose()});
+    this.sections.delete(i);
+  }
+  track(c,s) {
+    const first=Math.floor((s-16)/SECTION),end=Math.floor((s+182)/SECTION);
+    for (const [idx] of this.sections) if (idx<first || idx>end) this.removeSection(idx);
+    for (let idx=first;idx<=end;idx++)if(!this.sections.has(idx)){
+      const section=buildSection(c,idx,this.materials);
+      this.sections.set(idx,section);this.scene.add(section);
+    }
+  }
+  pose(r,dt) {
+    const camera=this.camera,c=r.course, m=this.cameraState;
+    const ease=(name,target,rate=8)=>m[name]=m[name]===undefined?target:damp(m[name],target,rate,dt);
+    const motions=this.settings.lowMotion ? 0 : 1;
+    const s=r.s, turn=r.turn;
+    const boost=ease('fast',r.rush?1:r.boost?.6:0,3);
+    const curve = Math.atan((c.center(s+9)-c.center(s-6))/15);
+    const heading=ease('head',curve,9);
+    const jump=Math.min(1,r.h/5);
+    const d=4.87+jump*.70+Math.max(0,(1.2-this.aspect))*1.4;
+    const pitch = -.398 + ((c.slope(s+9)-c.slope(s-7))/16+.218)*.5 - .048*jump;
+    const roll = ease('roll',(.05*turn + (r.crash? -.12:0))*motions,6);
+    const camY=c.slope(s) + 4.46 + ease('y',r.h*.884,20) - .25*boost*motions;
+    const cx=c.center(s)+r.x;
+    const lead=ease('lead',turn*.53,10);
+    camera.position.set(cx-d*Math.sin(heading)-lead,camY,-s+d*Math.cos(heading));
+    const vertical= ease('pitch',pitch,6);
+    camera.rotation.set(vertical,-heading-turn*.066+clamp(r.x*.0045,-.07,.07),roll,'YXZ');
+    camera.fov=60+Math.max(0,1-this.aspect)*9+motions*(boost*5.25+r.tuck*1.8+jump*1.75);
+    camera.updateProjectionMatrix();
+    const sky=this.sky;
+    const width=clamp(.89*(this.aspect/1.68),.33,.92);
+    const height=1.99+Math.max(0,1.5-this.aspect)*.19;
+    sky.repeat.set(width,height);
+    sky.offset.set((1-width)*.5+clamp(heading*.105,-(1-width)*.48,(1-width)*.48),1-height-.131+(vertical+.397)*.63);
+    const h = r.air || r.rail ? c.bank(r.x,s) : r.h;
+    this.shadow.position.set(cx-.12,c.slope(s)+h+.097,-s);
+    const lateral=(c.bank(r.x+.5,s)-c.bank(r.x-.5,s));
+    const gradient=c.floor(r.x,s+.5)-c.floor(r.x,s-.5)-lateral*Math.tan(curve);
+    const normal=new THREE.Vector3(-lateral,1,gradient).normalize();
+    this.shadow.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);
+    this.shadow.rotateZ(-heading-.37+r.turn*.77);
+    this.shadow.material.opacity=.61-clamp((r.h-h)*.044,0,.31);
+    this.shadow.visible=!r.ramp;
+    const size=1+clamp((r.h-h)*.04,0,.4);
+    this.shadow.scale.set(size,size,1);
+  }
+  event(r,name,e) {
+    const fx=this.spray;
+    if(name==='land') fx.spray(r,e.big?89:55,e.big?1.42:1.04);
+    if(name==='jump') fx.spray(r,29,.97);
+    if(name==='crash') fx.spray(r,150,1.79);
+    if(name==='hoop') fx.spray(r,37,1.69,'gold');
+    if(name==='bolt') fx.spray(r,14,.75,'gold');
+    if(name==='rush') fx.spray(r,40,1.33,'rush');
+  }
+  render(r,dt) {
+    this.track(r.course,r.s);
+    this.pose(r,dt);
+    this.rider.update(r,dt);
+    this.collect.update(r);
+    this.spray.update(r,dt,this.settings.lowMotion);
+    this.renderer.render(this.scene,this.camera);
+  }
+}

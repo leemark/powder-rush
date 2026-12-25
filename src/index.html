@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#081938">
+  <meta name="description" content="Carve three mountain parks, send big airs and link tricks in Powder Rush, a free arcade snowboarding game for the browser.">
+  <title>Powder Rush — Snowboarding</title>
+  <link rel="icon" type="image/svg+xml" href="media/icon.svg">
+  <!-- styles -->
+</head>
+<body>
+<svg id="symbols" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9Z" fill="currentColor"/><path d="M16 8c2 2 2 6 0 8m3-11c3.8 3.9 3.8 10.1 0 14"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9Z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="i-reduce" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h3v14H6Zm9 0h3v14h-3Z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3v18l15-9Z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15.5 5-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m8.5 5 7 7-7 7"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+  <symbol id="i-return" viewBox="0 0 24 24"><path d="M20 5v9H4m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 28 24"><rect x="1.5" y="4" width="25" height="16" rx="2"/><path d="M6 8.5h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M9 15.8h10"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 24 24"><path d="M6 4H2c0 6 2 8 6 8m10-8h4c0 6-2 8-6 8M12 14v5M7 21h10"/><path d="M6 3h12c0 8-.5 12-6 12S6 11 6 3Z" fill="currentColor"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="m12 1-9 13h7L7 24 22 8h-8l5-7Z"/></symbol>
+  <symbol id="i-peak" viewBox="0 0 32 24"><path stroke="none" fill="currentColor" d="M0 22 13.7 2l5.1 8L22 5l10 17H0Zm13.5-14.9-4.8 7.6 4.6-2.3 2.2 1.4 3.4 2.5-5.4-9.2Zm8.3 4.4L20 14l3.6 5h3Z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="i-sunset" viewBox="0 0 24 24"><path d="M7 15a5 5 0 0 1 10 0M12 3v3M4 7l2 2m12 0 2-2M2 15h20M5 19h14"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a8.8 8.8 0 1 0 11 11Zm-2-12v6m-3-3h6"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4c4-4 11 4 16 0v11c-5 4-12-4-16 0"/><path fill="currentColor" stroke="none" d="M4 4h4v5H4Zm8 2h4v5h-4ZM8 9h4v5H8Zm8 2h4v5h-4Z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M14 2.5H10l-.5 2.7L7.2 6.5l-2.6-.8-2 3.4 2 2v2l-2 2 2 3.4 2.6-.9 2.3 1.3.5 2.6h4l.5-2.6 2.3-1.3 2.6.9 2-3.4-2-2v-2l2-2-2-3.4-2.6.8-2.3-1.3Z"/><circle cx="12" cy="12" r="3.1"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 10A8 8 0 1 1 6 18M4 4v6h6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+</svg>
+<main id="app" data-state="home">
+  <div id="mountain" hidden><canvas id="world" aria-label="Snowboard course"></canvas></div>
+  <section id="home" aria-label="Main menu">
+    <img class="art" src="media/cover.webp" alt="" fetchpriority="high">
+    <div class="shade"></div>
+    <div id="drift" aria-hidden="true"></div>
+    <h1><img src="media/wordmark.webp" alt="Powder Rush" draggable="false" fetchpriority="high"></h1>
+    <div id="actions">
+      <button id="play" class="slab primary" aria-keyshortcuts="Enter Space">
+        <svg class="lead"><use href="#i-play"/></svg><span>Drop in</span>
+        <kbd class="enter" aria-hidden="true"><svg><use href="#i-return"/></svg></kbd>
+      </button>
+      <button id="help" class="slab dark"><svg><use href="#i-keyboard"/></svg>How to play</button>
+    </div>
+    <div id="record"><svg><use href="#i-cup"/></svg><span>Personal best<strong id="best">0</strong></span></div>
+    <div id="trails" role="group" aria-label="Choose a trail">
+      <button id="previous" aria-label="Previous trail" aria-keyshortcuts="ArrowLeft"><svg><use href="#i-back"/></svg></button>
+      <button id="trailInfo" aria-label="Choose trail and view medal targets">
+        <svg id="trailIcon"><use href="#i-sun"/></svg>
+        <span aria-live="polite"><strong id="trailName">Bluebird Peak</strong><span class="trailmeta"><i></i><span id="level">Easy</span><b></b><span id="length">1.6 km</span></span></span>
+      </button>
+      <button id="next" aria-label="Next trail" aria-keyshortcuts="ArrowRight"><svg><use href="#i-next"/></svg></button>
+    </div>
+  </section>
+  <div id="hud" hidden>
+    <div id="rushFlash"></div>
+    <div class="scoreBlock">
+      <div class="label">Score</div><strong id="score">0</strong>
+      <div id="chain" hidden><b id="combo">×2</b><em id="comboTime"></em></div>
+    </div>
+    <div id="distance">
+      <svg><use href="#i-peak"/></svg>
+      <div class="progress"><i></i><span></span></div>
+      <svg><use href="#i-flag"/></svg>
+      <span id="distanceText"></span>
+    </div>
+    <div id="trick" hidden><span id="trickInfo"></span><strong id="trickName"></strong><b id="points"></b></div>
+    <div id="pickup" hidden></div>
+    <div id="tip" hidden></div>
+    <div id="speedBlock"><div><strong id="speed">0</strong> <span>km/h</span></div>
+      <div class="bar"><svg><use href="#i-bolt"/></svg><div id="meter"><i></i></div></div>
+      <b id="rushLabel" hidden>Rush!</b>
+    </div>
+    <div id="keyline"><span><kbd>←</kbd><kbd>→</kbd> Carve</span><span><kbd>Space</kbd> Jump</span><span><kbd>Z</kbd> Spin</span><span><kbd>X</kbd> Flip</span><span><kbd>C</kbd> Grab</span></div>
+    <div id="touch">
+      <div><button data-hold="left" aria-label="Left">←</button><button data-hold="right" aria-label="Right">→</button></div>
+      <div><button data-hold="spin">Spin</button><button data-hold="flip">Flip</button><button data-hold="grab">Grab</button><button data-hold="jump">Jump</button></div>
+    </div>
+  </div>
+  <nav id="toolbar" aria-label="Game options">
+    <button id="sound" class="round" title="Mute sound (M)" aria-label="Mute sound" aria-keyshortcuts="m"><svg><use href="#i-sound"/></svg></button>
+    <button id="settings" class="round" title="Settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+    <button id="fullscreen" class="round" title="Full screen (F)" aria-label="Full screen" aria-keyshortcuts="f"><svg><use href="#i-full"/></svg></button>
+    <button id="pause" class="round" title="Pause (Esc)" aria-label="Pause" aria-keyshortcuts="Escape p" hidden><svg><use href="#i-pause"/></svg></button>
+  </nav>
+  <div id="loading" hidden><svg><use href="#i-peak"/></svg><span>Heading up the lift…</span></div>
+  <dialog id="panel" aria-labelledby="panelTitle">
+    <div class="paper">
+      <button id="close" class="round" title="Close (Esc)" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+      <h2 id="panelTitle"></h2>
+      <div id="panelBody"></div>
+    </div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>Please enable JavaScript to ride.</noscript>
+</main>
+<!-- game -->
+</body>
+</html>

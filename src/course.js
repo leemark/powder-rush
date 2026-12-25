@@ -1,0 +1,144 @@
+// Distances are metres along the fall line. x is measured from the centre
+// of the piste, so the skier's left and right always follow its bends.
+export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+export const mix = (x, y, t) => x + (y - x) * t;
+export const ease = t => t * t * (3 - 2 * t);
+export const damp = (a, b, rate, dt) => mix(a, b, 1 - Math.exp(-rate * dt));
+export const TAU = Math.PI * 2;
+export function rng(seed) {
+  return () => {
+    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
+    return (seed >>> 0) / 4294967296;
+  };
+}
+
+export const trails = [
+  {
+    name: 'Bluebird Peak', id: 'peak', level: 'Easy', icon: 'sun',
+    seed: 176, speed: 21, length: 1600, medals: [10000, 30000, 58000],
+    snow: '#fbfdff', shade: '#a6c8f5', shadeDeep: '#6284c8', fog: '#accff4',
+    tree: '#13486a', rock: '#4d7198', flags: '#ff4d19', second: '#0071ed',
+    sky: '#0060ce', rail: '#0758cf', sun: '#fff5dd',
+    // Each string of features is a line through one section of the park.
+    // Big kickers (B), kickers (K), rails (R), boosts (P), logs (L), pines (T).
+    lines: [
+      [57,'K0'], [133,'B-7 R5'], [208,'P-10 K0 K10'],
+      [292,'R-8 K5'], [362,'K-4 P8'], [440,'K-11 R0 B10'],
+      [525,'B0'], [615,'R-7 K6'], [692,'K-10 P0 K10'],
+      [778,'R-11 K-1 R9'], [847,'K-10 T-2 B7'], [927,'B-5 R9'],
+      [1015,'K-9 R0 K9'], [1092,'P-6 K5'], [1160,'B0'],
+      [1250,'K-10 L0 R9'], [1318,'R-7 B6'], [1400,'B-7 K6'],
+      [1500,'K-11 B0 K11']
+    ]
+  },
+  {
+    name: 'Ember Pass', id: 'sunset', level: 'Medium', icon: 'sunset',
+    seed: 214, speed: 23, length: 1950, medals: [16000, 44000, 84000],
+    snow: '#fff1e4', shade: '#c3b5e8', shadeDeep: '#806cb6', fog: '#efbdc7',
+    tree: '#382d67', rock: '#644f77', flags: '#fc3075', second: '#5435bf',
+    sky: '#6350b2', rail: '#602392', sun: '#ffce88',
+    lines: [
+      [60,'R-11 B0 R11'], [150,'B-8 T0 K9'], [230,'P-9 R0 K10'],
+      [295,'K-10 K0 R10'], [370,'R-12 B-2 P10'], [458,'K-10 L0 K8'],
+      [530,'K-8 R1 K10'], [600,'R-9 K1 T10'], [678,'B-9 B8'],
+      [767,'R-11 K-1 R9'], [842,'K-9 R0 K10'], [914,'P-10 K-1 T9'],
+      [990,'B-8 R6'], [1080,'T-9 R0 B10'], [1164,'K-11 R-1 K9'],
+      [1239,'R-9 B1 P12'], [1324,'B-10 R2 K12'], [1419,'P-10 K0 R10'],
+      [1489,'K-9 T-2 K8'], [1564,'B-8 R6'], [1656,'R-9 L1 B10'],
+      [1746,'P-11 K-2 K8'], [1836,'B-9 B8']
+    ]
+  },
+  {
+    name: 'Aurora Ridge', id: 'aurora', level: 'Expert', icon: 'moon',
+    seed: 537, speed: 25, length: 2300, medals: [20000, 60000, 105000],
+    snow: '#b1cefc', shade: '#778ad8', shadeDeep: '#4647a0', fog: '#445098',
+    tree: '#121746', rock: '#302862', flags: '#fb3182', second: '#20f3ff',
+    sky: '#171951', rail: '#fd357b', sun: '#cacfff',
+    lines: [
+      [59,'K-10 R0 B10'], [146,'K-10 B1 R11'], [236,'B-9 T0 K8'],
+      [324,'R-11 K-1 L9'], [398,'K-10 T0 R9'], [474,'P-9 B0 K11'],
+      [562,'R-10 T-1 B9'], [653,'B-9 R1 K11'], [741,'K-10 R0 K10'],
+      [816,'P-10 K-1 R9'], [892,'K-10 R0 T9'], [966,'T-9 B1 R11'],
+      [1050,'R-12 K-2 B10'], [1146,'B-10 R2 T10'], [1234,'K-11 L0 K9'],
+      [1312,'R-10 B0 K11'], [1400,'P-9 K0 R9'], [1479,'K-11 T-1 B8'],
+      [1569,'B-9 R4'], [1659,'R-10 K-1 T9'], [1734,'K-9 R1 K10'],
+      [1811,'R-11 L-2 B9'], [1902,'B-10 R1 K11'], [1996,'T-9 K0 R9'],
+      [2070,'P-10 R0 K9'], [2175,'K-11 B0 K11']
+    ]
+  }
+];
+
+export function makeCourse(index = 0) {
+  const trail = trails[index];
+  const objects = [];
+  const add = (type, x, s, props) => objects.push({ type, x, s, ...props });
+  const rand = rng(trail.seed);
+  const half = 18;
+  const center = s => {
+    const bend = 1 + index * 0.24;
+    return (14 * Math.sin(s * .0104) - 9.5 * Math.sin(s * .016 + .3) +
+      7.1 * Math.sin(s * .025 - .6)) * bend;
+  };
+  const slope = s => -.218 * s + 2.9 * Math.cos(s / 47) +
+    1.1 * Math.sin((s - 20) / 19) + index * 1.12 * Math.sin(s / 31);
+  const bank = (x, s) => {
+    const t = Math.max(0, Math.abs(x) - 13.5);
+    const rim = 1 + .23 * Math.sin(.017 * s);
+    if (t < 5) return t * t * .132 * rim;
+    return 3.3 * rim + (t - 5) * (.036 + .095 * Math.sin(s * .034 + Math.sign(x) * .9));
+  };
+  const floor = (x,s) => slope(s) + bank(x,s);
+
+  for (let i = 0; i < trail.lines.length; i++) {
+    const [s, str] = trail.lines[i];
+    const parts = str.split(' ');
+    for (const [j, item] of parts.entries()) {
+      const type = item[0], x = Number(item.slice(1));
+      if (type === 'K' || type === 'B') {
+        const mega = type === 'B';
+        const w = i === 0 && !index ? 10.4 : mega ? 8.6 : 7.3;
+        const height = mega ? 3.5 : 2.25;
+        const len = mega ? 14.5 : 11;
+        add('ramp', x, s, { mega, w, height, len });
+        if (mega || i === 0 || (i + j + index) % 4 === 0) {
+          // Center each hoop on the arc of an ordinary, unboosted takeoff.
+          add('hoop', x, s + (mega ? 22 : 16) * (trail.speed / 21),
+            { h: mega ? 9.55 : 6.9, radius: 2.85 });
+        }
+      }
+      if (type === 'R') add('rail', x, s - 6, { len: 18 + rand() * 7, curve: i % 3 === 0 });
+      if (type === 'P') add('boost', x, s - 9, { len: 11, w: 6 });
+      if (type === 'T') add('pine', x, s, { radius: 1.35, height: 6.6 });
+      if (type === 'L') add('log', x, s, { radius: 3.5, height: 1.1 });
+      // Use only one or two pickup paths at a junction. The player is
+      // always free to pick a different line, or carve into a side wall.
+      if (type === 'L' || type === 'T' || (j > 0 && (j+i) % 2)) continue;
+      if (i === 0 && x !== 0 && index === 0) continue;
+      const lead = type === 'B' ? 19 : 16;
+      const offset = i === 0 ? 0 : (rand() - .5) * 7;
+      for (let n = 0; n < 4; n++) add('bolt', x + offset * n / 3, s - lead - n * 6, { h: 1.15 });
+    }
+  }
+  for (let s = 115; s < trail.length - 80; s += 112) {
+    const side = rand() > .5 ? 1 : -1;
+    for (let n = 0; n < 5; n++) {
+      const x = side * (14 + n * .7), z = s + n * 5;
+      add('bolt', x, z, { h: 1.25 + bank(x,z) });
+    }
+  }
+  add('finish', 0, trail.length, {});
+  objects.sort((a, b) => a.s - b.s);
+  objects.forEach((o,i) => o.key = i);
+  return { ...trail, index, half, center, slope, floor, bank, objects };
+}
+
+export function rampHeight(o, s) {
+  const u = clamp(1 + (s-o.s) / o.len, 0, 1);
+  return o.height * u * (.25 + .75 * u);
+}
+export function railHeight(o, s) {
+  return 1.06 + (o.curve ? Math.sin(clamp((s - o.s)/o.len,0,1) * Math.PI) * 1.24 : 0);
+}
+export function rankFor(course, points) {
+  return course.medals.reduce((rank, cutoff) => rank + (points >= cutoff ? 1 : 0), 0);
+}

@@ -1,0 +1,249 @@
+import * as THREE from 'three';
+import { Geo, group, paint, poly } from './geometry.js';
+import { damp, mix, clamp } from './course.js';
+
+const black='#0c162d', dark='#15254a', pant='#203767', blue='#314988', belt='#0a1226';
+const jacket='#ff650b', flare='#ff8221', sun='#ffab30', red='#dd380b', shadow='#b82311';
+const snow='#fff7e2', silver='#c2d7e5', cyan='#16f4ff';
+
+function deckTexture() {
+  return paint(1024,192,(ctx,w,h) => {
+    ctx.fillStyle='#0bd3cf'; ctx.fillRect(0,0,w,h);
+    poly(ctx,'#018abb',[0,128,500,65,368,120,1024,4,1024,192,0,192]);
+    poly(ctx,'#063464',[0,190,192,48,225,77,310,20,376,67,437,43,534,112,678,51,708,74,819,15,930,116,1024,90,1024,192]);
+    poly(ctx,snow,[0,190,192,48,225,77,310,20,376,67,437,43,534,112,432,64,455,91,393,74,307,32,276,95,284,55,190,108,201,87]);
+    poly(ctx,snow,[427,170,678,51,708,74,819,15,930,116,812,49,818,67,770,56,733,99,693,87,644,88]);
+    poly(ctx,jacket,[0,146,533,12,213,128,355,92,94,192,0,192]);
+    poly(ctx,jacket,[552,192,939,37,883,80,1024,15,1024,114,779,192]);
+    poly(ctx,snow,[379,176,612,77,535,142,835,71,614,162,632,145,509,172,548,127]);
+  });
+}
+
+function makeBoard(root, lit) {
+  const g = new Geo(), base = new Geo();
+  const segment = (t, side, height) => {
+    const u = clamp((Math.abs(t)-.755)/.245,0,1);
+    const edge = Math.sqrt(Math.max(0,1-Math.max(0,(u-.46)/.54)**2));
+    return [t*1.015,.05+u*u*.135 + height, side*(.168 + t*t*.046)*edge];
+  };
+  for (let i=0;i<48;i++) {
+    const a = i/24-1, b = (i+1)/24-1;
+    const points = h => [segment(a,1,h),segment(b,1,h),segment(b,-1,h),segment(a,-1,h)];
+    for (const height of [.012,-.031]) {
+      const pts = points(height);
+      const uv = pts.map(([x,,z])=>[.5+x/2.04,.5-z/.43]);
+      base.panel(...pts,'#ffffff',...uv);
+    }
+    for (const s of [-1,1]) {
+      g.quad(segment(a,s,-.03),segment(b,s,-.03),segment(b,s,.012),segment(a,s,.012), Math.abs(a)<.72?belt:cyan);
+      g.quad(segment(a,s,.014),segment(b,s,.014),segment(b,s*.94,.014),segment(a,s*.94,.014), snow);
+    }
+  }
+  const deck = deckTexture();
+  const material = new THREE.MeshBasicMaterial({ map:deck, side:THREE.DoubleSide });
+  base.mesh(material,root);
+  for (const s of [-1,1]) {
+    const shoe = group(root,s*.324,.071,0);
+    shoe.rotation.y=s*.235;
+    const parts = new Geo();
+    parts.box(0,.013,0,.219,.036,.394,cyan);
+    parts.box(0,.04,.01,.199,.049,.392,black);
+    parts.rings([
+      [.038,.102,.194,0,.02],[.096,.1,.189,0,.024],
+      [.116,.097,.163,0,.009],[.173,.095,.113,0,-.02],
+      [.294,.109,.1,0,-.027]
+    ],(j,i)=>j===0?belt:i===1 || i===8?pant:dark,10);
+    parts.box(0,.11,.128,.218,.07,.068,black);
+    parts.box(0,.153,.123,.174,.017,.044,silver);
+    parts.box(0,.181,0,.233,.065,.143,belt);
+    for (const side of [-1,1]) {
+      parts.box(side*.112,.19,0,.022,.046,.12,silver);
+      parts.box(side*.124,.19,.018,.012,.026,.057,black);
+      parts.box(side*.091,.119,-.127,.024,.185,.063,dark);
+    }
+    parts.box(0,.18,-.129,.177,.219,.054,black);
+    parts.box(0,.29,-.132,.156,.046,.034,cyan);
+    parts.mesh(lit,shoe);
+  }
+  return g.mesh(lit,root);
+}
+function makeBody(parent, lit) {
+  const torso=group(parent);
+  const a=new Geo();
+  a.rings([
+    [-.13,.2,.155],[-.052,.24,.171],[0,.248,.178],[.017,.256,.184],
+    [.081,.27,.193],[.116,.247,.182],[.18,.257,.177],
+    [.335,.251,.18],[.41,.272,.174],[.47,.184,.137],[.51,.146,.12]
+  ],(j,i)=>{
+    if (j===0) return dark;
+    if (j===1) return belt;
+    if (j===2) return red;
+    if (j===4) return i%3===0?jacket:red;
+    if (j===7 && i>3 && i<10) return red;
+    return j===8?flare:jacket;
+  },14);
+  a.box(0,.222,.18,.019,.424,.017,black);
+  a.box(.009,.316,.191,.011,.085,.011,silver);
+  // Panel seams, storm pockets and the mountain patch on the back.
+  for (const side of [-1,1]) {
+    a.pipe([side*.165,.223,.133],[side*.106,.103,.172],.009,black);
+    a.pipe([side*.174,.223,.128],[side*.115,.103,.17],.006,sun);
+    a.pipe([side*.178,.275,-.134],[side*.211,.196,-.11],.006,red);
+  }
+  a.tri([.132,.183,-.187],[-.132,.183,-.187],[.04,.324,-.186],snow);
+  a.tri([-.022,.183,-.19],[-.159,.183,-.19],[-.079,.284,-.19],snow);
+  a.tri([.074,.18,-.192],[-.04,.18,-.192],[.033,.243,-.192],jacket);
+  a.rings([[.375,.133,.112,0,-.128],[.436,.216,.16,0,-.104],
+    [.511,.224,.135,0,-.129],[.54,.179,.141,0,-.084]],
+      (j,i)=>j===0?red:j===2?sun:i>6?flare:jacket,14);
+  a.rings([[.477,.137,.123],[.559,.151,.133],[.581,.131,.126]],black,12);
+  a.mesh(lit,torso);
+  return torso;
+}
+function makeHelmet(parent,lit) {
+  const head = group(parent,0,.54,.02);
+  const a = new Geo();
+  a.rings([[-.04,.121,.135,0,.034],[.028,.153,.164,0,.026],
+    [.118,.17,.17,0,.01],[.17,.168,.175]],(j,i)=>i===0?dark:black,16);
+  a.rings([[.056,.178,.187,0,-.02],[.07,.205,.214,0,-.013],
+    [.157,.216,.224],[.206,.214,.231],[.267,.19,.212],
+    [.313,.144,.154],[.337,.078,.086],[.342,.043,.046]],
+    (j,i)=>j===0?belt:j===1?black:j===2?(i===4?dark:black):snow,18);
+  for (const s of [-1,1]) {
+    a.ball(s*.161,.057,-.018,.037,.078,.075,black,10,4);
+    a.box(s*.108,.14,-.184,.042,.09,.03,dark,-s*.6);
+    a.pipe([.062*s,.317,.039],[.088*s,.28,-.116],.012,black,5);
+    a.pipe([.037*s,.254,-.203],[.091*s,.249,-.181],.009,black,5);
+    a.pipe([.219*s,.132,-.02],[.219*s,.132,.066],.015,silver,4);
+  }
+  // Wraparound iridescent goggle lens with a continuous frame.
+  const lens = new Geo();
+  function lensPt(i,height,d) {
+    const angle = i/8*1.21;
+    return [(.203+d)*Math.sin(angle),.151+height+((height<0 && Math.abs(i)<2)?.022*(2-Math.abs(i)):0),
+      .035+(.21+d)*Math.cos(angle)];
+  }
+  const colors = ['#0076cf','#13bbf3','#5dfcff','#1fb8ee','#17e5fc','#0586e1','#0262ad','#054ca4'];
+  for (let i=-8;i<8;i++) {
+    const band = (obj, top,bot,dep,c) => obj.quad(lensPt(i,bot,dep),lensPt(i+1,bot,dep),
+      lensPt(i+1,top,dep),lensPt(i,top,dep),c);
+    band(a,.078,-.081,.008,belt);
+    band(a,.069,-.073,.014,silver);
+    band(lens,.057,-.057,.018,colors[Math.abs(i+1)%8]);
+    band(lens,.055,.035,.019,i===-3||i===4?'#fffbd5':'#81ffff');
+  }
+  a.mesh(lit,head);
+  lens.mesh(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),head);
+  return head;
+}
+
+function limb(parent,lit,rows,colors) {
+  const g = new Geo();
+  g.rings(rows,(j,i)=>typeof colors[j]==='function'? colors[j](i) : colors[j],10);
+  return g.mesh(lit,parent);
+}
+const axisY = new THREE.Vector3(0,1,0), vec = new THREE.Vector3();
+function setBone(part,a,b) {
+  part.position.copy(a);
+  vec.subVectors(b,a);
+  part.scale.y=vec.length();
+  part.quaternion.setFromUnitVectors(axisY,vec.normalize());
+}
+function armLeg(parent,lit,s) {
+  const top = limb(parent,lit,[[-.1,.123,.123],[.18,.145,.152],[.48,.144,.144],
+    [.58,.14,.146],[.85,.126,.128],[1.15,.097,.119]],
+    [dark,pant,pant,pant,dark]);
+  const calf = limb(parent,lit,[[-.13,.109,.112],[.1,.13,.14],[.29,.122,.118],
+    [.45,.137,.135],[.56,.126,.134],[.85,.134,.125],[1.07,.12,.119]],
+    [pant,i=>i===0?blue:pant,dark,pant,pant,dark]);
+  const upper = limb(parent,lit,[[-.25,.075,.075],[-.06,.125,.128],[.22,.123,.126],
+    [.4,.117,.115],[.53,.117,.125],[.72,.103,.111],[1.18,.093,.085]],
+    [flare,jacket,jacket,s===1?dark:flare,jacket,red]);
+  const lower = limb(parent,lit,[[-.15,.078,.086],[.12,.107,.109],[.23,.101,.101],
+    [.5,.103,.105],[.78,.094,.093],[.88,.089,.091],[1,.082,.08]],
+    [jacket,red,jacket,flare,jacket,black]);
+  const gloveGeo = new Geo();
+  gloveGeo.ball(0,.071,0,.084,.119,.07,black,9,5);
+  gloveGeo.ball(-.06,.047,.043,.041,.065,.043,dark,7,4);
+  gloveGeo.rings([[-.04,.081,.081],[.006,.087,.088],[.021,.077,.073]],(j)=>j?dark:blue,9);
+  const glove = gloveGeo.mesh(lit,parent);
+  return { top,calf,upper,lower,glove,s,
+    hip:new THREE.Vector3(), knee:new THREE.Vector3(), ankle:new THREE.Vector3(s*.324,.203,-.023),
+    shoulder:new THREE.Vector3(), elbow:new THREE.Vector3(), wrist:new THREE.Vector3() };
+}
+
+export class Rider {
+  constructor(scene) {
+    this.root = group(scene);
+    this.slope = group(this.root);
+    this.roll = group(this.slope);
+    this.center = group(this.roll,0,.84);
+    this.spin = group(this.center);
+    this.frame = group(this.spin,0,-.84);
+    const lit = new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,flatShading:true});
+    makeBoard(this.frame,lit);
+    this.body = makeBody(this.frame,lit);
+    this.head = makeHelmet(this.body,lit);
+    this.limbs = [-1,1].map(side=>armLeg(this.frame,lit,side));
+    this.slide = this.tilt = this.lean = this.rise = 0;
+  }
+  update(r,dt) {
+    const c=r.course, a=r.air;
+    const heading=Math.atan((c.center(r.s+1)-c.center(r.s-1))/2);
+    const ramp = r.ramp ? c.objects[r.ramp.id] : null;
+    const up = (c.slope(r.s+1)-c.slope(r.s-1))*.5;
+    let lip=0;
+    if (ramp) lip=ramp.height*(1.75+1.5*(r.s-ramp.s)/ramp.len)/ramp.len;
+    const pitch = a ? clamp(r.vh*.023,-.24,.32) : Math.atan(up+lip);
+    this.slide = damp(this.slide, r.rail?1:0,19,dt);
+    this.rise = damp(this.rise, a ? 1:0,14,dt);
+    this.tilt = damp(this.tilt, pitch,18,dt);
+    const bankAngle = (c.bank(r.x+.1,r.s)-c.bank(r.x-.1,r.s))*5;
+    this.lean = damp(this.lean, a ? r.turn*.09 : Math.atan(bankAngle) - r.turn*.215,11,dt);
+    const feel = Math.sin(r.time*5.3);
+    const edge = Math.abs(r.turn);
+    const grab = a?.gripPose || 0;
+    const impact = Math.max(0, (r.impact - .55) / .45);
+    const crouch = clamp(.12+r.tuck*.42+edge*.2 + .45*this.rise + .38*grab + .64*impact + (r.ramp?.pop?.32:0),0,1);
+    const crash = Math.sin(r.crash/.72*Math.PI);
+    const rail = this.slide;
+    const yaw = 2.01 - r.turn*.97 + .085*Math.sin(r.time*1.6) + r.brake*.78;
+    this.root.position.set(c.center(r.s)+r.x, c.slope(r.s)+r.h+.032, -r.s);
+    this.root.rotation.y = -heading;
+    this.slope.rotation.x = this.tilt;
+    this.roll.rotation.z = this.lean;
+    this.center.rotation.set((a?.flip.angle||0)+crash*1.28,0, 
+      grab*.3 + this.rise*.105*Math.sin((a?.t||0)*4) - crash*.52,'ZXY');
+    this.center.position.y = .84 - crash * .36;
+    this.spin.rotation.y = mix(yaw,Math.PI-.08,rail) + (a?.spin.angle||0) +
+      this.rise*(.35+grab*.31) + crash*1.4;
+    const hipY = .85-.31*crouch + .014*feel;
+    const hipZ = -.075 - .115*crouch + r.turn*.046;
+    const hipX = -.018 - r.turn*.05 - r.brake*.09;
+    this.body.position.set(hipX,hipY,hipZ);
+    this.body.rotation.set(.22+.52*crouch + r.turn*.12,.55-.22*grab,-.09-r.turn*.08,'YXZ');
+    this.head.rotation.set(-.16-.36*crouch,.71-r.turn*.28, .04-r.turn*.088,'YXZ');
+    this.body.updateMatrix();
+    for (const b of this.limbs) {
+      const s=b.s;
+      b.hip.set(hipX+.138*s,hipY-.015,hipZ-.061*s);
+      b.knee.set(.292*s + hipX*.44,hipY*.45+.164,.114+.168*crouch-.09*s);
+      setBone(b.top,b.hip,b.knee); setBone(b.calf,b.knee,b.ankle);
+      const hand = (a?.grip === 'Tail grab' ? -1 : 1) === s ? grab : 0;
+      const stabilize = .32*rail + .22*this.rise;
+      b.shoulder.set(.216*s,.377,0).applyMatrix4(this.body.matrix);
+      b.wrist.set(
+        mix(s*(.617 + stabilize - r.tuck*.31) - .177*r.tuck - .07*edge, (a?.grip==='Indy'?.05:.78)*s,hand),
+        mix(hipY+.098+.093*feel*s+.1*r.turn*s+stabilize + (s<0?.21*grab:0) - .19*r.tuck,.08,hand),
+        mix(s<0?.087:.25,.19,hand));
+      b.elbow.copy(b.shoulder).lerp(b.wrist,.53);
+      b.elbow.x+=s*(.106+.115*hand);
+      b.elbow.y-=.099-.072*r.tuck;
+      b.elbow.z-=.13-.29*hand;
+      setBone(b.upper,b.shoulder,b.elbow);
+      setBone(b.lower,b.elbow,b.wrist);
+      b.glove.position.copy(b.wrist);
+      b.glove.quaternion.copy(b.lower.quaternion);
+    }
+  }
+}

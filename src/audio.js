@@ -1,0 +1,154 @@
+// A short original track, plus speed-sensitive wind, board and edge sounds.
+// All nodes are created after a gesture. Gameplay also works without audio.
+export class Sound {
+  constructor(settings, url) {
+    this.settings=settings;
+    this.url=url;
+    this.playing=false;
+    this.windLevel=0;
+    this.surfLevel=0;
+    this.grindLevel=0;
+  }
+  async unlock() {
+    const Context=window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    if (this.ctx) {
+      if (this.ctx.state==='suspended') this.ctx.resume().catch(()=>{});
+      return;
+    }
+    try {
+      const c=this.ctx=new Context();
+      this.master=c.createGain();this.master.connect(c.destination);
+      this.music=c.createGain();this.music.connect(this.master);
+      this.fx=c.createGain();this.fx.connect(this.master);
+      this.music.gain.value=0;
+      this.noise=c.createBuffer(1,2*c.sampleRate,c.sampleRate);
+      const samples=this.noise.getChannelData(0);
+      for(let j=0;j<samples.length;j++) samples[j]=Math.random()*2-1;
+      this.wind=this.loop('lowpass',490,.2);
+      this.surf=this.loop('bandpass',2600,.65);
+      this.grind=this.loop('bandpass',5100,5.1);
+      this.volume();
+      if (c.state==='suspended') await c.resume();
+    } catch { this.ctx=null; }
+  }
+  loop(type,freq,q) {
+    const c=this.ctx;
+    const source=c.createBufferSource();source.buffer=this.noise;source.loop=true;
+    const filter=c.createBiquadFilter();filter.type=type;filter.frequency.value=freq;filter.Q.value=q;
+    const level=c.createGain();level.gain.value=0;
+    source.connect(filter).connect(level).connect(this.fx);
+    source.start(0,Math.random());
+    return {source,filter,level};
+  }
+  async load() {
+    if (this.loading || !this.ctx) return;
+    this.loading=true;
+    try {
+      const data=await (await fetch(this.url)).arrayBuffer();
+      this.buffer=await this.ctx.decodeAudioData(data);
+      this.musicStart();
+    } catch { this.loading=false; }
+  }
+  musicStart() {
+    if (!this.ctx || !this.buffer || !this.playing || this.track) return;
+    const src=this.ctx.createBufferSource();
+    src.buffer=this.buffer; src.loop=true;
+    src.loopEnd=Math.min(72,this.buffer.duration);
+    src.connect(this.music);
+    this.track=src;
+    this.offset=this.offset||0;
+    src.start(0,this.offset%src.loopEnd);
+    this.began=this.ctx.currentTime-this.offset;
+    this.volume();
+  }
+  run(playing,reset=false) {
+    this.playing=playing;
+    if(!this.ctx)return;
+    if(!playing || reset){
+      if(this.track){
+        this.offset=this.ctx.currentTime-this.began;
+        this.track.stop(this.ctx.currentTime+.04);
+        this.track=null;
+      }
+      if(reset)this.offset=0;
+      this.activity(0,0,0);
+    }
+    if (playing) { this.load(); this.musicStart(); }
+    this.volume();
+  }
+  volume() {
+    if(!this.ctx)return;
+    const t=this.ctx.currentTime;
+    const s=this.settings;
+    this.master.gain.setTargetAtTime(s.sound?.86:0,t,.012);
+    this.fx.gain.setTargetAtTime(s.effects,t,.013);
+    this.music.gain.setTargetAtTime(this.playing?s.music*.86:0,t,.023);
+  }
+  beep(hz,to,duration,g=.1,delay=0,type='sine') {
+    if (!this.ctx || !this.settings.sound) return;
+    const c=this.ctx,t=c.currentTime+delay;
+    const osc=c.createOscillator(),level=c.createGain();
+    osc.type=type;
+    osc.frequency.setValueAtTime(hz,t);osc.frequency.exponentialRampToValueAtTime(to,t+duration);
+    level.gain.setValueAtTime(.0001,t);level.gain.exponentialRampToValueAtTime(g,t+.007);
+    level.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    osc.connect(level).connect(this.fx);osc.start(t);osc.stop(t+duration+.02);
+  }
+  swish(hz,to,duration,g=.22,delay=0) {
+    if(!this.ctx || !this.settings.sound)return;
+    const c=this.ctx,t=c.currentTime+delay;
+    const src=c.createBufferSource();src.buffer=this.noise;
+    const filt=c.createBiquadFilter(),level=c.createGain();
+    filt.type='bandpass';filt.Q.value=1.3;
+    filt.frequency.setValueAtTime(hz,t);filt.frequency.exponentialRampToValueAtTime(to,t+duration);
+    level.gain.setValueAtTime(0,t);level.gain.linearRampToValueAtTime(g,t+.02);
+    level.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    src.connect(filt).connect(level).connect(this.fx);
+    src.start(t, Math.random());src.stop(t+duration+.04);
+  }
+  play(name,info) {
+    switch(name) {
+      case 'ui': this.beep(590,850,.09,.096,0,'triangle');break;
+      case 'go': this.swish(250,4900,.42,.29);this.beep(127,560,.32,.13,0,'triangle');break;
+      case 'jump': this.swish(800,6700,.45,.28);this.beep(149,76,.139,.093);break;
+      case 'trick': this.swish(400,1850,.5,.12); break;
+      case 'rail': this.beep(1870,890,.23,.1);this.swish(6410,3025,.18,.18);break;
+      case 'land':
+        this.swish(2800,180,.46,.4);this.beep(134,46,.21,info.big?.24:.16);
+        break;
+      case 'score': this.beep(720,1100,.22,.04,.024);this.beep(980,1400,.23,.04,.09);break;
+      case 'bolt': {
+        const freq=710+info.seq*132;
+        this.beep(freq,freq*1.24,.17,.098);this.beep(freq*1.5,freq*1.63,.26,.055,.031);
+        break;
+      }
+      case 'hoop': this.beep(661,1490,.37,.11);this.swish(1200,5200,.51,.21);break;
+      case 'rush': case 'boost':
+        this.swish(185,1070,.74,.48);
+        this.beep(92,439,.56,.135,0,'triangle'); this.beep(868,1710,.42,.038,.1);break;
+      case 'crash':
+        this.swish(2750,91,.9,.58);this.swish(2940,164,.63,.21,.15);
+        this.beep(231,42,.29,.24,0,'triangle');break;
+      case 'finish':
+        this.swish(400,3100,.78,.29); this.beep(598,1350,.27,.1);
+        this.beep(970,1810,.47,.07,.12);this.beep(1302,1783,.6,.058,.21);break;
+    }
+  }
+  activity(wind,surf,rail) {
+    if (!this.ctx) return;
+    const t=this.ctx.currentTime;
+    this.wind.level.gain.setTargetAtTime(wind*.195,t,.12);
+    this.wind.filter.frequency.setTargetAtTime(370+464*wind,t,.094);
+    this.surf.level.gain.setTargetAtTime(surf*.071,t,.04);
+    this.surf.filter.frequency.setTargetAtTime(1800+1100*surf,t,.04);
+    this.grind.level.gain.setTargetAtTime(rail*.13,t,.015);
+    this.grind.filter.frequency.setTargetAtTime(3590+Math.random()*1307,t,.025);
+  }
+  update(r) {
+    if(!this.playing || !this.ctx)return;
+    const v=r.speed/22;
+    this.activity(v*(r.air?1.12:.82),r.air||r.rail?0:v*(.44+Math.abs(r.turn)+r.brake),r.rail?1:0);
+    this.music.gain.setTargetAtTime(this.settings.music*(r.air?.67:.86),this.ctx.currentTime,.14);
+  }
+}
