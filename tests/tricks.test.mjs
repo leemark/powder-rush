@@ -143,3 +143,69 @@ test('freestyle medal targets reward combining tricks',()=>{
   assert.equal(run({wild:true}),2);
   assert.equal(run({wild:true,front:true,spin:true}),3);
 });
+
+function railRun() {
+  const events=[];
+  const r=new Ride(makeCourse(2),(name,detail)=>events.push({name,detail}));
+  const wait=(condition,keys={})=>{
+    for(let i=0;i<1550 && !condition();i++)r.step(FIXED,keys);
+    assert.ok(condition(),'expected rail state was never reached');
+  };
+  wait(()=>r.rail);
+  assert.equal(r.rail.curve,true);
+  return {r,wait,events};
+}
+
+test('rail presses, grab slides and a spin all add to a single landing',()=>{
+  const {r,wait,events}=railRun();
+  r.press('flip');
+  r.press('spin');
+  wait(()=>r.grind.t>.2,{grab:true});
+  r.press('front');
+  wait(()=>r.grind.t>.62);
+  assert.ok(r.grind.moves.includes('Tail press'));
+  assert.ok(r.grind.moves.includes('Nose press'));
+  assert.equal(r.grind.spin.count,1);
+  r.press('jump');
+  r.step(FIXED);
+  r.press('flip');
+  wait(()=>!r.air);
+  const hits=events.filter(e=>e.name==='score');
+  assert.equal(hits.length,2,'distance and compound landing are each scored once');
+  assert.deepEqual(hits[1].detail.parts,['Backflip','Rail 360','Tail press','Grab slide','Nose press']);
+  assert.equal(r.stats.rails,1);
+  assert.equal(r.stats.railTricks,4);
+  assert.equal(r.stats.flips,1);
+  assert.equal(r.stats.tricks,5);
+  assert.equal(r.stats.combo,5);
+});
+
+test('a handplant and rail spin can carry through a pop without double scoring',()=>{
+  const {r,wait}=railRun();
+  wait(()=>r.grind.t>.29,{wild:true,spin:true});
+  const before=r.grind;
+  r.press('jump');
+  r.step(FIXED);
+  assert.equal(r.grind,null);
+  assert.equal(r.air.special.id,'hand');
+  assert.ok(Math.abs(r.air.specialTime-before.specialTime)<.02);
+  assert.ok(r.air.spin.angle>Math.PI);
+  wait(()=>!r.air);
+  assert.equal(r.stats.spins,1);
+  assert.equal(r.stats.specials,1);
+  assert.equal(r.stats.tricks,2);
+  assert.deepEqual(r.stats.bestList,['FS 360','Handstand']);
+});
+
+test('popping on a rising rail gives more lift than popping on its downslope',()=>{
+  const speeds=[];
+  for(const phase of [.25,.75]) {
+    const {r,wait}=railRun();
+    wait(()=>r.s>=r.rail.s+phase*r.rail.len);
+    r.press('jump');
+    r.step(FIXED);
+    assert.equal(r.air.kind,'rail');
+    speeds.push(r.vh);
+  }
+  assert.ok(speeds[0]>speeds[1]+1);
+});

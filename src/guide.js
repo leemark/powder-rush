@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, ease } from './course.js';
 import { Ride } from './ride.js';
-import { specials, specialMap, takeoff } from './tricks.js';
+import { specials, specialMap, takeoff, grindState } from './tricks.js';
 import { SoftwareRenderer } from './software.js';
 import { Rider } from './rider.js';
 
@@ -26,12 +26,36 @@ const combos=[
   ['Orbit spin','Z 4','Spin while your board circles you. Tap another number to queue a move.',{spin:1,special:'orbit'}],
   ['Vortex misty','Z V 8','Stack a forward flip, a spin and a vortex. Tap Space in the air to go higher.',{spin:1,flip:-1,special:'vortex'}]
 ];
+const rails=[
+  ['Boardslide','Auto','Ride straight onto the rail. The board turns sideways and lines up for you.',{}],
+  ['Rail 360','Z','Spin a full turn without leaving the rail. Hold for a second rotation.',{spin:1}],
+  ['Tail press','X','Balance on the tail and lift the nose. Hold X to flip as you leave.',{press:1}],
+  ['Nose press','V','Shift your weight forward to press the nose. Try switching to X halfway.',{press:-1}],
+  ['Grab slide','C','Crouch low to grab the edge of your board while sliding.',{grab:'Indy'}],
+  ['Handplant','B','Kick up onto your hands. Pop off early to finish the move in the air.',{special:'hand'}],
+  ['Inverted 360','Z B','Spin while upside down on a rail. The rotation carries into your jump.',{special:'hand',spin:1}],
+  ['Press to flip','X Space','Hold a tail press and tap Space to pop into a backflip.',{press:1,pop:true}]
+];
 const groups=[
   ['Basics',basic,'Tap once or hold to repeat. Your board levels out to land.'],
   ['Wild',wild,'Hold B to chain wild tricks or tap the numbers in any order.'],
-  ['Combos',combos,'Mix moves on one jump. Tap Space in the air for a second boost.']
+  ['Combos',combos,'Mix moves on one jump. Tap Space in the air for a second boost.'],
+  ['Rails',rails,'Steer onto a rail to slide. Use Space to launch and finish your combo in the air.']
 ];
 const flat={center:()=>0,slope:()=>0,bank:()=>0};
+const box={s:-5,len:10,curve:false};
+function demoRail() {
+  const rail=new THREE.Group();
+  function beam(color,w,height,y,x=0) {
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,height,6.5),new THREE.MeshBasicMaterial({color}));
+    mesh.position.set(x,y,0);
+    rail.add(mesh);
+  }
+  beam('#6639d8',1.26,.35,-.24);
+  beam('#091832',1.28,.1,-.05);
+  for(const side of [-1,1])beam('#ffe31e',.14,.021,.004,side*.57);
+  return rail;
+}
 const turn=u=>TAU*(u*.55+ease(u)*.45);
 
 // Reuse the game skeleton, board animations and lighting, with a camera
@@ -58,24 +82,48 @@ class Preview {
     this.camera.lookAt(0,.81,0);
     this.rider=new Rider(this.scene);
     this.ride=new Ride(flat);
-    this.ride.air=takeoff('xl',false);
-    this.rider.rise=1;
+    this.flight=takeoff('xl',false);
+    this.grind=grindState();
+    this.rail=demoRail();
+    this.scene.add(this.rail);
   }
-  render(pose,t) {
+  render(pose,t,rails) {
     if(!this.sky.naturalWidth) return;
-    const u=clamp((t-.105)/.79,0,1);
-    const a=this.ride.air;
+    let u=clamp((t-.105)/.79,0,1);
+    const pop=!!pose.pop && u>.29;
+    const rail=rails && !pop;
+    const r=this.ride;
+    r.rail=rail?box:null;
+    r.grind=rail?this.grind:null;
+    r.air=rail?null:this.flight;
+    this.rider.slide=rail?1:0;
+    this.rider.rise=rail?0:1;
+    this.rail.visible=rails;
+    this.rail.position.z=0;
+    if(pop) {
+      u=(u-.29)/.71;
+      this.rail.position.z=6.9*u;
+    }
+    r.h=pop?Math.sin(u*Math.PI)*.7:0;
+    this.camera.position.set(rails?1.92:.5,(rails?1.72:1.22)+r.h,-4.91);
+    this.camera.lookAt(0,(rails?.75:.81)+r.h,0);
+    const a=rail?r.grind:r.air;
+    if(rail)a.press=(pose.press||0)*ease(Math.min(1,u*(pose.pop?6:4),pose.pop?1:(1-u)*4));
+    else a.entryPress=pop?pose.press:0;
     const f=pose.rewind ? (u<.5?turn(u*2):-turn(u*2-1)) : (pose.flip||0)*turn(u);
     a.spin.angle=(pose.spin||0)*turn(u);
     a.spin.duration=pose.spin?1:0;
-    a.flip.angle=f;
-    a.flip.duration=f?1:0;
+    if(!rail) {
+      a.flip.angle=pop?turn(u):f;
+      a.flip.duration=a.flip.angle?1:0;
+    }
     a.grip=pose.grab;
     a.gripPose=pose.grab?ease(Math.min(1,u*4,(1-u)*4)):0;
     a.special=specialMap[pose.special];
     a.specialTime=u;
     a.specialLength=1;
-    a.t=this.ride.time=t*TAU/4;
+    a.t=pop?u:t*TAU/4;
+    r.time=t*TAU/4;
     this.rider.update(this.ride,1/30);
     this.draw.render(this.scene,this.camera);
   }
@@ -92,12 +140,12 @@ export function trickBook(media,settings) {
   let group=1,index=0,phase,previous,raf;
   let playing=!settings.lowMotion;
   function render() {
-    preview.render(groups[group][1][index][3],phase);
+    preview.render(groups[group][1][index][3],phase,group===3);
     bar.style.transform='scaleX('+phase+')';
   }
   function frame(now) {
     if(playing && now-previous>=1000/40) {
-      phase=(phase+Math.min(now-previous,100)/(group===2?2640:2150))%1;
+      phase=(phase+Math.min(now-previous,100)/(group===2||group===3?2640:2150))%1;
       previous=now;
       render();
     }
@@ -145,7 +193,7 @@ export function trickBook(media,settings) {
       else if(base!==-1)change(0,base);
       else if(code==='KeyB')change(1,group===1?(index+1)%8:3);
       else if(code==='ArrowDown'||code==='ArrowUp')select((index+(code==='ArrowDown'?1:7))%8);
-      else if(code==='ArrowLeft'||code==='ArrowRight')change((group+(code==='ArrowRight'?1:2))%3);
+      else if(code==='ArrowLeft'||code==='ArrowRight')change((group+(code==='ArrowRight'?1:groups.length-1))%groups.length);
       else return false;
       return true;
     }

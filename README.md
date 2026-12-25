@@ -47,6 +47,10 @@ Combine **Z + X** for a cork or **Z + V** for a misty. Hold left during those co
 
 Mix tricks, hit rings, collect bolts and slide onto rails to fill the Rush meter. Rush doubles your points and gives a burst of speed. Land consecutive tricks to keep the multiplier alive. Riding into an obstacle breaks the chain, then the game puts you back on your feet.
 
+### Rail tricks
+
+Enter a rail to start sliding automatically. **X** presses the tail down, **V** presses the nose and **C** grabs the board. Press **Z** for a rail spin or **B** for a handplant. Try **Z + B**, then tap **Space** halfway along to finish upside down in the air. An upward-curving rail adds lift to your pop. Your rail moves and air tricks count toward the same combo.
+
 ### Replays and saved scores
 
 Use the replay timeline or the arrow keys to scrub. **Space** pauses playback, **C** changes camera, and **S** changes speed. The most recent successful trick and the highest-scoring one stay in memory for the current run. Each replay uses the original simulated positions and board angles. No video is recorded.

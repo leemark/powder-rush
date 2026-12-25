@@ -1,6 +1,6 @@
 import { FIXED } from './ride.js';
 import { clamp } from './course.js';
-import { rotationName, summary } from './tricks.js';
+import { rotationName, summary, grindParts } from './tricks.js';
 
 // Record poses at the simulation rate so even a slow laptop can show every
 // rotation later. The two retained clips share their immutable samples.
@@ -12,9 +12,10 @@ function sample(r) {
     t:a.t,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
     spin:{...a.spin},flip:{...a.flip},
     special:a.special,specialTime:a.specialTime,specialLength:a.specialLength,
-    boosted:a.boosted,combo:a.combo,move:a.move
+    boosted:a.boosted,combo:a.combo,move:a.move,entryPress:a.entryPress
   };
-  return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,ramp,crash:0};
+  const grind=r.grind && {...r.grind,moves:[...r.grind.moves],spin:{...r.grind.spin}};
+  return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,crash:0};
 }
 export class Highlights {
   constructor() {
@@ -47,7 +48,8 @@ export class Highlights {
     } else {
       this.flight=null;
       this.start.push(frame);
-      if(this.start.length>28)this.start.shift();
+      // Keep the approach if a rail flows straight into an air trick.
+      if(!r.rail && this.start.length>28)this.start.shift();
       if(this.remaining>0) {
         this.last.frames.push(frame);
         this.remaining--;
@@ -108,7 +110,7 @@ export class Replay {
     this.scrub.setAttribute('aria-valuetext',this.time.toFixed(2)+' seconds');
     const frame=this.clip.frames[i];
     const a=frame.air;
-    let text='';
+    let text=frame.grind?grindParts(frame.grind,true).join(' + ')||'Boardslide':'';
     if(a) {
       const rotations=rotationName(a,true);
       text=[rotations,a.gripPose>.26?a.grip:'',a.special?.name].filter(Boolean).join(' + ');

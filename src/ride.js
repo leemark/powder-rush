@@ -1,4 +1,4 @@
-import { takeoff, trickKeys, specialMap, updateTricks, comboParts, moveName } from './tricks.js';
+import { takeoff, trickKeys, specialMap, updateTricks, comboParts, moveName, grindState, updateGrind, transferGrind } from './tricks.js';
 import { clamp, damp, APRON, rampHeight, railHeight } from './course.js';
 
 const GRAVITY = 17;
@@ -19,10 +19,10 @@ export class Ride {
     this.tour=0;
     this.squat=0;
     this.rebound=0;
-    this.air = this.rail = this.ramp = null;
+    this.air = this.grind = this.rail = this.ramp = null;
     this.crash = this.shield = this.impact = this.boost = 0;
     this.energy = this.rush = this.combo = this.chain = this.score = 0;
-    this.stats = { best: 0, jumps: 0, tricks: 0, spins: 0, flips: 0, grabs: 0, airTime: 0, rails: 0, rings: 0, bolts: 0, crashes: 0, specials: 0, rushes: 0, bestName: '', bestMove: 0, bestList: [], combo: 0, boosts: 0, topSpeed: 0 };
+    this.stats = { best: 0, jumps: 0, tricks: 0, spins: 0, flips: 0, grabs: 0, airTime: 0, rails: 0, railTricks: 0, rings: 0, bolts: 0, crashes: 0, specials: 0, rushes: 0, bestName: '', bestMove: 0, bestList: [], combo: 0, boosts: 0, topSpeed: 0 };
     this.finished = false;
     this.tail = 0;
     this.taps = Object.fromEntries(['jump',...trickKeys].map(key=>[key,0]));
@@ -78,7 +78,7 @@ export class Ride {
     this.emit('score', { name, pts, multiplier: this.multiplier, ...more });
   }
   launch(kind, impulse, pop = false) {
-    this.rail = this.ramp = null;
+    this.rail = this.grind = this.ramp = null;
     this.air = takeoff(kind,pop);
     // Carry speed off the lip, including a little extra lift after a tuck.
     const natural = kind==='ramp'||kind==='mega'||kind==='xl';
@@ -115,6 +115,7 @@ export class Ride {
     this.stats.flips+=flip;
     this.stats.grabs+=a.grabs.length;
     this.stats.specials+=a.tricks.length;
+    this.stats.railTricks+=a.entry?.count||0;
     this.stats.tricks+=n;
     this.stats.combo=Math.max(this.stats.combo,n);
     const clean = Math.abs(this.vx)<4.5 && !a.flip.duration && !a.spin.duration && !a.special;
@@ -130,7 +131,8 @@ export class Ride {
     }
     this.stale = n && !style ? Math.min(3,this.stale+1) : 0;
     const scale = a.kind==='ollie'?.36:a.kind==='bank'?.78:1;
-    const variety = Math.max(0,categories-1)*130 + Math.max(0,a.grabs.length-1)*100;
+    const railStyle=(a.entry?.points||0)+(a.entry?.count && categories?165:0);
+    const variety = railStyle + Math.max(0,categories-1)*130 + Math.max(0,a.grabs.length-1)*100;
     const rewind=flip>a.flip.positive && a.flip.positive>0;
     const base = Math.round(scale *
       (a.t*62 + (a.pop?140:0) + (a.hoop?350:0) + spin*155 + flip*215 +
@@ -150,16 +152,21 @@ export class Ride {
     }
   }
   exitRail(pop) {
-    const rail = this.rail;
+    const rail = this.rail, grind=this.grind;
     this.award(rail.curve ? 'Rainbow slide' : 'Boardslide', 155 + 24 * (this.s - rail.s));
     this.gain(.2);
     this.stats.rails++;
-    this.launch('rail', pop ? 10.4 : 6, pop);
+    // The rail carries vertical speed too. Pop on the uphill half of a
+    // rainbow rail for a little more lift than on its downhill half.
+    const slope=(railHeight(rail,this.s+.15)-railHeight(rail,this.s-.15))/.3;
+    const lift=pop?clamp(this.speed*slope*.42,-1.2,1.45):0;
+    this.launch('rail',(pop?10.4:6)+lift,pop);
+    transferGrind(this.air,grind);
   }
   slam(o) {
     this.crash = .72;
     this.shield = 2;
-    this.rail = this.ramp = this.air = null;
+    this.grind = this.rail = this.ramp = this.air = null;
     this.speed = 6;
     this.vh = 0;
     this.vx = (this.x > o.x ? 1 : -1) * 5;
@@ -239,6 +246,7 @@ export class Ride {
       this.x = damp(this.x, this.rail.x, 23, dt);
       this.vx = 0;
       this.h = Math.min(this.h + 17*dt, railHeight(this.rail, this.s));
+      updateGrind(this,k,realDt);
       if (this.taps.jump || this.s > this.rail.s + this.rail.len) this.exitRail(!!this.taps.jump);
     } else {
       const strafe = this.air ? 8.5 : 12.3;
@@ -275,6 +283,7 @@ export class Ride {
                  this.h <= railHeight(o, this.s) + .18 && this.vh <= 0) {
         if (this.air) this.land();
         this.rail = o;
+        this.grind = grindState();
         this.ramp = null;
         this.h = Math.min(this.h+17*dt,railHeight(o,this.s));
         this.collected.add(o.key);

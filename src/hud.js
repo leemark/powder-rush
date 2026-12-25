@@ -1,5 +1,5 @@
 import { RUSH_TIME } from './ride.js';
-import { rotationName, specialMap, tour } from './tricks.js';
+import { rotationName, specialMap, tour, grindParts } from './tricks.js';
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 const fill=(el,t)=>el.style.setProperty('--fill',t.toFixed(3));
@@ -37,6 +37,7 @@ export class HUD {
     this.progress=$('distance').querySelector('.progress');
     this.bar=$('meter');
     this.jumpButton=document.querySelector('[data-hold=jump]');
+    this.railButtons=['flip','front','wild'].map(k=>document.querySelector('[data-hold='+k+']'));
     this.spans=[...$('keyline').children];
     this.reset();
     let wind='';
@@ -102,7 +103,7 @@ export class HUD {
     let tip='';
     if (a && !r.finished) {
       const rotating=rotationName(a,true);
-      const trying=rotating || a.grip || a.tricks.length || a.special;
+      const trying=rotating || a.grip || a.tricks.length || a.special || a.entry?.count;
       if(trying) {
         const count=a.combo+(a.spin.duration?1:0)+(a.flip.duration?1:0)+(a.special?1:0);
         const title=count>1?count+' moves  ·  ':a.pop?'Super pop  ·  ':'';
@@ -124,7 +125,11 @@ export class HUD {
       }
       this.holdUntil=0;
     } else if(r.rail) {
-      this.popup(r.rail.curve?'Rainbow slide':'Boardslide',Math.floor(Math.max(0,r.s-r.rail.s))+' m', '',true);
+      const base=r.rail.curve?'Rainbow slide':'Boardslide';
+      const parts=grindParts(r.grind,true);
+      const distance=Math.floor(Math.max(0,r.s-r.rail.s))+' m';
+      const label=parts.length?parts.slice(-2).join(' + '):base;
+      this.popup(label,parts.length?base+'  ·  '+distance:distance,'',true);
     } else if (this.holdUntil<=time) {
       $('trick').hidden=true;
       if(this.flashUntil>time) this.popup('Rush!', 'Double points','',true);
@@ -135,15 +140,24 @@ export class HUD {
       $('tip').innerHTML=tip;
       $('tip').hidden=!tip;
     }
-    const help=this.settings.hints && (!!a || time<(this.settings.plays===0?30:10));
+    const help=this.settings.hints && (!!a || !!r.rail || time<(this.settings.plays===0?30:10));
     $('keyline').style.opacity=help?'1':'0';
     const ready=!!a && !a.boosted;
     const jump=this.jumpButton;
+    const grinding=!!r.rail;
+    if(this.grinding!==grinding) {
+      this.grinding=grinding;
+      const labels=grinding?['Tail press','Nose press','Handplant']:['Backflip','Frontflip','Wild'];
+      [3,5,6].forEach((n,i)=>{
+        this.spans[n].lastChild.textContent=' '+labels[i];
+        this.railButtons[i].textContent=labels[i];
+      });
+    }
     if(this.touch) {
-      put(jump,ready?'Boost':a?'Used':'Jump');
+      put(jump,ready?'Boost':a?'Used':grinding?'Pop':'Jump');
       jump.classList.toggle('ready',ready);
     } else {
-      put($('spaceLabel'),ready?'Air boost':a?'Used':'Jump');
+      put($('spaceLabel'),ready?'Air boost':a?'Used':grinding?'Pop':'Jump');
       this.spans[1].classList.toggle('ready',ready);
       const actions=[k.left||k.right,k.jump,k.spin,k.flip,k.grab,k.front,k.wild];
       this.spans.forEach((span,i)=>span.classList.toggle('held',!!actions[i]));

@@ -43,6 +43,7 @@ export function comboParts(a,live=false) {
   const parts=[];
   const rotation=rotationName(a,live);
   if(rotation)parts.push(rotation);
+  if(a.entry)parts.push(...a.entry.parts);
   parts.push(...a.grabs,...a.tricks.map(t=>t.name));
   if (live && a.special) parts.push(a.special.name);
   if(!parts.length)parts.push(({rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]);
@@ -150,7 +151,7 @@ export function updateTricks(r,k,dt) {
   }
   a.gripPose=damp(a.gripPose,holding?1:0,16,dt);
   specialTrick(r,a,held,dt,left);
-  a.combo=a.spin.count+a.flip.count+a.grabs.length+a.tricks.length;
+  a.combo=a.spin.count+a.flip.count+a.grabs.length+a.tricks.length+(a.entry?.count||0);
   a.move=moveName(a,true);
 }
 
@@ -164,3 +165,73 @@ export function specialPose(a) {
   return {id:a.special.id,weight,theta,t};
 }
 
+
+// A rail has its own rotations and balance. Incomplete spins and handplants
+// can finish in the air when the player pops off early.
+export function grindState() {
+  return {t:0,spin:blankTurn(),gripPose:0,press:0,pressHold:0,pressDir:0,
+    moves:[],special:null,specialTime:0,specialLength:0,handDone:false};
+}
+
+export function grindParts(g,live=false) {
+  const parts=[...g.moves];
+  const turns=g.spin.count+(live && g.spin.duration?1:0);
+  if(turns)parts.unshift('Rail '+(turns*360));
+  if(live && g.special)parts.push('Handplant');
+  return parts;
+}
+
+export function updateGrind(r,k,dt) {
+  const g=r.grind;
+  g.t+=dt;
+  const ready=key=>k[key]&&!r.spent[key];
+  rotate(r,g.spin,'spin',k.left?-1:1,.56,Infinity,dt,ready('spin'));
+  if(!g.special && !g.handDone && (ready('wild')||r.taps.wild||ready('hand')||r.taps.hand)) {
+    g.special=specialMap.hand;
+    g.specialTime=0;
+    g.specialLength=.83;
+    r.taps.wild=r.taps.hand=0;
+    r.emit('special',g.special);
+  }
+  if(g.special) {
+    g.specialTime+=dt;
+    if(g.specialTime>=g.specialLength) {
+      g.moves.push('Handplant');
+      g.handDone=true;
+      r.emit('specialDone',g.special);
+      g.special=null;
+    }
+  }
+  if(r.taps.flip||r.taps.front) {
+    g.pressHold=.36;
+    g.pressDir=r.taps.front?-1:1;
+    r.taps.flip=r.taps.front=0;
+  }
+  g.pressHold=Math.max(0,g.pressHold-dt);
+  const side=ready('front')?-1:ready('flip')?1:g.pressHold?g.pressDir:0;
+  g.press=damp(g.press,side,14,dt);
+  const grab=!g.special && (ready('grab')||r.taps.grab>0);
+  g.gripPose=damp(g.gripPose,grab?1:0,16,dt);
+  const credit=name=>{
+    if(!g.moves.includes(name)){
+      g.moves.push(name);
+      r.emit('trick','grind');
+    }
+  };
+  if(Math.abs(g.press)>.74)credit(g.press>0?'Tail press':'Nose press');
+  if(g.gripPose>.78)credit('Grab slide');
+}
+
+export function transferGrind(a,g) {
+  const parts=grindParts(g);
+  const count=g.moves.length+g.spin.count;
+  const points=g.moves.length*180+(g.handDone?285:0)+g.spin.count*210;
+  a.entry={parts,count,points};
+  a.entryPress=g.press;
+  if(g.spin.duration)a.spin={...g.spin,count:0,positive:0};
+  if(g.special) {
+    a.special=g.special;
+    a.specialTime=g.specialTime;
+    a.specialLength=g.specialLength;
+  }
+}

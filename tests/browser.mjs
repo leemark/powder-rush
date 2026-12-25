@@ -58,6 +58,10 @@ async function laptop() {
   assert.equal(await page.locator('#bookMotion').getAttribute('aria-label'),'Play demo');
   await key('ArrowRight');
   await label('previewName','Cork');
+  await key('ArrowRight');
+  await label('previewName','Boardslide');
+  await key('ArrowDown');
+  await label('previewName','Rail 360');
   await click('bookPlay');
   await is('playing');
   for(const k of ['b','z','v'])await down(k);

@@ -167,7 +167,7 @@ function how() {
     ${row(['Space'],'Air boost')}</div>
     </div>
     <div class="advice"><p>${icon('peak')}<span><b>Stack tricks.</b> Hold B to chain wild moves. Add a flip or a spin. Release, then press again on the next jump. Your board levels out to land.</span></p>
-    <p>${icon('bolt')}<span><b>Build Rush.</b> Collect bolts, hit rings, slide onto rails and mix up tricks for double points and a burst of speed.</span></p></div>
+    <p>${icon('bolt')}<span><b>Build Rush.</b> Collect bolts, hit rings and mix up tricks for double points and a burst of speed. Try the same keys on rails.</span></p></div>
     <p class="aliases">WASD to ride &nbsp; · &nbsp; 1–8 for specials &nbsp; · &nbsp; Y to replay &nbsp; · &nbsp; Esc to pause &nbsp; · &nbsp; R to restart</p>
     <div class="helpButtons">${btn('helpBook','Trick book','light','book')}${btn('okHow',state==='home'?'Drop in':'Resume','primary','play')}</div>
   `,{okHow:state==='home'?start:resume,helpBook:book},'okHow');

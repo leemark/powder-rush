@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Geo, group, paint, poly } from './geometry.js';
 import { specialPose } from './tricks.js';
-import { damp, mix, clamp, ease, TAU } from './course.js';
+import { damp, mix, clamp, ease, TAU, railHeight } from './course.js';
 
 const black='#0c162d', dark='#15254a', pant='#203767', blue='#314988', belt='#0a1226';
 const jacket='#ff650b', flare='#ff8221', sun='#ffab30', red='#dd380b', shadow='#b82311';
@@ -192,12 +192,13 @@ export class Rider {
     this.slide = this.tilt = this.lean = this.rise = 0;
   }
   update(r,dt) {
-    const c=r.course, a=r.air;
+    const c=r.course, a=r.air, grind=r.grind;
     const heading=Math.atan((c.center(r.s+1)-c.center(r.s-1))/2);
     const ramp = r.ramp ? c.objects[r.ramp.id] : null;
     const up = (c.slope(r.s+1)-c.slope(r.s-1))*.5;
     let lip=0;
     if (ramp) lip=ramp.height*(1.75+1.5*(r.s-ramp.s)/ramp.len)/ramp.len;
+    if(r.rail)lip=(railHeight(r.rail,r.s+.16)-railHeight(r.rail,r.s-.16))/.32;
     const pitch = a ? clamp(r.vh*.023,-.24,.32) : Math.atan(up+lip);
     this.slide = damp(this.slide, r.rail?1:0,19,dt);
     this.rise = damp(this.rise, a ? 1:0,14,dt);
@@ -206,16 +207,17 @@ export class Rider {
     this.lean = damp(this.lean, a ? r.turn*.09 : Math.atan(bankAngle) - r.turn*.215,11,dt);
     const feel = Math.sin(r.time*5.3);
     const edge = Math.abs(r.turn);
-    const pose=specialPose(a);
+    const pose=specialPose(a||grind);
     const id=pose?.id, u=pose?.weight||0, phase=pose?.theta||0;
     const released = id && id!=='barrel' ? u : 0;
-    const grab = (a?.gripPose||0)*(1-released);
+    const grab = (a?.gripPose||grind?.gripPose||0)*(1-released);
+    const railPress=grind?.press || (a?.entryPress||0)*Math.exp(-13*(a?.t||0));
     const press=r.ramp?.pop ? .32 : 0;
     const airKick=a?Math.max(0,1-(a.t-a.kickTime)*2.8):0;
     const extended = id==='hand'||id==='super'||id==='rocket';
     const squat = Number.isFinite(r.squat) ? r.squat : 0;
     const crouch = clamp(.13+r.tuck*.41+edge*.21 + .42*this.rise + .37*grab +
-      .63*squat + press + airKick*.18 - (extended?.49:.11)*u,0,1);
+      .63*squat + press + Math.abs(railPress)*.22 + airKick*.18 - (extended?.49:.11)*u,0,1);
     const crash = Math.sin(r.crash/.72*Math.PI);
     const rail = this.slide;
     const yaw = 2.01 - r.turn*.97 + .085*Math.sin(r.time*1.6) + r.brake*.78;
@@ -226,9 +228,14 @@ export class Rider {
     const roll=id==='barrel' ? phase : id==='vortex'?phase*2:0;
     const cork=a?.spin.duration && a?.flip.duration?Math.sin(a.flip.angle*.5)*.53:0;
     this.center.rotation.set((a?.flip.angle||0)+crash*1.28+(id==='vortex'?.82*u:0),0,
-      grab*.34 + this.rise*.13*Math.sin((a?.t||0)*4) - crash*.52 + roll+cork,'ZXY');
+      grab*.34*(1-rail) + this.rise*.13*Math.sin((a?.t||0)*4) - crash*.52 + roll+cork,'ZXY');
     this.center.position.y=.84-crash*.36;
-    this.spin.rotation.y=mix(yaw,Math.PI-.08,rail)+(a?.spin.angle||0)+
+    // Pivot on the rail edge, keeping the low end of a pressed board in
+    // contact as the opposite end comes up. Let go gradually on a pop.
+    this.frame.rotation.z=railPress*.45;
+    this.frame.position.x=railPress*.26;
+    this.frame.position.y=-.84+Math.abs(Math.sin(railPress*.45))*.65;
+    this.spin.rotation.y=mix(yaw,Math.PI-.08,rail)+(a?.spin.angle||grind?.spin.angle||0)+
       this.rise*(.35+grab*.31)+crash*1.4 + (id==='vortex'?phase:0);
     const {rig,deck}=this;
     deck.position.set(0,0,0); deck.rotation.set(0,0,0,'YXZ');
