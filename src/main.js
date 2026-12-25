@@ -1,7 +1,8 @@
 import { trails, makeCourse, rankFor, rng } from './course.js';
 import { Ride, FIXED } from './ride.js';
 import { trickBook } from './guide.js';
-import { specials } from './tricks.js';
+import { specials, summary } from './tricks.js';
+import { Highlights, Replay } from './replay.js';
 
 const $ = id => document.getElementById(id);
 const fmt = value => Math.round(value).toLocaleString('en-US');
@@ -50,7 +51,7 @@ const held=new Set(), touchKeys=new Map(), keys={};
 const panel=$('panel'), title=$('panelTitle'), body=$('panelBody');
 const btn=(id,text,cls='primary',lead='')=>`<button id="${id}" class="slab ${cls}">${lead?icon(lead):''}${text}</button>`;
 const kbd=k=>'<kbd>'+k+'</kbd>';
-let mode='',guide,mountain,ride,lastFrame=0,remaining=0,frameId,record,toastTimer;
+let mode='',guide,mountain,ride,highlights,replay,lastFrame=0,remaining=0,frameId,record,toastTimer;
 const bindings={
   ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
   Space:'jump',KeyZ:'spin',KeyJ:'spin',KeyX:'flip',KeyK:'flip',KeyC:'grab',KeyL:'grab',
@@ -63,6 +64,7 @@ function setState(name) {
   state=name;
   $('app').dataset.state=name;
   $('home').hidden=!['home','loading'].includes(name);
+  $('replay').hidden=name!=='replay';
   $('hud').hidden=!['playing','finishing'].includes(name);
   $('mountain').hidden=name==='home';
   $('pause').hidden=name!=='playing';
@@ -106,7 +108,7 @@ function menu(name,heading,html,actions,focusId) {
   body.innerHTML=html;
   panel.dataset.mode=name;
   $('close').hidden=name==='pause'||name==='results';
-  for (const [id,action] of Object.entries(actions)) $(id).onclick=action;
+  for (const [id,action] of Object.entries(actions)) if(action)$(id).onclick=action;
   if(!panel.open) panel.showModal();
   if (focusId) $(focusId).focus({preventScroll:true});
   else $('close').focus({preventScroll:true});
@@ -166,7 +168,7 @@ function how() {
     </div>
     <div class="advice"><p>${icon('peak')}<span><b>Stack tricks.</b> Hold B to chain wild moves. Add a flip or a spin. Release, then press again on the next jump. Your board levels out to land.</span></p>
     <p>${icon('bolt')}<span><b>Build Rush.</b> Collect bolts, hit rings, slide onto rails and mix up tricks for double points and a burst of speed.</span></p></div>
-    <p class="aliases">WASD to ride &nbsp; · &nbsp; 1–8 for specials &nbsp; · &nbsp; Esc to pause &nbsp; · &nbsp; R to restart</p>
+    <p class="aliases">WASD to ride &nbsp; · &nbsp; 1–8 for specials &nbsp; · &nbsp; Y to replay &nbsp; · &nbsp; Esc to pause &nbsp; · &nbsp; R to restart</p>
     <div class="helpButtons">${btn('helpBook','Trick book','light','book')}${btn('okHow',state==='home'?'Drop in':'Resume','primary','play')}</div>
   `,{okHow:state==='home'?start:resume,helpBook:book},'okHow');
 }
@@ -208,31 +210,59 @@ function options() {
   }
   $('quality').onchange=()=>{settings.quality=$('quality').value;save();mountain?.resize()};
 }
+function watchReplay() {
+  const best=state==='results';
+  const clip=best?highlights.best:highlights.last;
+  if(!clip){announce('Land a trick to watch the replay');return}
+  const from=state;
+  if(from==='playing') {
+    cancelAnimationFrame(frameId);
+    clearInput();
+    sound.run(false);
+  }
+  closePanel();
+  setState('replay');
+  replay=new Replay(mountain,clip,best,()=>{
+    replay.close();
+    replay=null;
+    setState(best?'results':'paused');
+    mountain.render(ride,0);
+    if(from==='playing')resume();
+    else if(best)results();
+    else pauseMenu();
+  });
+}
 function pauseMenu() {
   menu('pause','Paused',`
   <p class="runInfo">${icon(ride.course.icon)} ${ride.course.name} <b>·</b> ${fmt(ride.score)} pts</p>
   <div class="menuButtons">
    ${btn('resume','Resume','primary','play')}
+   ${highlights.last?btn('seeLast','Replay last trick','light','film'):''}
    <div>${btn('restart','Restart','dark','restart')}${btn('pauseBook','Trick book','dark','book')}</div>
    <div>${btn('pauseHelp','Controls','dark','keyboard')}${btn('pauseSettings','Settings','dark','gear')}</div>
   </div>
   <button class="textBtn" id="quit">Back to main menu</button>`,
-  {resume,restart:start,pauseHelp:how,pauseBook:book,pauseSettings:options,quit:goHome},'resume');
+  {resume,seeLast:highlights.last&&watchReplay,restart:start,pauseHelp:how,pauseBook:book,pauseSettings:options,quit:goHome},'resume');
 }
 function results() {
   const c=ride.course, st=ride.stats;
+  const top=highlights.best;
+  const topParts=summary(top?.parts||st.bestList).join(' + ');
   const rank=['Run complete','Bronze run','Silver run','Gold run'][rankFor(c,ride.score)];
-  const mm=Math.floor(ride.time/60),sec=(ride.time%60).toFixed(1).padStart(4,'0');
+  const tenths=Math.round(ride.time*10);
+  const mm=Math.floor(tenths/600),sec=((tenths%600)/10).toFixed(1).padStart(4,'0');
   menu('results',rank,`
     <p class="runInfo">${icon(c.icon)} ${c.name} <b>·</b> ${mm}:${sec}</p>
     <div class="bigScore">${fmt(ride.score)}</div>
     <span class="newBest">${record?'New personal best!':'Best  '+fmt(settings.best[current])}</span>
     ${medalList(c,ride.score)}
-    <div class="stats"><span><b>${st.tricks}</b>Tricks</span><span><b>${st.combo}</b>Most in one air</span><span><b>${st.airTime.toFixed(1)}s</b>Air time</span><span><b>${st.best}×</b>Best chain</span></div>
-    ${st.bestMove?'<p class="bestMove">Best move &nbsp; +'+fmt(st.bestMove)+'<b>'+st.bestList.join(' + ')+'</b></p>':''}
-    <div class="menuButtons">${btn('retry','Ride again','primary','restart')}${btn('otherTrail','Next trail','light','next')}</div>
+    <div class="stats"><span><b>${st.tricks}</b>Tricks</span><span><b>${st.combo}</b>In one jump</span><span><b>${st.airTime.toFixed(1)}s</b>Air time</span><span><b>${st.best}×</b>Best chain</span></div>
+    ${st.bestMove?'<p class="bestMove">Best move &nbsp; +'+fmt(top?.pts||st.bestMove)+'<b>'+topParts+'</b></p>':''}
+    <div class="menuButtons">${btn('retry','Ride again','primary','restart')}
+      <div>${highlights.best?btn('seeBest','Replay best','dark','film'):''}${btn('otherTrail','Next trail','dark','next')}</div>
+    </div>
     <button id="homeResults" class="textBtn">Main menu</button>`,
-    {retry:start,otherTrail:()=>{changeTrail(1);start()},homeResults:goHome},'retry');
+    {retry:start,seeBest:highlights.best&&watchReplay,otherTrail:()=>{changeTrail(1);start()},homeResults:goHome},'retry');
 }
 
 
@@ -251,6 +281,7 @@ function resume() {
   frameId=requestAnimationFrame(frame);
 }
 function event(name,detail) {
+  highlights.event(name,detail);
   sound.play(name,detail);
   mountain.event(ride,name,detail);
   hud.event(ride,name,detail);
@@ -273,7 +304,11 @@ function frame(now) {
   const dt=Math.min(.12,elapsed);
   lastFrame=now;
   remaining+=dt;
-  while(remaining>=FIXED) {ride.step(FIXED,keys);remaining-=FIXED}
+  while(remaining>=FIXED) {
+    ride.step(FIXED,keys);
+    highlights.record(ride);
+    remaining-=FIXED;
+  }
   mountain.render(ride,dt);
   sound.update(ride);
   if (state==='playing') {
@@ -293,6 +328,7 @@ async function start() {
   setState('loading');
   const c=makeCourse(current);
   $('mountain').style.setProperty('--sky',c.sky);
+  highlights=new Highlights();
   ride=new Ride(c,event);
   hud.reset();
   try {
@@ -352,6 +388,12 @@ document.addEventListener('keydown',e=>{
   const enter=code==='Enter'||code==='NumpadEnter';
   if(code==='KeyM'){if(!e.repeat)toggleSound();return}
   if(code==='KeyF' && !panel.open){if(!e.repeat)fullScreen();return}
+  if(replay){replay.key(e);return}
+  if(code==='KeyY' && (state==='playing'||mode==='pause'||mode==='results')) {
+    e.preventDefault();
+    if(!e.repeat)watchReplay();
+    return;
+  }
   if(code==='KeyT' && (mode==='book'||mode==='pause'||mode==='help'||(!panel.open && ['home','playing'].includes(state)))) {
     e.preventDefault();
     if(!e.repeat){
@@ -410,10 +452,11 @@ document.addEventListener('click',e=>{
 });
 panel.addEventListener('cancel',e=>{e.preventDefault();goBack()});
 panel.addEventListener('click',e=>{if (e.target===panel && !['pause','results'].includes(mode))goBack()});
-window.addEventListener('blur',()=>{clearInput();if(state==='playing')pause()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();pause()}});
+window.addEventListener('blur',()=>{clearInput();replay?.pause();if(state==='playing')pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();replay?.pause();pause()}});
 window.addEventListener('resize',()=>{
   mountain?.resize();
+  if(replay)replay.seek(replay.time);
   if(mountain && ride && (state==='paused'||state==='results'))mountain.render(ride,0);
 });
 

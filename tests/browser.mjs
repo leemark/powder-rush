@@ -1,0 +1,175 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { site } from '../tools/serve.mjs';
+
+// Use the production build under a project subpath. The simulation has no
+// browser test hooks. All these checks drive public controls and read the UI.
+const path=process.env.CHROME_PATH || (existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
+const browser=await chromium.launch({executablePath:path});
+site.listen(0,'127.0.0.1');
+await once(site,'listening');
+const url=`http://127.0.0.1:${site.address().port}/powder-rush/`;
+const issues=[];
+function details(page) {
+  page.setDefaultTimeout(10000);
+  page.on('pageerror',e=>issues.push(e.message));
+  page.on('console',msg=>{if(msg.type()==='error')issues.push(msg.text())});
+  page.on('response',response=>{
+    if(!response.ok()&&response.status()!==304)issues.push(response.status()+' '+response.url().slice(0,120));
+  });
+  return {
+    key:key=>page.keyboard.press(key),
+    down:key=>page.keyboard.down(key),
+    up:key=>page.keyboard.up(key),
+    click:id=>page.locator('#'+id).click(),
+    text:id=>page.locator('#'+id).textContent(),
+    is:state=>page.waitForSelector(`#app[data-state="${state}"]`),
+    label:(id,value)=>page.waitForFunction(([id,val])=>document.getElementById(id)?.textContent===val,[id,value])
+  };
+}
+
+async function laptop() {
+  const page=await browser.newPage({viewport:{width:1366,height:768}});
+  const {key,down,up,click,text,is,label}=details(page);
+  await page.addInitScript(()=>localStorage.setItem('powder.rush.v1',JSON.stringify({best:[12345,87,25],trail:0,plays:3})));
+  await page.goto(url);
+  await is('home');
+  assert.equal(await text('best'),'12,345');
+  await key('ArrowLeft');
+  assert.equal(await text('trailName'),'Big Air');
+  assert.equal(await text('best'),'0');
+  await click('trailInfo');
+  assert.equal(await page.locator('.choice').count(),4);
+  await click('course1');
+  await key('Escape');
+  assert.equal(await text('trailName'),'Ember Pass');
+  await key('h');
+  await click('helpBook');
+  await label('previewName','Orbit');
+  await key('6');
+  await label('previewName','Handstand');
+  await page.waitForFunction(()=>{
+    const ctx=document.querySelector('#screen canvas').getContext('2d');
+    return ctx.getImageData(5,5,1,1).data[2]>0;
+  });
+  await click('bookMotion');
+  assert.equal(await page.locator('#bookMotion').getAttribute('aria-label'),'Play demo');
+  await key('ArrowRight');
+  await label('previewName','Cork');
+  await click('bookPlay');
+  await is('playing');
+  for(const k of ['b','z','v'])await down(k);
+  await label('spaceLabel','Air boost');
+  await page.waitForFunction(()=>/Orbit/.test(document.getElementById('trickName').textContent));
+  await key('Space');
+  await label('spaceLabel','Used');
+  await page.waitForFunction(()=>/Misty/.test(document.getElementById('trick').textContent));
+  await key('4');
+  await label('spaceLabel','Jump');
+  for(const k of ['b','z','v'])await up(k);
+  assert.match(await text('trickInfo'),/moves/i);
+  await key('y');
+  await is('replay');
+  await key('Space');
+  const score=await text('score');
+  assert.match(await text('filmParts'),/Misty/);
+  await key('c');
+  await label('angleName','Side');
+  await key('End');
+  await key('Home');
+  await label('filmClock','0.00 s');
+  await key('ArrowRight');
+  assert.notEqual(await text('filmClock'),'0.00 s');
+  assert.equal(await text('score'),score);
+  await click('exitReplay');
+  await is('playing');
+  await key('p');
+  await is('paused');
+  await click('seeLast');
+  await is('replay');
+  await key('Escape');
+  await is('paused');
+  await click('pauseSettings');
+  await page.selectOption('#quality','Low');
+  await click('opt-lowMotion');
+  await click('saveOptions');
+  await key('t');
+  await label('previewName','Orbit');
+  await key('t');
+  await is('playing');
+  await key('r');
+  await is('playing');
+  await key('Escape');
+  await is('paused');
+  await click('quit');
+  await is('home');
+  assert.equal(await text('trailName'),'Big Air');
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')));
+  assert.deepEqual(saved.best,[12345,87,25,0]);
+  assert.equal(saved.quality,'Low');
+  await page.close();
+  console.log('✓ Laptop controls, old scores, course picker, trick previews, big combo, replay, pause and restart');
+}
+
+async function phone() {
+  const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+  const {text,is}=details(page);
+  await page.goto(url+'#big-air');
+  assert.equal(await text('trailName'),'Big Air');
+  await page.tap('#play');
+  await is('playing');
+  await page.tap('[data-hold=jump]');
+  await page.tap('[data-hold=wild]');
+  await page.waitForFunction(()=>document.getElementById('trickName').textContent==='Orbit');
+  await page.tap('[data-hold=jump]');
+  await page.waitForFunction(()=>document.querySelector('[data-hold=jump]').textContent==='Used');
+  await page.tap('#pause');
+  await is('paused');
+  await page.tap('#pauseBook');
+  await page.setViewportSize({width:844,height:390});
+  await page.tap('#bookPlay');
+  await is('playing');
+  const visible=await page.locator('[data-hold]').evaluateAll(buttons=>buttons.every(b=>{
+    const {left,right,bottom,top}=b.getBoundingClientRect();
+    return left>=0&&right<=innerWidth&&top>0&&bottom<=innerHeight;
+  }));
+  assert.equal(visible,true);
+  await page.close();
+  console.log('✓ Touch jump, wild trick, boost, pause, rotate and resume');
+}
+
+async function offline() {
+  const page=await browser.newPage({viewport:{width:1024,height:620},reducedMotion:'reduce'});
+  const {key,click,is,label}=details(page);
+  const requests=[];
+  page.on('request',r=>{if(!r.url().startsWith('data:'))requests.push(r.url().slice(0,120))});
+  await page.context().setOffline(true);
+  await page.setContent(readFileSync('dist/Powder-Rush.html','utf8'));
+  await is('home');
+  await key('t');
+  await label('previewName','Orbit');
+  await click('bookMotion');
+  await key('Escape');
+  await key('Enter');
+  await is('playing');
+  await key('Space');
+  await key('x');
+  await label('trickName','Backflip');
+  await key('Escape');
+  await is('paused');
+  assert.deepEqual(requests,[]);
+  await page.close();
+  console.log('✓ Standalone HTML, no network requests, reduced motion and backflip');
+}
+
+try {
+  await laptop();
+  await phone();
+  await offline();
+  assert.deepEqual(issues,[]);
+} finally {
+  site.close();
+  await browser.close();
+}

@@ -48,12 +48,27 @@ export function comboParts(a,live=false) {
   if(!parts.length)parts.push(({rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]);
   return parts;
 }
+// Keep the main rotation visible on the short in-run label. The replay
+// and scorecard preserve every entry, even when several tricks repeat.
+export function summary(parts) {
+  const names=[];
+  for(let i=0;i<parts.length;) {
+    const name=parts[i];
+    let count=1;
+    while(parts[i+count]===name)count++;
+    names.push((count===1?'':count+'× ')+name);
+    i+=count;
+  }
+  return names;
+}
 export function moveName(a,live=false) {
-  const parts=comboParts(a,live);
+  const parts=summary(comboParts(a,live));
   const all=parts.join(' + ');
-  if(all.length<=27)return all;
+  if(all.length<=29 || parts.length===2)return all;
   const last=parts[parts.length-1];
-  return (parts[0].length+last.length<=24?parts[0]+' + ':'')+last+' + '+(parts.length-(parts[0].length+last.length<=24?2:1))+' more';
+  const keepLast=parts[0].length+last.length<=21;
+  const head=keepLast?parts[0]+' + '+last:parts[0];
+  return head+' + '+(parts.length-(keepLast?2:1))+' more';
 }
 
 function rotate(r,turn,key,sign,duration,remaining,dt,held) {

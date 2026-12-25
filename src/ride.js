@@ -108,6 +108,8 @@ export class Ride {
     const spin = a.spin.count, flip = a.flip.count;
     const categories=Number(spin>0)+Number(flip>0)+Number(a.grabs.length>0)+Number(a.tricks.length>0);
     const n=a.combo;
+    const parts=comboParts(a);
+    const fullName=parts.join(' + ');
     const name=moveName(a);
     this.stats.spins+=spin;
     this.stats.flips+=flip;
@@ -116,7 +118,7 @@ export class Ride {
     this.stats.tricks+=n;
     this.stats.combo=Math.max(this.stats.combo,n);
     const clean = Math.abs(this.vx)<4.5 && !a.flip.duration && !a.spin.duration && !a.special;
-    const style = n>0 && name!==this.lastName;
+    const style = n>0 && fullName!==this.lastName;
     // A held key chains until the current landing. Release it to start
     // another trick on the next jump.
     if(spin)this.spent.spin=true;
@@ -142,9 +144,9 @@ export class Ride {
     this.air = null;
     this.emit('land', { clean, big: a.t > 1.4 });
     if (n || a.pop || a.kind === 'ramp' || a.kind === 'mega' || a.kind === 'xl' || a.hoop) {
-      this.award(name, base, { parts:comboParts(a), moves:n, style, clean, plain:!n && !a.hoop && !a.pop, ring: a.hoop, time: a.t, pop: a.pop });
+      this.award(name, base, { parts, moves:n, style, clean, plain:!n && !a.hoop && !a.pop, ring: a.hoop, time: a.t, pop: a.pop });
       this.gain(scale * (.035 + Math.min(4,n) * .043 + (style ? .04 : 0) + (a.hoop ? .05 : 0)));
-      this.lastName = name;
+      this.lastName = fullName;
     }
   }
   exitRail(pop) {

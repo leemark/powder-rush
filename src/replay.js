@@ -1,0 +1,175 @@
+import { FIXED } from './ride.js';
+import { clamp } from './course.js';
+import { rotationName, summary } from './tricks.js';
+
+// Record poses at the simulation rate so even a slow laptop can show every
+// rotation later. The two retained clips share their immutable samples.
+// No video, audio, keystrokes or persistent storage are involved.
+function sample(r) {
+  const {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air:a}=r;
+  const ramp=r.ramp?{...r.ramp}:null;
+  const air=a && {
+    t:a.t,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
+    spin:{...a.spin},flip:{...a.flip},
+    special:a.special,specialTime:a.specialTime,specialLength:a.specialLength,
+    boosted:a.boosted,combo:a.combo,move:a.move
+  };
+  return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,ramp,crash:0};
+}
+export class Highlights {
+  constructor() {
+    this.start=[];
+    this.flight=null;
+    this.last=this.best=null;
+    this.remaining=0;
+  }
+  event(name,e) {
+    if(name==='jump') {
+      this.flight=this.start;
+      this.start=[];
+      this.remaining=0;
+    } else if(name==='crash') {
+      this.start=[];
+      this.flight=null;
+      this.remaining=0;
+    } else if(name==='score' && e.moves && this.flight?.length) {
+      this.last={frames:this.flight,...e};
+      if(!this.best || this.last.pts>this.best.pts)this.best=this.last;
+      this.flight=null;
+      this.remaining=34;
+    }
+  }
+  record(r) {
+    if (r.crash || (r.finished && !this.remaining))return;
+    const frame=sample(r);
+    if(r.air && this.flight) {
+      this.flight.push(frame);
+    } else {
+      this.flight=null;
+      this.start.push(frame);
+      if(this.start.length>28)this.start.shift();
+      if(this.remaining>0) {
+        this.last.frames.push(frame);
+        this.remaining--;
+      }
+    }
+  }
+}
+
+const $=id=>document.getElementById(id);
+const angles=['Orbit','Side','Chase'];
+const speeds=[.25,.5,1];
+const speedNames=['¼×','½×','1×'];
+const label=(element,text)=>{if(element.textContent!==text)element.textContent=text};
+
+export class Replay {
+  constructor(mountain,clip,best,exit) {
+    this.mountain=mountain;
+    this.clip=clip;
+    this.side=clip.frames[0].x>0?-1:1;
+    this.exit=exit;
+    this.camera=mountain.settings.lowMotion?1:0;
+    this.speed=1;
+    this.time=0;
+    this.duration=(clip.frames.length-1)*FIXED;
+    this.scrub=$('timeline');
+    this.scrub.max=clip.frames.length-1;
+    this.scrub.oninput=()=>{
+      this.pause();
+      this.seek(this.scrub.valueAsNumber*FIXED);
+    };
+    $('filmName').textContent=best?'Best trick':'Last trick';
+    $('filmPoints').textContent='+'+clip.pts.toLocaleString('en-US');
+    $('filmParts').textContent=summary(clip.parts).join(' + ');
+    $('filmStats').textContent=clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air';
+    $('exitReplay').onclick=exit;
+    $('replayPlay').onclick=()=>this.toggle();
+    $('angle').onclick=()=>this.view();
+    $('rate').onclick=()=>this.rate();
+    this.mountain.beginReplay();
+    this.buttons();
+    this.seek(0);
+    this.play();
+    $('replayPlay').focus({preventScroll:true});
+  }
+  buttons() {
+    const title=this.playing?'Pause replay':'Play replay';
+    $('replayPlay').setAttribute('aria-label',title);
+    $('replayPlay').innerHTML=`<svg><use href="#i-${this.playing?'pause':'play'}"/></svg>`;
+    $('angleName').textContent=angles[this.camera];
+    $('rate').textContent=speedNames[this.speed];
+    $('rate').setAttribute('aria-label','Playback speed, '+speeds[this.speed]+' times');
+  }
+  seek(t) {
+    this.time=clamp(t,0,this.duration);
+    const i=Math.round(this.time/FIXED);
+    this.scrub.value=i;
+    this.scrub.style.setProperty('--progress',(this.time/this.duration*100)+'%');
+    this.scrub.setAttribute('aria-valuetext',this.time.toFixed(2)+' seconds');
+    const frame=this.clip.frames[i];
+    const a=frame.air;
+    let text='';
+    if(a) {
+      const rotations=rotationName(a,true);
+      text=[rotations,a.gripPose>.26?a.grip:'',a.special?.name].filter(Boolean).join(' + ');
+      if(!text)text=a.combo?'Landing':'Takeoff';
+    }
+    label($('filmMove'),text);
+    label($('filmClock'),this.time.toFixed(2)+' s');
+    this.mountain.renderReplay(frame,this.time/this.duration,this.camera,this.side);
+  }
+  view() {
+    this.camera=(this.camera+1)%angles.length;
+    this.buttons();
+    this.seek(this.time);
+  }
+  rate() {
+    this.speed=(this.speed+1)%speeds.length;
+    this.buttons();
+  }
+  play() {
+    if(this.playing)return;
+    if(this.time>=this.duration)this.time=0;
+    this.playing=true;
+    this.buttons();
+    let then=performance.now();
+    const loop=now=>{
+      if(!this.playing)return;
+      const t=this.time+clamp(now-then,0,100)*.001*speeds[this.speed];
+      then=now;
+      this.seek(t);
+      if(t>=this.duration)this.pause();
+      else this.raf=requestAnimationFrame(loop);
+    };
+    this.raf=requestAnimationFrame(loop);
+  }
+  pause() {
+    this.playing=false;
+    cancelAnimationFrame(this.raf);
+    this.buttons();
+  }
+  toggle() {if(this.playing)this.pause();else this.play()}
+  key(e) {
+    const code=e.code;
+    if(code==='Tab'||code==='Enter'||code==='NumpadEnter')return;
+    e.preventDefault();
+    if(code==='ArrowLeft'||code==='ArrowRight') {
+      this.pause();this.seek(this.time+(code==='ArrowLeft'?-.075:.075));
+      return;
+    }
+    if(e.repeat)return;
+    if(code==='Escape'||code==='KeyY')this.exit();
+    if(code==='Space'||code==='KeyP')this.toggle();
+    if(code==='KeyC')this.view();
+    if(code==='KeyS')this.rate();
+    if(code==='Home'||code==='End'){
+      this.pause();this.seek(code==='Home'?0:this.duration);
+    }
+  }
+  close() {
+    this.pause();
+    for(const id of ['exitReplay','replayPlay','angle','rate'])$(id).onclick=null;
+    this.scrub.oninput=null;
+    this.mountain.endReplay();
+  }
+}

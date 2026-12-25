@@ -95,8 +95,8 @@ export class Mountain {
     section.traverse(node=>{if(node.geometry)node.geometry.dispose()});
     this.sections.delete(i);
   }
-  track(c,s) {
-    const first=Math.floor((s-16)/SECTION),end=Math.floor((s+182)/SECTION);
+  track(c,s,replay=false) {
+    const first=Math.floor((s-(replay?143:16))/SECTION),end=Math.floor((s+(replay?150:182))/SECTION);
     for (const [idx] of this.sections) if (idx<first || idx>end) this.removeSection(idx);
     for (let idx=first;idx<=end;idx++)if(!this.sections.has(idx)){
       const section=buildSection(c,idx,this.materials);
@@ -128,17 +128,61 @@ export class Mountain {
     const height=1.99+Math.max(0,1.5-this.aspect)*.19;
     sky.repeat.set(width,height);
     sky.offset.set((1-width)*.5+clamp(heading*.105,-(1-width)*.48,(1-width)*.48),1-height-.131+(vertical+.397)*.63);
+    this.placeShadow(r,curve);
+  }
+  placeShadow(r,curve) {
+    const {course:c,s}=r;
+    const cx=c.center(s)+r.x;
     const h = r.air || r.rail ? c.bank(r.x,s) : r.h;
     this.shadow.position.set(cx-.12,c.slope(s)+h+.097,-s);
     const lateral=(c.bank(r.x+.5,s)-c.bank(r.x-.5,s));
     const gradient=c.floor(r.x,s+.5)-c.floor(r.x,s-.5)-lateral*Math.tan(curve);
     const normal=new THREE.Vector3(-lateral,1,gradient).normalize();
     this.shadow.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);
-    this.shadow.rotateZ(-heading-.37+r.turn*.77);
+    this.shadow.rotateZ(-curve-.37+r.turn*.77);
     this.shadow.material.opacity=.61-clamp((r.h-h)*.044,0,.31);
     this.shadow.visible=!r.ramp;
     const size=1+clamp((r.h-h)*.04,0,.4);
     this.shadow.scale.set(size,size,1);
+  }
+  // Replays borrow the mountain and its textures. Hide transient objects
+  // from the live run while the user views a different part of the trail.
+  beginReplay() {
+    const {tilt,rise,lean,slide}=this.rider;
+    this.riderState={tilt,rise,lean,slide};
+    const hidden=[this.spray.track,this.spray.puffs,this.collect.glow,this.collect.tokens,
+      ...this.collect.hoops,...this.trails.sides.map(item=>item.mesh)];
+    this.filmHidden=hidden.filter(node=>node.visible);
+    for(const node of this.filmHidden)node.visible=false;
+  }
+  endReplay() {
+    for(const node of this.filmHidden)node.visible=true;
+    Object.assign(this.rider,this.riderState);
+    this.filmHidden=this.riderState=null;
+  }
+  renderReplay(r,t,angle,side) {
+    const {course:c,s}=r;
+    this.track(c,s,true);
+    const curve=Math.atan((c.center(s+2)-c.center(s-2))*.25);
+    this.placeShadow(r,curve);
+    // A large dt resolves the pose from the recorded sample alone, so the
+    // scrubber looks the same moving forward and backward.
+    this.rider.update(r,2);
+    const camera=this.camera;
+    const spin=angle===0?(.68+3.22*t)*side:angle===1?1.24*side:.12;
+    const direction=spin-curve;
+    const d=(angle===2?5.5:5.1)*Math.max(1,.79/this.aspect);
+    const x=c.center(s)+r.x,y=c.slope(s)+r.h+.85;
+    const height=angle===2?2.52:.7+.78*Math.cos(spin);
+    camera.position.set(x+Math.sin(direction)*d,y+height,-s+Math.cos(direction)*d);
+    camera.lookAt(x,y-.06,-s);
+    camera.fov=angle===2?51:47;
+    camera.updateProjectionMatrix();
+    const width=clamp(this.aspect*.42,.26,.87);
+    const h=angle===2?1.85:1.3;
+    this.sky.repeat.set(width,h);
+    this.sky.offset.set((1-width)*(.5-.43*Math.sin(direction)),1-h-.095);
+    this.renderer.render(this.scene,camera);
   }
   event(r,name,e) {
     const fx=this.spray;
