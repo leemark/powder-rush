@@ -8,8 +8,12 @@ const top=Math.PI*.5;
 // above the rim so it can be exchanged between speed and elevation without
 // accumulating numerical energy loss over a long session.
 export class Halfpipe {
-  constructor(walls) {
-    this.walls=walls;
+  constructor(course) {
+    this.walls=course.walls;
+    this.centers=course.centers;
+    this.lane=Math.floor(this.centers.length/2);
+    this.visited=new Set([this.lane]);
+    this.transfers=this.doubles=0;
     this.hits=0;
     this.q=0;
     this.angle=0;
@@ -27,6 +31,12 @@ export class Halfpipe {
     this.lastDirection=0;
     this.buffered=0;
   }
+  get offset() {return this.centers[this.lane]}
+  get multi() {return this.centers.length>1}
+  hasLane(steps=1) {
+    const to=this.lane+steps*this.direction;
+    return !!this.direction && to>=0 && to<this.centers.length;
+  }
   get ending() {return this.hits>=this.walls}
   get sweetSpot() {return this.q*this.direction>=popLine}
   get endless() {return this.walls===Infinity}
@@ -35,14 +45,63 @@ export class Halfpipe {
   }
   steer(r,side) {
     if(!side || this.ending)return;
-    // A short tap just before landing still pumps the next crossing.
-    if(r.air && side===-this.direction && r.remainingAir<.46)this.buffered=side;
+    if(r.air){
+      // A fresh tap on the way up can commit a transfer, or extend
+      // one that's underway. On the way down buffer the next pump.
+      if(this.multi && side===this.direction)this.transfer(r);
+      const next=r.air.transfer?this.direction:-this.direction;
+      if(side===next && r.remainingAir<.46)this.buffered=side;
+      return;
+    }
     if(!this.direction)this.direction=side;
-    if(!r.air && side===this.direction && !this.pumped) {
+    if(side===this.direction && !this.pumped) {
       this.pumped=true;
       this.pumps++;
       this.addEnergy(3.35);
       r.emit('pump',{side});
+    }
+  }
+  // Return how many gaps this input would clear. Reserve enough time to
+  // turn onto the receiving wall without snapping sideways at the lip.
+  transferOption(r) {
+    const a=r.air;
+    if(!this.multi || !a || r.vh<0 || !this.hasLane())return 0;
+    if(!a.transfer)return r.remainingAir>=.88?1:0;
+    if(a.transfer.steps===1 && this.hasLane(2) && a.skipReady && r.remainingAir>=2.2)return 2;
+    return 0;
+  }
+  transfer(r) {
+    const steps=this.transferOption(r);
+    if(!steps)return;
+    const from=this.lane, to=from+steps*this.direction;
+    const target=this.centers[to]-this.direction*PIPE.rim;
+    const distance=Math.abs(target-(this.offset+this.direction*PIPE.rim));
+    r.air.transfer={steps,from,to,target,distance};
+    r.emit('transfer',r.air.transfer);
+  }
+  flyAcross(r,dt) {
+    const {target}=r.air.transfer;
+    const left=r.remainingAir;
+    if(left<=dt || Math.abs(target-r.x)<1e-8){
+      r.x=target;r.vx=0;
+      return;
+    }
+    // Take a step along a cubic Hermite arc using the current velocity
+    // and zero lateral speed at touchdown. Recomputing time-to-lip makes
+    // boosts and a change of target continuous in both position and speed.
+    const u=dt/left;
+    const delta=target-r.x;
+    const v=r.vx;
+    if(Math.abs(v)*left>3*Math.abs(delta)) {
+      // Boosting very late can leave a long flight and little distance.
+      // Ease out monotonically so we never overshoot and turn back.
+      const power=v*left/delta;
+      const decay=(1-u)**(power-1);
+      r.x+=delta*(1-(1-u)*decay);
+      r.vx*=decay;
+    } else {
+      r.x+=delta*ease(u)+v*dt*(1-u)**2;
+      r.vx=(1-u)*(6*u*delta/left+v*(1-3*u));
     }
   }
   // Early presses give a small pop. Tapping again above the blue line
@@ -80,7 +139,7 @@ export class Halfpipe {
     }
     const {x,h,angle}=pipeProfile(this.q);
     this.angle=angle;
-    r.x=x;
+    r.x=this.offset+x;
     r.h=h;
     r.vx=dir*this.speed*Math.cos(angle);
     r.vh=dir*this.speed*Math.sin(angle);
@@ -99,10 +158,12 @@ export class Halfpipe {
     r.air.wall=dir;
     r.air.perfect=this.pop===2;
     r.air.pumped=this.pumped;
+    if(this.multi && side===dir)this.transfer(r);
   }
   inAir(r,k,dt,realDt,g) {
     const a=r.air;
     const dir=this.direction;
+    if(a.transfer)this.flyAcross(r,dt);
     r.h+=r.vh*dt-g*dt*dt*.5;
     r.vh-=g*dt;
     this.height=Math.max(0,r.h-radius);
@@ -110,20 +171,34 @@ export class Halfpipe {
     this.highest=Math.max(this.highest,this.peak);
     this.crouch=damp(this.crouch,0,12,dt);
     const remaining=r.remainingAir;
+    // Once a launch qualifies, leave enough time to react. Otherwise a
+    // borderline pop and boost can flash the skip cue for just one frame.
+    if(a.transfer?.steps===1 && a.t>.08 && remaining>=2.65)a.skipReady=true;
     // Bring the board off the vertical wall, make the turn in midair,
     // and align its edge for the return in the last fraction of a second.
+    const landingSide=a.transfer?-dir:dir;
     const flatness=ease(clamp(Math.min(a.t,remaining)/.36,0,1));
-    this.angle=dir*top*(1-flatness);
-    r.turn=damp(r.turn,dir*.75*clamp(r.vh/7,-1,1),11,realDt);
+    this.angle=(a.t<remaining?dir:landingSide)*top*(1-flatness);
+    // A last-second boost can interrupt an almost vertical landing.
+    // Unwind the bank over the new ascent instead of snapping level.
+    if(a.recoveryAngle)this.angle+=a.recoveryAngle*(1-ease(clamp((a.t-a.kickTime)/.36,0,1)));
+    const steer=a.transfer ? .58+Math.min(.36,Math.abs(r.vx)/80) : .75*clamp(r.vh/7,-1,1);
+    r.turn=damp(r.turn,dir*steer,11,realDt);
     updateTricks(r,k,realDt);
     if(r.h>radius)return;
     r.h=radius;
-    this.angle=dir*top;
+    if(a.transfer){
+      this.lane=a.transfer.to;
+      this.q=landingSide*arc;
+      r.x=a.transfer.target;
+      r.vx=0;
+    }
+    this.angle=landingSide*top;
     this.height=0;
     this.lastPeak=this.peak;
     this.hits++;
     r.land();
-    this.direction=-dir;
+    this.direction=-landingSide;
     this.pumped=false;
     this.pop=0;
     this.speed=Math.sqrt(2*g*this.energy);
@@ -139,16 +214,26 @@ export class Halfpipe {
       this.streak=this.moves=this.points=0;
       r.chain=r.combo=0;
     }
-    this.lastDirection=a.wall;
+    this.lastDirection=a.transfer?-a.wall:a.wall;
+    let transferBonus=0, complete=false;
+    if(a.transfer){
+      this.transfers++;
+      const double=a.transfer.steps===2;
+      if(double)this.doubles++;
+      const fresh=!this.visited.has(this.lane);
+      this.visited.add(this.lane);
+      complete=fresh && this.visited.size===this.centers.length;
+      transferBonus=(double?2100:660)+(fresh?500:0)+(complete?4500:0);
+    }
     // Recover vertical momentum on the return. Air boosts add a little
     // permanent lift too. Skill takes the player higher than coasting.
-    this.addEnergy(.55+(a.combo?1.45:0)+(clean && style ? .85 : 0)+(a.boosted ? .9 : 0));
+    this.addEnergy(.55+(a.transfer?1.1:0)+(a.combo?1.45:0)+(clean && style ? .85 : 0)+(a.boosted ? .9 : 0));
     const above=Math.round(this.peak*10)/10;
     return {
-      count:this.streak, moves:this.moves, above,
+      count:this.streak, moves:this.moves, above, transfer:a.transfer, complete,
       perfect:a.perfect,pumped:a.pumped,side:a.wall,
       scale:1+(a.pumped ? .14 : 0)+(a.perfect ? .16 : 0),
-      bonus:Math.round(above*12+(a.perfect?340:a.pop?90:0)+(a.pumped?140:0)+(a.alley?330:0))
+      bonus:Math.round(transferBonus+above*12+(a.perfect?340:a.pop?90:0)+(a.pumped?140:0)+(a.alley?330:0))
     };
   }
   step(r,k,dt,realDt,g) {

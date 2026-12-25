@@ -5,8 +5,9 @@ import { Ride, FIXED } from '../src/ride.js';
 import { Highlights } from '../src/replay.js';
 
 const pipeIndex=trails.findIndex(c=>c.pipe);
-function setup(endless=false,record=false) {
-  const course=makeCourse(pipeIndex);
+const cityIndex=trails.findIndex(c=>c.id==='pipe-city');
+function setup(endless=false,record=false,index=pipeIndex) {
+  const course=makeCourse(index);
   if(endless)course.walls=Infinity;
   const scores=[], events=[], clips=record?new Highlights():null;
   const r=new Ride(course,(name,e)=>{
@@ -223,4 +224,169 @@ test('an uphill spin earns one alley-oop on either side even when it repeats',()
     until(()=>p.hits===2,{spin:true,[direction]:true});
     assert.ok(!scores[1].parts.includes('Alley-oop'));
   }
+});
+
+const city=(endless=false,record=false)=>setup(endless,record,cityIndex);
+
+test('Pipe City has five identical snow profiles separated by recessed 20 m gaps',()=>{
+  const {course:c,p}=city();
+  assert.equal(p.walls,20);
+  assert.equal(p.lane,2);
+  assert.deepEqual(c.centers,[-144,-72,0,72,144]);
+  for(const x of c.centers){
+    for(let i=-100;i<=100;i++){
+      const point=pipeProfile(i*PIPE.arc/100);
+      assert.ok(Math.abs(c.bank(x+point.x)-point.h)<1e-6);
+    }
+    if(x===c.centers.at(-1))continue;
+    assert.ok(c.bank(x+c.spacing/2)<PIPE.radius);
+    assert.equal(c.spacing-2*PIPE.rim,20);
+  }
+});
+
+test('hold through takeoff to transfer, release to stay, or tap while rising to change lanes',()=>{
+  for(const [side,dir] of [['left',-1],['right',1]]){
+    const {p,r,until,scores}=city();
+    r.press(side);
+    until(()=>r.air,{[side]:true});
+    assert.equal(r.air.transfer.to,2+dir);
+    assert.equal(r.air.transfer.distance,20);
+    assert.equal(p.lane,2,'the new pipe counts only after landing');
+    until(()=>p.hits===1);
+    assert.equal(p.direction,dir);
+    assert.equal(p.q,-dir*PIPE.arc);
+    assert.equal(r.x,p.offset-dir*PIPE.rim);
+    assert.equal(r.vx,0);
+    assert.ok(r.vh<0 && r.h===PIPE.radius);
+    assert.equal(scores[0].moves,1);
+    assert.deepEqual(scores[0].parts,['Transfer']);
+    assert.equal(r.combo,1);
+    assert.equal(p.transfers,1);
+    until(()=>r.air && r.air.t>.35);
+    assert.equal(r.air.transfer,undefined);
+    assert.equal(p.transferOption(r),1);
+    r.press(side);
+    until(()=>p.hits===2);
+    assert.equal(p.lane,2+2*dir);
+    assert.equal(p.streak,2);
+    assert.equal(p.transfers,2);
+    // The outermost wall safely turns the player back into the park.
+    until(()=>r.air,{[side]:true});
+    r.press(side);
+    assert.equal(p.transferOption(r),0);
+    assert.equal(r.air.transfer,undefined);
+    until(()=>p.hits===3,wild);
+    assert.equal(p.streak,3);
+    assert.equal(p.direction,-dir);
+    assert.equal(p.lane,2+2*dir);
+    // A regular wall air is still available beside a valid gap.
+    const reverse=side==='left'?'right':'left';
+    r.press(reverse);
+    until(()=>r.air && r.vh<0);
+    r.press(reverse);
+    until(()=>p.hits===4,{spin:true});
+    assert.equal(p.streak,4);
+    assert.equal(p.transfers,2);
+    assert.equal(p.lane,2+2*dir);
+  }
+});
+
+test('a single 20-wall combo can cross every pipe with a one-time park bonus',()=>{
+  const {p,r,until,scores,events}=city();
+  until(()=>r.finished,fullSend);
+  assert.equal(p.streak,20);
+  assert.equal(p.bestMoves,r.stats.tricks);
+  assert.equal(p.transfers,16);
+  assert.equal(p.doubles,0,'held keys must not trigger skips');
+  assert.equal(p.visited.size,5);
+  const all=scores.filter(e=>e.wall.complete);
+  assert.equal(all.length,1);
+  assert.ok(all[0].wall.bonus>=4500);
+  assert.ok(scores.every((e,i)=>e.wall.count===i+1));
+  assert.equal(p.bestPoints,scores.reduce((n,e)=>n+e.pts,0));
+  assert.equal(events.filter(n=>n==='finish').length,1);
+  assert.equal(r.combo,10);
+  assert.equal(rankFor(r.course,r.score),3);
+  assert.ok(Math.abs(r.x-p.offset)<=1);
+});
+
+test('a double transfer clears the middle pipe without a false landing or visit',()=>{
+  for(const dir of [1,-1]){
+    const {p,r,tick,until,scores,clips}=city(false,true);
+    const side=dir<0?'left':'right';
+    // Build height inside the starting pipe before committing to a transfer.
+    r.press(dir<0?'right':'left');
+    until(()=>p.hits===3,wild);
+    assert.equal(p.direction,dir);
+    until(()=>p.transferOption(r)===2,fullSend);
+    assert.equal(p.visited.size,1);
+    const start=r.x;
+    r.press(side);
+    r.press(side);
+    assert.equal(r.x,start);
+    assert.equal(r.air.transfer.distance,92);
+    assert.equal(r.air.transfer.steps,2);
+    assert.equal(p.transferOption(r),0);
+    while(r.air){
+      const old=r.x;
+      tick(wild);
+      assert.ok(dir*(r.x-old)>=0 && Math.abs(r.x-old)<.5);
+      assert.ok(r.h>=PIPE.radius);
+      if(r.air)assert.equal(p.lane,2);
+    }
+    assert.equal(p.hits,4);
+    assert.equal(p.transfers,1);
+    assert.equal(p.doubles,1);
+    assert.deepEqual([...p.visited],[2,2+2*dir]);
+    assert.equal(p.streak,4);
+    assert.equal(scores.length,4);
+    assert.ok(scores.at(-1).parts.includes('Double transfer'));
+    until(()=>!clips.remaining);
+    const {frames,wall}=clips.last;
+    assert.equal(wall.transfer.distance,92);
+    assert.equal(frames[0].pipe.lane,2);
+    assert.equal(frames.at(-1).pipe.lane,p.lane);
+    assert.ok(frames.some(f=>f.air?.transfer?.steps===1));
+    assert.ok(frames.some(f=>f.air?.transfer?.steps===2));
+    assert.equal(wall.side,dir);
+    assert.ok(frames.findLast(f=>f.air).pipe.angle*dir<0);
+  }
+});
+
+test('a borderline skip gives the player time to react after a perfect pop and boost',()=>{
+  const {p,r,until}=city();
+  until(()=>p.sweetSpot,steer);
+  r.press('jump');
+  until(()=>r.air && r.air.t>=.1,steer);
+  r.press('jump');
+  until(()=>p.transferOption(r)===2,steer,1);
+  const prompt=r.time;
+  until(()=>r.time-prompt>=.45,steer);
+  assert.equal(p.transferOption(r),2);
+  r.press('right');
+  until(()=>p.hits===1);
+  assert.equal(p.lane,4);
+  assert.equal(p.doubles,1);
+});
+
+test('late boosts on double transfers never overshoot, even deep into an endless combo',()=>{
+  const {r,p,tick}=city(true);
+  while(p.hits<32 && r.time<350) {
+    if(r.air && !r.air.boosted && r.remainingAir<.105)r.press('jump');
+    if(p.transferOption(r)===2)r.press(p.direction>0?'right':'left');
+    const t=r.air?.transfer,prev=r.x,dir=p.direction,bank=p.angle;
+    tick({...steer(p),...wild});
+    assert.ok(Number.isFinite(r.vx+r.x+r.h+r.score));
+    assert.ok(Math.abs(p.angle-bank)<.06,'bank changes continuously through a late boost');
+    if(t){
+      assert.ok(dir*(t.target-r.x)>=-1e-8 && dir*(r.x-prev)>=-1e-8);
+      assert.ok(Math.abs(prev-r.x)<.5);
+      if(!r.air)assert.equal(r.x,t.target);
+    }
+  }
+  assert.equal(p.hits,32);
+  assert.equal(r.stats.boosts,32);
+  assert.equal(p.streak,32);
+  assert.ok(p.doubles>10 && !r.finished);
+  assert.equal(city().p.walls,20);
 });

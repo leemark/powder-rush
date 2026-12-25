@@ -112,6 +112,9 @@ export class Sound {
       case 'ui': this.beep(590,850,.09,.096,0,'triangle');break;
       case 'go': this.swish(250,4900,.42,.29);this.beep(127,560,.32,.13,0,'triangle');break;
       case 'pump': this.swish(170,1400,.38,.23);this.beep(112,250,.24,.086,0,'triangle');break;
+      case 'transfer':
+        this.swish(320,info.steps===2?6100:3100,.68,.22);
+        this.beep(165,info.steps===2?1430:880,.39,.072,.06,'triangle');break;
       case 'pipePop':
         this.swish(530,3700,.25,.23);
         this.beep(320,info.perfect?1300:650,.22,.085,0,'triangle');

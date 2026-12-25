@@ -32,6 +32,8 @@ export class SoftwareRenderer {
     this.indexed=new WeakMap();
     this.info={render:{calls:0,triangles:0,frame:0}};
     this.translucent=[];
+    this.frustum=new THREE.Frustum();
+    this.bounds=new THREE.Box3();
     this.draw=node=>{
       if(!node.isMesh) return;
       if(node.isInstancedMesh) {
@@ -64,6 +66,7 @@ export class SoftwareRenderer {
     }
     const x=clamp(Math.round(sw*map.offset.x),0,sw-w);
     const y=Math.round(sh*(1-map.offset.y-map.repeat.y));
+    this.skyStart=x+y*sw;
     const bottom=Math.min(h,sh-y);
     for(let row=0;row<bottom;row++) {
       const start=x+Math.max(0,row+y)*sw;
@@ -71,11 +74,34 @@ export class SoftwareRenderer {
     }
     this.buffer.fill(packed(this.fr,this.fg,this.fb),bottom*w);
   }
+  // Match the WebGL skyline fade. Use the shared depth buffer to blend
+  // only the visible surface, and leave airborne snow spray in front.
+  horizon(near,far){
+    const {width:w,height:h,buffer,depth,focal,sw,sh,skyData,skyStart}=this;
+    const maxZ=Math.hypot(1,.5*w/focal,.5*h/focal)/near;
+    for(let y=0;y<h;y++){
+      const row=skyStart+y*sw;
+      if(row<0 || row+w>sw*sh)continue;
+      const dy=1+((y-h*.5)/focal)**2;
+      for(let x=0,i=w*y;x<w;x++,i++){
+        const z=depth[i];
+        if(!z || z>=maxZ)continue;
+        const d=Math.sqrt(dy+((x-w*.5)/focal)**2)/z;
+        if(d<=near)continue;
+        const sky=skyData[row+x];
+        if(d>=far){buffer[i]=sky;continue}
+        const t=(d-near)/(far-near);
+        const f=Math.round(256*t*t*(3-2*t)),p=buffer[i];
+        buffer[i]=packed(mix8(p&255,sky&255,f),mix8((p>>8)&255,(sky>>8)&255,f),mix8((p>>16)&255,(sky>>16)&255,f));
+      }
+    }
+  }
   render(scene,camera) {
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
     this.info.render.frame++;this.info.render.calls=0;this.info.render.triangles=0;
     this.camera=camera;
+    this.frustum.setFromProjectionMatrix(temp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     this.focal=camera.projectionMatrix.elements[5]*.5*this.height;
     this.fr=srgb(scene.fog.color.r);this.fg=srgb(scene.fog.color.g);this.fb=srgb(scene.fog.color.b);
     this.near=scene.fog.near;this.span=scene.fog.far-scene.fog.near;
@@ -83,12 +109,21 @@ export class SoftwareRenderer {
     this.depth.fill(0);
     const key=scene.children.find(n=>n.isDirectionalLight);
     viewLight.copy(key.position).normalize().transformDirection(camera.matrixWorldInverse);
+    const range=scene.userData.horizon;
     this.translucent.length=0;
     scene.traverseVisible(node=>{
-      if(!node.isMesh)return;
+      if(!node.isMesh || (node.frustumCulled && !this.frustum.intersectsObject(node)))return;
+      // The outer pipe sections include long, thin strips of hillside.
+      // Their spheres can fill the view even with every vertex offscreen.
+      if(range && node.frustumCulled && !node.isInstancedMesh && node.geometry.attributes.position.count>600){
+        if(!node.geometry.boundingBox)node.geometry.computeBoundingBox();
+        const box=this.bounds.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld);
+        if(box.distanceToPoint(camera.position)>range.y || !this.frustum.intersectsBox(box))return;
+      }
       if(node.material.transparent)this.translucent.push(node);
       else this.draw(node);
     });
+    if(range)this.horizon(range.x,range.y);
     for(const node of this.translucent)this.draw(node);
     this.ctx.putImageData(this.image,0,0);
   }
@@ -171,6 +206,7 @@ export class SoftwareRenderer {
       this.red=red;this.green=green;this.blue=blue;
       this.fill=packed(red,green,blue);
       this.useTex=!!this.texture && (!this.snow||dist<53);
+      this.texFog=this.useTex && !this.snow?fog:0;
       if (crossing) {
         const points=[[ax,ay,az,uv?.[j]||0,uv?.[j+1]||0],[bx,by,bz,uv?.[j+2]||0,uv?.[j+3]||0],
           [cx,cy,cz,uv?.[j+4]||0,uv?.[j+5]||0]];
@@ -214,6 +250,8 @@ export class SoftwareRenderer {
     const w=this.width;
     let dux=0,dvx=0,duy=0,dvy=0;
     const tex=this.useTex?this.texture:null;
+    // Texture colour modulates the surface, never the distant mist.
+    const fr=this.fr*this.texFog,fg=this.fg*this.texFog,fb=this.fb*this.texFog;
     if(tex) {
       dux=((u1-u0)*dy2-(u2-u0)*dy1)/area;
       dvx=((v1-v0)*dy2-(v2-v0)*dy1)/area;
@@ -270,7 +308,8 @@ export class SoftwareRenderer {
             const sample=tex[ty*tw+tx];
             alpha=sample>>>24;
             if(!alpha||alpha<alphaTest)continue;
-            out=packed(((sample&255)*r/255)|0,(((sample>>8)&255)*g/255)|0,(((sample>>16)&255)*b/255)|0);
+            out=packed(((sample&255)*(r-fr)/255+fr)|0,(((sample>>8)&255)*(g-fg)/255+fg)|0,
+              (((sample>>16)&255)*(b-fb)/255+fb)|0);
           }
           if(opacity!==1 || alpha!==255) {
             const p=buf[i],a=alpha*opacity|0;

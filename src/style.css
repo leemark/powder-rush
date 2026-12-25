@@ -550,14 +550,20 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 }
 
 /* Halfpipe */
-#quickPipe {
+#quickPipes{
   position:absolute;right:var(--edge);bottom:calc(var(--top) + clamp(65px,9vh,100px) + 1.7vh);
-  min-height:0;height:clamp(40px,5.62vh,70px);width:auto;padding:0 1.02em;
-  --fill:#5af5ff;--color:var(--ink);--shadow:#041839;--drop:3px;
-  font-size:clamp(18px,2.6vh,34px)
+  display:flex;gap:.58em;width:clamp(303px,24vw,454px);height:clamp(40px,5.62vh,70px);
+  font-size:clamp(17px,min(2.64vh,1.49vw),31px)
 }
-#quickPipe svg {width:1.36em;height:1.15em;stroke-width:2.7}
-#quickPipe:hover:before{--fill:#aaffff}
+#quickPipes .slab{min-height:0;height:100%;font-size:inherit;gap:.39em;
+  --fill:#5af5ff;--color:var(--ink);--shadow:#041839;--drop:3px}
+#quickPipes svg{width:1.36em;height:1.15em;stroke-width:2.7}
+#quickPipes #quickCity{--fill:#fff}
+#quickPipes .slab:hover:before{--fill:var(--yellow)}
+[data-trail="5"] .trailmeta i{background:#ff7029;box-shadow:-.32em 0 #14e3e2,.32em 0 #ff3f91;margin:0 .29em}
+[data-trail="5"] #trailIcon{color:#ff8b48;stroke-width:2.7}
+.cityStats{font:italic 800 1.1em/1 Race;margin:-.14em 0 .95em;color:#7af7ff}
+@media(max-aspect-ratio:6/5){#quickPipes{width:34vw;font-size:1.84vw}}
 [data-trail="4"] .trailmeta i{background:transparent;width:.86em;height:.64em;border:2px solid #38f5ff;border-top:none;border-radius:0 0 90% 90%}
 [data-trail="4"] #trailIcon{color:#40ecff;stroke-width:2.6}
 .trailActions {display:flex;justify-content:center;gap:1em;margin:1.44em auto 0}
@@ -565,7 +571,13 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 #panel[data-mode="trails"] .choice{min-height:clamp(54px,8.7vh,101px);padding:.56em .95em}
 #panel[data-mode="trails"] .medals{margin:.72em auto}
 #panel[data-mode="trails"] .courses{margin:1.12em 0;gap:.5em}
-#panel[data-mode="trails"] .choice:last-child img{object-position:center 46%}
+#panel[data-mode="trails"] .choice:nth-last-child(-n+2) img{object-position:center 43%}
+@media(min-width:570px){
+  #panel[data-mode="trails"] .courses{grid-template-columns:1fr 1fr;gap:.75em}
+  #panel[data-mode="trails"] .choice{min-height:clamp(85px,13.5vh,140px);align-items:flex-end}
+  #panel[data-mode="trails"] .choice:before{background:linear-gradient(15deg,#031941ee 5%,#03194152 55%,transparent)}
+  #panel[data-mode="trails"] .choice svg{align-self:flex-start}
+}
 #hud.pipe #chain em{display:none}
 #distance.endless .progress,#distance.endless svg:last-of-type{display:none}
 #distance.endless #distanceText{position:static;white-space:nowrap;font-size:1.05em}
@@ -575,8 +587,21 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 #pipeHeight,#pipeCombo{display:flex;align-items:center;justify-content:space-between;background:var(--glass);
   border-radius:.36em;gap:.85em;padding:.4em .85em .46em;box-shadow:0 2px 0 #08143690}
 #pipeHeight{min-width:10.25em}
-#pipeHeight svg{width:4.2em;height:3.42em}
+#soloMap{width:4.2em;height:3.42em}
 #pipeHeight>div{text-align:right;color:#ceddff}
+#cityMap{display:grid;justify-items:center;gap:.05em}
+#cityMap svg{width:9.72em;height:3.03em;overflow:visible}
+#cityRoute{font-size:.94em;color:#fff;white-space:nowrap}
+#cityMap path{stroke-width:4;opacity:.66}
+#cityMap .visited path{opacity:1}
+#cityMap text{font:italic 900 18px Race;text-anchor:middle;stroke:none;fill:#abbdd6}
+#cityMap .visited text{fill:white}
+#cityMap .active text{fill:var(--yellow)}
+#cityMap .active path{stroke-width:5.5;opacity:1}
+#cityMap .target path{stroke:var(--yellow)}
+#cityMap .target text{fill:var(--yellow)}
+#cityMap .tick{opacity:0}
+#cityMap .visited .tick{stroke:#6effd9;opacity:1;stroke-width:2.55}
 #heightLabel{display:block;color:#a2ecff;font-size:.88em}
 #heightValue{font:italic 900 2.25em/.92 Race;color:white;letter-spacing:0}
 #pipeCombo{padding:.47em .83em;gap:.6em;letter-spacing:.024em;font-size:1.07em;white-space:nowrap}
@@ -588,6 +613,7 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   font:italic 900 clamp(18px,2.82vh,35px)/1 Race,sans-serif;letter-spacing:.022em;white-space:nowrap}
 #pumpCue kbd{background:var(--yellow);color:var(--ink);font-size:.78em;box-shadow:0 2px 0 #dc9709;
   min-width:1.7em;height:1.63em;padding:0 .38em;border:none;border-radius:4px}
+#pumpCue[data-cue=skip]{background:#371887;box-shadow:0 2px 0 #110d29,0 0 0 2px #5af5ff}
 #pumpCue[data-cue=left] kbd{background:#4af8ff;box-shadow:0 2px 0 #049fb5}
 #pumpCue[data-cue=right] kbd{background:#ff4690;color:white;box-shadow:0 2px 0 #b8106d}
 #pumpCue[data-cue=pop]{background:var(--yellow);color:var(--ink)}
@@ -596,43 +622,51 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 #touch button.aim{background:#007fe4;border-color:#6ff7ff}
 @media(orientation:landscape) and (max-height:670px) {
   #panel[data-mode="trails"] .courses{grid-template-columns:1fr 1fr;margin:.87em 0}
-  #panel[data-mode="trails"] .choice:last-child{grid-column:span 2}
+  #panel[data-mode="trails"] .choice{min-height:clamp(54px,10vh,75px)}
   #panel[data-mode="trails"] .choice span{font-size:1.44em}
   #panel[data-mode="trails"] .paper{--pad:19px}
   #panel[data-mode="trails"] .trailActions{margin-top:1em}
 }
 @media(orientation:portrait){
-  #quickPipe{right:auto;left:7%;width:86%;height:5.68vh;bottom:calc(max(4.1vh,env(safe-area-inset-bottom)) + 9.8vh);font-size:min(4.72vw,2.5vh)}
+  #quickPipes{right:auto;left:7%;width:86%;height:5.68vh;bottom:calc(max(4.1vh,env(safe-area-inset-bottom)) + 9.8vh);font-size:min(4.72vw,2.5vh)}
   #pipeHud{top:auto;bottom:max(19.6vh,140px);font-size:clamp(11px,2.8vw,17px);right:4vw}
   #pipeHeight{min-width:8.9em;gap:.5em;padding:.32em .66em}
-  #pipeHeight svg{width:3.52em;height:2.9em}
+  #soloMap{width:3.52em;height:2.9em}
   #pipeCombo{font-size:1em;padding:.48em .62em;gap:.47em}
   #pumpCue{font-size:min(4.15vw,2.42vh);bottom:auto;top:35%}
   #hud.pipe #speedBlock{bottom:max(20.2vh,143px)}
   #hud.pipe #pickup{top:65%;left:71%}
   #hud.pipe #distanceText{font-size:min(3.9vw,1.85vh)}
-  #panel[data-mode="trails"] .choice{min-height:clamp(48px,9vh,92px)}
+  #panel[data-mode="trails"] .choice{min-height:clamp(45px,8.28vh,92px)}
 }
 @media(pointer:coarse) and (orientation:landscape){
   #pumpCue{bottom:calc(5vh + 65px)}
 }
 @media(orientation:landscape) and (max-height:600px){
-  #quickPipe{bottom:20vh;height:9.3vh;font-size:4.2vh}
+  #quickPipes{bottom:20vh;height:9.3vh;font-size:min(4.02vh,2.52vw);width:58vh;max-width:43vw}
   #pipeHud{top:calc(var(--top) + 44px);font-size:clamp(9px,2.83vh,14px)}
   #pumpCue{bottom:14vh;font-size:3.69vh}
   #hud.pipe #pickup{left:72%;top:58%}
   #pipeHeight{gap:.48em;padding:.22em .68em}
-  #pipeHeight svg{width:3.67em}
+  #soloMap{width:3.67em}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:600px){
   #pumpCue{left:44%;bottom:13vh}
 }
 @media(orientation:portrait) and (max-height:680px) {
   #actions{top:60%;gap:1.36vh}
-  #quickPipe{height:5.45vh}
+  #quickPipes{height:5.45vh}
   #pipeHud{bottom:125px}
+  #hud.city #pipeHud{font-size:10px}
   #pumpCue{top:36%}
   #hud.pipe #speedBlock{bottom:129px}
+}
+@media(orientation:portrait) and (max-height:605px){
+  #panel[data-mode="trails"] .paper{--pad:16px}
+  #panel[data-mode="trails"] .choice{min-height:40px;padding:.3em .8em}
+  #panel[data-mode="trails"] .courses{margin:.7em 0}
+  #panel[data-mode="trails"] .trailActions{margin-top:.86em}
+  #panel[data-mode="trails"] .slab{height:40px;min-height:40px}
 }
 #pipeCombo.linked{animation:linkGlow .58s ease-out}
 @keyframes linkGlow{

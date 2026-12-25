@@ -10,7 +10,7 @@ const media = key => window.embeddedMedia?.[key] || 'media/' + key;
 const icon = key => '<svg aria-hidden="true"><use href="#i-' + key + '"/></svg>';
 const hasTouch = window.matchMedia('(pointer: coarse)').matches;
 const origMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-let settings = { sound:true, music:.32, effects:.72, hints:true, lowMotion:origMotion, quality:'Auto', trail:0, best:[], endlessBest:0, plays:0 };
+let settings = { sound:true, music:.32, effects:.72, hints:true, lowMotion:origMotion, quality:'Auto', trail:0, best:[], endlessBest:0, cityBest:0, plays:0 };
 try {
   const data = JSON.parse(localStorage.getItem('powder.rush.v1'));
   if (data && Array.isArray(data.best) && trails[data.trail]) Object.assign(settings,data);
@@ -18,8 +18,10 @@ try {
 // Preserve personal bests as new courses are added.
 settings.best=trails.map((_,i)=>Number(settings.best[i]) || 0);
 const freestyle=trails.findIndex(c=>c.id==='clouds');
-const halfpipe=trails.findIndex(c=>c.pipe);
-let state='home', current=location.hash==='#big-air'?freestyle:location.hash==='#halfpipe'?halfpipe:settings.trail;
+const halfpipe=trails.findIndex(c=>c.id==='halfpipe');
+const city=trails.findIndex(c=>c.id==='pipe-city');
+const endlessKey=index=>index===city?'cityBest':'endlessBest';
+let state='home', current=location.hash==='#big-air'?freestyle:location.hash==='#halfpipe'?halfpipe:location.hash==='#pipe-city'?city:settings.trail;
 const lengthText=c=>c.pipe?c.walls+' walls':c.length.toLocaleString('en-US')+' m';
 const save = () => { try { localStorage.setItem('powder.rush.v1', JSON.stringify(settings)); } catch {} };
 function drawSelection() {
@@ -27,8 +29,15 @@ function drawSelection() {
   $('trailName').textContent = trail.name;
   $('trailIcon').innerHTML = '<use href="#i-' + trail.icon + '"/>';
   $('level').textContent = trail.level;
-  $('quickPipe').innerHTML = trail.pipe ? icon('infinity')+'Endless ride' : icon('pipe')+'Ride halfpipe';
-  $('quickPipe').title = trail.pipe ? 'Endless halfpipe · Best '+fmt(settings.endlessBest) : 'Jump into an 18-wall halfpipe run';
+  for(const [id,index] of [['quickPipe',halfpipe],['quickCity',city]]) {
+    const selected=index===current;
+    const course=trails[index];
+    const shortcut=$(id);
+    shortcut.innerHTML=selected?icon('infinity')+'Endless':icon(course.icon)+course.name;
+    shortcut.title=selected?'Endless '+course.name+' · Best '+fmt(settings[endlessKey(index)]):
+      index===city?'Transfer between five giant halfpipes':'Ride the 18-wall halfpipe';
+    shortcut.setAttribute('aria-label',selected?'Endless '+course.name:'Ride '+course.name);
+  }
   $('length').textContent = trail.pipe ? lengthText(trail) : Number(trail.length / 1000).toFixed(2).replace(/0$/,'') + ' km';
   $('best').textContent = fmt(settings.best[current]);
   $('app').dataset.trail = current;
@@ -136,7 +145,7 @@ function goHome() {
 function book() {
   if(state==='playing')pause();
   const home=state==='home';
-  const practice=trails[current].pipe?halfpipe:freestyle;
+  const practice=trails[current].pipe?current:freestyle;
   menu('book','Trick book',`
     <div id="bookTabs" role="group" aria-label="Trick type"></div>
     <div class="bookGrid">
@@ -158,19 +167,22 @@ function book() {
 function how() {
   const row=(labels,what)=>`<div><span>${labels.map(kbd).join('')}</span>${what}</div>`;
   const pipe=trails[current].pipe;
-  const intro=pipe?'Pick a wall with an arrow. The board carries you across after each landing. Press the arrow toward the next wall to pump for more height.':'You ride downhill automatically. Steer onto a ramp to take off or jump anywhere.';
-  const advice=pipe?`<p>${icon('pipe')}<span><b>Go higher.</b> Tap ${hasTouch?'Pop':'Space'} as you cross the blue line. Tap ${hasTouch?'Boost':'Space again'} in the air for extra lift.</span></p>
+  const multi=current===city;
+  const intro=multi?'Start in pipe 3. Hold an arrow through takeoff to jump the gap into the next pipe. Let go before the lip to stay in yours.':pipe?'Pick a wall with an arrow. The board carries you across after each landing. Press the arrow toward the next wall to pump for more height.':'You ride downhill automatically. Steer onto a ramp to take off or jump anywhere.';
+  const advice=multi?`<p>${icon('city')}<span><b>Skip a pipe.</b> Tap the same arrow again when the skip prompt appears. Land in all five pipes for a bonus.</span></p>
+      <p>${icon('pipe')}<span><b>Go bigger.</b> Press ${hasTouch?'Pop':'Space'} at the blue line, then ${hasTouch?'Boost':'Space again'} in the air. You can also start a transfer on the way up.</span></p>
+      <p>${icon('bolt')}<span><b>Keep the combo.</b> Transfers count as tricks. Hold ${hasTouch?'Wild':'B'} on the outer walls, then switch arrows as you turn back.</span></p>`:pipe?`<p>${icon('pipe')}<span><b>Go higher.</b> Tap ${hasTouch?'Pop':'Space'} as you cross the blue line. Tap ${hasTouch?'Boost':'Space again'} in the air for extra lift.</span></p>
       <p>${icon('bolt')}<span><b>Link walls.</b> Hold ${hasTouch?'Wild':'B'} through landings and add ${hasTouch?'a spin or flip':'Z + X'} in the air. Land a trick on every wall to keep your streak. Rush doubles your points.</span></p>
       <p>${icon('pipe')}<span><b>Alley-oop.</b> While airborne, hold ${hasTouch?'Spin':'Z'} and the arrow toward the opposite wall to spin uphill.</span></p>`:
     `<p>${icon('peak')}<span><b>Stack tricks.</b> Hold B to chain wild moves. Add a flip or a spin. Release, then press again on the next jump. Your board levels out to land.</span></p>
     <p>${icon('bolt')}<span><b>Build Rush.</b> Collect bolts, hit rings and mix up tricks for double points and a burst of speed. Try the same keys on rails.</span></p>`;
   const mobile=pipe && hasTouch;
   const controls=mobile?`<div class="controls">
-    <div><h3>On the snow</h3>${row(['←','→'],'Pump')}${row(['Pop'],'Extra height')}</div>
+    <div><h3>On the snow</h3>${row(['←','→'],multi?'Transfer':'Pump')}${row(['Pop'],'Extra height')}</div>
     <div><h3>In the air</h3>${row(['Wild'],'Chain tricks')}${row(['Boost'],'More air')}</div>
   </div>`:`<div class="controls">
     <div><h3>On the snow</h3>
-    ${row(['←','→'],pipe?'Pump left / right':'Carve')}
+    ${row(['←','→'],multi?'Pump / transfer':pipe?'Pump left / right':'Carve')}
     ${row(['↑','↓'],'Tuck / brake')}
     ${row(['Space'],pipe?'Pop off lip':'Jump')}
     ${row(['T'],'Trick book')}</div>
@@ -180,7 +192,7 @@ function how() {
     ${row(['B'],'Wild tricks')}
     ${row(['Space'],'Air boost')}</div>
     </div>`;
-  menu('help',pipe?'Ride the pipe':'How to play',`
+  menu('help',multi?'Ride Pipe City':pipe?'Ride the pipe':'How to play',`
     <p class="intro">${intro}</p>
     ${controls}
     <div class="advice">${advice}</div>
@@ -252,7 +264,7 @@ function watchReplay() {
 function pauseMenu() {
   const endless=ride.pipe?.endless;
   menu('pause','Paused',`
-  <p class="runInfo">${icon(ride.course.icon)} ${endless?'Endless pipe':ride.course.name} <b>·</b> ${fmt(ride.score)} pts</p>
+  <p class="runInfo">${icon(ride.course.icon)} ${(endless?'Endless ':'')+ride.course.name} <b>·</b> ${fmt(ride.score)} pts</p>
   <div class="menuButtons">
    ${btn('resume','Resume','primary','play')}
    ${highlights.last?btn('seeLast','Replay last trick','light','film'):''}
@@ -264,9 +276,9 @@ function pauseMenu() {
 }
 function saveScore() {
   const endless=ride.pipe?.endless;
-  record=ride.score>(endless?settings.endlessBest:settings.best[current]);
+  record=ride.score>(endless?settings[endlessKey(current)]:settings.best[current]);
   if(record) {
-    if(endless)settings.endlessBest=ride.score;
+    if(endless)settings[endlessKey(current)]=ride.score;
     else settings.best[current]=ride.score;
   }
   settings.plays++;
@@ -281,15 +293,15 @@ function endSession() {
 }
 function results() {
   const c=ride.course, st=ride.stats, p=ride.pipe;
-  const best=p?.endless?settings.endlessBest:settings.best[current];
+  const best=p?.endless?settings[endlessKey(current)]:settings.best[current];
   const top=highlights.best;
   const topParts=summary(top?.parts||st.bestList).join(' + ');
   const rank=p?.endless?'Endless ride':['Run complete','Bronze run','Silver run','Gold run'][rankFor(c,ride.score)];
   const tenths=Math.round(ride.time*10);
   const mm=Math.floor(tenths/600),sec=((tenths%600)/10).toFixed(1).padStart(4,'0');
-  const stats=p?[[p.highest.toFixed(1)+' m','Peak air'],[p.bestWalls,'Walls linked'],[p.bestMoves,'Combo moves'],[p.perfect,'Perfect pops']]:
+  const stats=p?[[p.highest.toFixed(1)+' m','Peak air'],[p.bestWalls,'Walls linked'],[p.bestMoves,'Combo moves'],p.multi?[p.transfers,'Transfers']:[p.perfect,'Perfect pops']]:
     [[st.tricks,'Tricks'],[st.combo,'In one jump'],[st.airTime.toFixed(1)+'s','Air time'],[st.best+'×','Best chain']];
-  const swap=p?btn('otherTrail',p.endless?trails[current].walls+' walls':'Ride endless','dark',p.endless?'pipe':'infinity'):btn('otherTrail','Next trail','dark','next');
+  const swap=p?btn('otherTrail',p.endless?trails[current].walls+' walls':'Ride endless','dark',p.endless?c.icon:'infinity'):btn('otherTrail','Next trail','dark','next');
   const combo=p?.bestPoints?'Best combo &nbsp; '+fmt(p.bestPoints)+' &nbsp; · &nbsp; ':'';
   menu('results',rank,`
     <p class="runInfo">${icon(c.icon)} ${c.name} <b>·</b> ${p?p.hits+(p.hits===1?' wall':' walls')+' <b>·</b> ':''}${mm}:${sec}</p>
@@ -297,6 +309,7 @@ function results() {
     <span class="newBest">${record?'New personal best!':'Best  '+fmt(best)}</span>
     ${p?.endless?'':medalList(c,ride.score)}
     <div class="stats">${stats.map(([n,t])=>`<span><b>${n}</b>${t}</span>`).join('')}</div>
+    ${p?.multi?`<p class="cityStats">${p.visited.size} / ${p.centers.length} pipes visited &nbsp; · &nbsp; ${p.doubles} double transfer${p.doubles===1?'':'s'}</p>`:''}
     ${st.bestMove?'<p class="bestMove">'+combo+'Best move &nbsp; +'+fmt(top?.pts||st.bestMove)+'<b>'+topParts+'</b></p>':''}
     <div class="menuButtons">${btn('retry','Ride again','primary','restart')}
       <div>${highlights.best?btn('seeBest','Replay best','dark','film'):''}${swap}</div>
@@ -347,11 +360,12 @@ function frame(now) {
     highlights.record(ride);
     remaining-=FIXED;
   }
+  // Auto quality can resize and clear the canvas. Draw after any change.
+  if(state==='playing')mountain.performance(elapsed);
   mountain.render(ride,dt);
   sound.update(ride);
   if (state==='playing') {
     hud.update(ride,keys);
-    mountain.performance(elapsed);
   } else if(ride.tail>=1.15) {
     setState('results');sound.run(false,true);results();return;
   }
@@ -360,9 +374,9 @@ function frame(now) {
 function start() {return beginRun(false)}
 function restart() {return beginRun(!!ride?.pipe?.endless)}
 function startEndless() {return beginRun(true)}
-function quickPipe() {
-  if(current===halfpipe)return startEndless();
-  changeTrail(halfpipe-current);
+function quickPipe(index) {
+  if(current===index)return startEndless();
+  changeTrail(index-current);
   start();
 }
 async function beginRun(endless) {
@@ -490,7 +504,7 @@ for(const b of document.querySelectorAll('[data-hold]')) {
   b.oncontextmenu=e=>e.preventDefault();
 }
 for (const [id,action] of Object.entries({
-    play:start,quickPipe,help:how,guide:book,previous:()=>changeTrail(-1),next:()=>changeTrail(1),trailInfo:trailMenu,
+    play:start,quickPipe:()=>quickPipe(halfpipe),quickCity:()=>quickPipe(city),help:how,guide:book,previous:()=>changeTrail(-1),next:()=>changeTrail(1),trailInfo:trailMenu,
     settings:options,fullscreen:fullScreen,sound:toggleSound,close:goBack,pause
   })) $(id).onclick=action;
 document.addEventListener('click',e=>{

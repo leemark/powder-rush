@@ -43,6 +43,7 @@ export function comboParts(a,live=false) {
   const parts=[];
   const rotation=rotationName(a,live);
   if(rotation)parts.push(rotation);
+  if(a.transfer)parts.push(a.transfer.steps===2?'Double transfer':'Transfer');
   if(a.alley)parts.push('Alley-oop');
   if(a.entry)parts.push(...a.entry.parts);
   parts.push(...a.grabs,...a.tricks.map(t=>t.name));
@@ -158,7 +159,7 @@ export function updateTricks(r,k,dt) {
   }
   a.gripPose=damp(a.gripPose,holding?1:0,16,dt);
   specialTrick(r,a,held,dt,left);
-  a.combo=a.spin.count+a.flip.count+a.grabs.length+a.tricks.length+(a.entry?.count||0);
+  a.combo=a.spin.count+a.flip.count+a.grabs.length+a.tricks.length+(a.entry?.count||0)+Number(!!a.transfer);
   a.move=moveName(a,true);
 }
 

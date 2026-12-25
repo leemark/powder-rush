@@ -27,16 +27,18 @@ export function bannerTexture() {
 // Build the snow from the same arc-length function that drives the board.
 // Along the curved walls use the surface normal for overlaid blue paint,
 // so the stripes stay a constant thickness right up to vertical.
-function snow(g,c,from,length) {
+function snow(g,c,from,length,outer) {
   const distances=[0,4,flat];
-  for(let i=1;i<=32;i++)distances.push(flat+(arc-flat)*i/32);
-  const lanes=distances.map(q=>({...pipeProfile(q),q}));
-  for(const d of [2,6,12,25,45,72,130,240]){
-    lanes.push({x:rim+d,h:c.bank(rim+d),q:arc+d,angle:0});
-  }
+  const resolution=c.colors?24:32;
+  for(let i=1;i<=resolution;i++)distances.push(flat+(arc-flat)*i/resolution);
+  const curve=distances.map(q=>({...pipeProfile(q),q}));
   for(const sign of [-1,1]){
+    const lanes=[...curve];
+    if(outer.includes(sign))for(const d of [2,6,12,25,45,72,130,240]){
+      lanes.push({x:rim+d,h:c.bank(rim+d),q:arc+d,angle:0});
+    }
     let prev;
-    for(let s=from;s<=from+length;s+=5){
+    for(let s=from;s<=from+length;s+=c.colors?10:5){
       const row=lanes.map(({x,h,q,angle})=>{
         const u=Math.sin(angle);
         const variation=.025*Math.sin(s*.45+q*.18)+.03*Math.cos(s*.103-q*.38);
@@ -68,12 +70,18 @@ function markings(g,c,from,length,side) {
   line(arc-1.05,.15,blue);
   line(arc-.64,.63,ink);
   line(arc-.68,.06,navy);
+  if(c.colors) {
+    line(arc-2.45,1.24,ink);
+    line(arc-2.65,.21,navy);
+    line(flat+.39,.14,ink);
+  }
   line(PIPE.popLine-.28,.45,'#368fff');
   line(PIPE.popLine+.21,.13,'#f0fcff');
   for(let s=from;s<from+length;s+=20){
     // Faint perpendicular bands and ticks make the speed legible on snow.
-    for(let q=flat;q<arc-.9;q+=1) {
-      const next=Math.min(arc-.9,q+1);
+    const step=c.colors?2:1;
+    for(let q=flat;q<arc-.9;q+=step) {
+      const next=Math.min(arc-.9,q+step);
       const accent=q<=flat+1||q>=arc-4;
       const color=accent?'#498af8':'#91c1ff';
       g.quad(p(q,s),p(q,s+.32),p(next,s+.32),p(next,s),color);
@@ -86,8 +94,9 @@ function markings(g,c,from,length,side) {
     for(let n=0;n<3;n++){
       const q=flat+13.3+n*2.32;
       const col=n===2?ink:blue;
-      for(let k=0;k<8;k++){
-        const u=k/8,v=(k+1)/8;
+      const div=c.colors?3:8;
+      for(let k=0;k<div;k++){
+        const u=k/div,v=(k+1)/div;
         const a=q-2.5*u,b=q-2.5*v;
         for(const d of [-1,1]) {
           const z=s+10+d*u*3.54,f=s+10+d*v*3.54;
@@ -95,7 +104,7 @@ function markings(g,c,from,length,side) {
         }
       }
     }
-    for(let i=0;i<4;i++)line(.03,.15,'#87baf9',s+i*5,s+i*5+1.75);
+    if(!c.colors)for(let i=0;i<4;i++)line(.03,.15,'#87baf9',s+i*5,s+i*5+1.75);
   }
 }
 
@@ -209,15 +218,100 @@ function foothills(g,c,from,length,side,random) {
   }
 }
 
-export function pipePark(c,idx,materials,length,pine,lodge) {
-  const root=new THREE.Group();
+// Recess the transfer decks between lips. The coloured edges and
+// chevrons mark destinations without putting a fence in the flight path.
+function deck(g,c,from,length,side) {
+  const ink=c.flags;
+  const p=(x,s,lift=0)=>[side*(rim+x),c.slope(s)+c.bank(side*(rim+x))+lift,-s];
+  const strip=(a,b,color)=>g.quad(p(a,from),p(b,from),p(b,from+length),p(a,from+length),color);
+  strip(0,.3,ink);
+  strip(.3,5.5/1.75,navy);
+  strip(5.5/1.75,3.69,ink);
+  strip(3.69,9.83,'#334e83');
+  strip(9.83,10,'#85b1ee');
+  const accent=tint(ink,navy,.31);
+  for(let s=from;s<from+length;s+=20){
+    for(const sign of [-1,1]) {
+      const v=(x,z)=>p(x,s+10+sign*z,.084);
+      for(let i=0;i<2;i++){
+        const x=4.67+i*1.86;
+        g.quad(v(x,0),v(x+1.25,2.34),v(x+2.08,2.34),v(x+.83,0),i?accent:'#9ac6ff');
+      }
+    }
+    for(let i=0;i<4;i++){
+      const z=s+i*5;
+      g.quad(p(.53,z,.094),p(.53,z+.33,.094),p(2.93,z+1.96,.094),p(2.93,z+1.63,.094),accent);
+    }
+    for(const x of [3.96,9.33]){
+      g.quad(p(x,s,.046),p(x+.23,s,.046),p(x+.23,s+2.11,.046),p(x,s+2.11,.046),'#78f9ff');
+    }
+  }
+}
+
+function numberPlate(number,ink) {
+  const map=paint(512,384,(ctx,w,h)=>{
+    ctx.fillStyle=navy;
+    poly(ctx,navy,[52,0,510,0,460,384,2,384]);
+    poly(ctx,ink,[64,13,495,13,448,370,17,370]);
+    for(let i=0;i<4;i++){
+      const x=44+i*40;
+      poly(ctx,navy,[x,370,x+13,370,x+63,309,x+50,309]);
+    }
+    ctx.fillStyle='#fff';
+    ctx.font='italic 900 363px Race,sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText(String(number).padStart(2,'0'),261,285);
+    for(let i=0;i<3;i++){
+      const x=248+i*52;
+      poly(ctx,'#ffec6b',[x,349,x+24,349,x+56,303,x+32,303]);
+    }
+  });
+  return new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,alphaTest:.42});
+}
+
+function wayfinding(c,from,length,lane,root,g,materials) {
+  const numbers=new Geo();
+  const p=(x,s,lift=.042)=>[x,c.slope(s)+lift,-s];
+  const stripe=(x,w,s,z,color)=>g.quad(p(x,s),p(x+w,s),p(x+w,z),p(x,z),color);
+  for(let s=from;s<from+length;s+=40){
+    numbers.panel(p(-3.32,s+12),p(3.32,s+12),p(3.32,s+20),p(-3.32,s+20));
+    for(const sign of [-1,1]){
+      stripe(sign*4.67,.17,s+4,s+28,c.flags);
+      stripe(sign*4.99,.07,s+8,s+24,blue);
+      stripe(sign*1.4,.19,s+26,s+36,c.flags);
+      for(let i=0;i<3;i++)stripe(sign*5.48,.33,s+10+i*4,s+11+i*4,blue);
+      // Lane IDs face downhill riders on both walls.
+      const pos=(q,z)=>{
+        const {x,h,angle}=pipeProfile(q);
+        return [sign*(x-.068*Math.sin(angle)),c.slope(z)+h+.068*Math.cos(angle),-z];
+      };
+      const anchor=s+15;
+      const near=sign>0?anchor+4:anchor,far=near-sign*4;
+      const lo=arc-8.17;
+      for(let n=0;n<5;n++){
+        const a=n/5,b=(n+1)/5;
+        const q=lo+4*a,u=lo+4*b;
+        numbers.panel(pos(q,near),pos(q,far),pos(u,far),pos(u,near),'#fff',[0,a],[1,a],[1,b],[0,b]);
+      }
+    }
+  }
+  materials.lanes??=c.colors.map((ink,i)=>numberPlate(i+1,ink));
+  numbers.mesh(materials.lanes[lane],root);
+}
+
+function buildLane(c,idx,materials,length,pine,lodge,lane,outer,root){
   const g=new Geo(), terrain=new Geo(), panels=new Geo();
   const from=idx*length;
   const random=rng(c.seed+idx*6793);
-  snow(terrain,c,from,length);
+  snow(terrain,c,from,length,outer);
   terrain.mesh(materials.piste,root);
+  if(c.colors)wayfinding(c,from,length,lane,root,g,materials);
   for(const side of [-1,1]){
     markings(g,c,from,length,side);
+    if(!outer.includes(side)){
+      deck(g,c,from,length,side);
+      continue;
+    }
     barriers(g,panels,c,from,length,side);
     foothills(g,c,from,length,side,rng(c.seed+idx*413+side*13));
     const offset=side===1?0:13;
@@ -231,6 +325,25 @@ export function pipePark(c,idx,materials,length,pine,lodge) {
     }
   }
   g.mesh(materials.static,root);
-  panels.mesh(materials.banner,root);
+  if(panels.p.length)panels.mesh(materials.banner,root);
+}
+
+export function pipePark(c,idx,materials,length,pine,lodge) {
+  const root=new THREE.Group();
+  if(c.pipes===1){
+    buildLane(c,idx,materials,length,pine,lodge,0,[-1,1],root);
+    return root;
+  }
+  // Each lane is built in local coordinates and translated as a unit.
+  // Only the two outside walls get spectator stands and light towers.
+  c.centers.forEach((offset,i)=>{
+    const group=new THREE.Group();
+    group.position.x=offset;
+    root.add(group);
+    const outer=i===0?[-1]:i===c.pipes-1?[1]:[];
+    const bank=x=>c.bank(offset+x);
+    const local={...c,bank,floor:(x,s)=>c.slope(s)+bank(x),flags:c.colors[i],second:c.colors[i]};
+    buildLane(local,idx,materials,length,pine,lodge,i,outer,group);
+  });
   return root;
 }

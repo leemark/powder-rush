@@ -12,10 +12,10 @@ function sample(r) {
     t:a.t,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
     spin:{...a.spin},flip:{...a.flip},
     special:a.special,specialTime:a.specialTime,specialLength:a.specialLength,
-    boosted:a.boosted,alley:a.alley,combo:a.combo,move:a.move,entryPress:a.entryPress
+    boosted:a.boosted,transfer:a.transfer,alley:a.alley,combo:a.combo,move:a.move,entryPress:a.entryPress
   };
   const grind=r.grind && {...r.grind,moves:[...r.grind.moves],spin:{...r.grind.spin}};
-  const pipe=r.pipe && {angle:r.pipe.angle,crouch:r.pipe.crouch,height:r.pipe.height,direction:r.pipe.direction};
+  const pipe=r.pipe && {angle:r.pipe.angle,crouch:r.pipe.crouch,height:r.pipe.height,direction:r.pipe.direction,lane:r.pipe.lane};
   return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,pipe,crash:0};
 }
 export class Highlights {
@@ -81,7 +81,8 @@ export class Replay {
       this.pause();
       this.seek(this.scrub.valueAsNumber*FIXED);
     };
-    $('filmName').textContent=best?'Best trick':'Last trick';
+    const t=clip.wall?.transfer;
+    $('filmName').textContent=t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+t.distance+' m':best?'Best trick':'Last trick';
     $('filmPoints').textContent='+'+clip.pts.toLocaleString('en-US');
     $('filmParts').textContent=summary(clip.parts).join(' + ');
     $('filmStats').textContent=clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air'+(clip.wall?'  ·  '+clip.wall.above.toFixed(1)+' m':'');
@@ -115,11 +116,12 @@ export class Replay {
     if(a) {
       const rotations=rotationName(a,true);
       text=[rotations,a.gripPose>.26?a.grip:'',a.special?.name].filter(Boolean).join(' + ');
+      if(!text && a.transfer)text=a.transfer.steps===2?'Double transfer':'Transfer';
       if(!text)text=a.combo?'Landing':'Takeoff';
     }
     label($('filmMove'),text);
     label($('filmClock'),this.time.toFixed(2)+' s');
-    this.mountain.renderReplay(frame,this.time/this.duration,this.camera,this.side);
+    this.mountain.renderReplay(frame,this.time/this.duration,this.camera,this.side,this.clip.wall?.transfer);
   }
   view() {
     this.camera=(this.camera+1)%angles.length;

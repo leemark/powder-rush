@@ -162,7 +162,7 @@ export class Spray {
         const across=r.pipe.speed*r.pipe.direction, v=Math.hypot(across,r.speed)||1;
         const edge=offset=>{
           const {x,h,angle}=pipeProfile(r.pipe.q+offset*r.speed/v);
-          return point(g,x-.048*Math.sin(angle),r.s-offset*across/v,h+.048*Math.cos(angle));
+          return point(g,r.pipe.offset+x-.048*Math.sin(angle),r.s-offset*across/v,h+.048*Math.cos(angle));
         };
         pair.a=edge(-half);pair.b=edge(half);
       } else {

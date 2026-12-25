@@ -11,7 +11,7 @@ export const FIXED = 1 / 120;
 export class Ride {
   constructor(course, emit = () => {}) {
     this.course = course;
-    this.pipe=course.pipe ? new Halfpipe(course.walls) : null;
+    this.pipe=course.pipe ? new Halfpipe(course) : null;
     this.emit = emit;
     this.time = 0;
     this.x = this.s = this.h = this.vx = this.vh = 0;
@@ -52,13 +52,16 @@ export class Ride {
     }
   }
   get velocity() {
-    const across=this.pipe?(this.air?this.vh:this.pipe.speed):0;
+    const across=this.pipe?(this.air?Math.hypot(this.vh,this.vx):this.pipe.speed):0;
     return Math.round(Math.hypot(across,this.speed)*3.6);
   }
   get timer() { return this.chain / CHAIN_TIME; }
   get multiplier() { return Math.max(1, this.combo) * (this.rush ? 2 : 1); }
   get remainingAir() {
-    const dist = Math.max(0, this.h - this.course.bank(this.x, this.s));
+    // Every pipe landing is on a lip, even while flying above a gap or
+    // skipping a whole pipe. The snow directly below can be 18 m lower.
+    const floor=this.pipe?PIPE.radius:this.course.bank(this.x,this.s);
+    const dist = Math.max(0, this.h - floor);
     return (this.vh + Math.sqrt(this.vh * this.vh + 2 * GRAVITY * dist)) / GRAVITY;
   }
   gain(amount) {
@@ -112,6 +115,7 @@ export class Ride {
     if(!a || a.boosted || a.t<.1 || this.remainingAir<.065) return;
     a.boosted=true;
     a.kickTime=a.t;
+    if(this.pipe && this.vh<0)a.recoveryAngle=this.pipe.angle;
     this.taps.jump=0;
     // An arcade double jump conserves sideways momentum. The cap prevents
     // an early second tap from carrying the rider off the top of the screen.

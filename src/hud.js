@@ -52,7 +52,7 @@ export class HUD {
   reset() {
     this.holdUntil=0; this.pickupEnd=0; this.tipText='';
     this.flashUntil=0;
-    this.pipeMode=null;this.cue='';
+    this.pipeMode=null;this.cue='';this.mapState='';
     for(const el of this.arrows)el.classList.remove('aim');
     for(const id of ['pipeHud','pumpCue','pipeCombo'])$(id).hidden=true;
     for(const id of ['tip','pickup','trick','chain','rushLabel']) $(id).hidden=true;
@@ -85,7 +85,9 @@ export class HUD {
       let headline=e.moves>=2?e.moves+' moves  ·  '+(e.clean?'Clean landing':'Landed'):flair;
       let title=e.name;
       if(e.wall){
-        headline=e.wall.above.toFixed(1)+' m air';
+        const t=e.wall.transfer;
+        headline=e.wall.complete?'All 5 pipes!':t?t.distance+' m gap':e.wall.above.toFixed(1)+' m air';
+        if(e.wall.complete)this.pickup('Park bonus!',now);
         if(e.moves) {
           headline+='  ·  '+e.moves+(e.moves===1?' move':' moves');
           pop($('pipeCombo'),'linked');
@@ -97,7 +99,8 @@ export class HUD {
       this.popup('Wipeout!','Chain reset');
     } else if(name==='pump' && this.pickupEnd<=now) this.pickup('Pumped!',now);
     else if(name==='alley')this.pickup('Alley-oop!',now);
-    else if(name==='linked')this.pickup(e.count+' walls linked!',now);
+    else if(name==='transfer')this.pickup(e.steps===2?'Double transfer!':e.distance+' m transfer!',now);
+    else if(name==='linked' && !e.complete)this.pickup(e.count+' walls linked!',now);
     else if(name==='pipePop' && e.perfect)this.pickup('Perfect pop!',now);
     else if(name==='bolt')this.pickup('+'+e.pts,now);
     else if(name==='airBoost')this.pickup('Air boost!',now);
@@ -108,6 +111,34 @@ export class HUD {
       this.flashUntil=now+1.35;
     }
   }
+  setupMap(c) {
+    // 1 SVG unit spans two horizontal metres. The top band is reserved
+    // for the in-air part of the trajectory, including double transfers.
+    const svg=$('cityMap').querySelector('svg');
+    svg.innerHTML=c.centers.map((x,i)=>`<g transform="translate(${90+x/2},0)">
+      <path d="M-13 21Q-13 34 -4 34H4Q13 34 13 21" stroke="${c.colors[i]}"/>
+      <text y="54">${i+1}</text><path class="tick" d="M7 47l2.5 2.5L14 44"/>
+    </g>`).join('')+'<circle id="cityDot" r="5" fill="#ffdf00" stroke="#071938" />';
+    this.mapLanes=[...svg.querySelectorAll('g')];
+  }
+  cityMap(r) {
+    const p=r.pipe,t=r.air?.transfer;
+    const state=[p.lane,t?.to,p.visited.size,p.direction].join(',');
+    if(this.mapState!==state) {
+      this.mapState=state;
+      this.mapLanes.forEach((g,i)=>{
+        g.classList.toggle('active',i===p.lane);
+        g.classList.toggle('target',i===t?.to);
+        g.classList.toggle('visited',p.visited.has(i));
+      });
+      const label=t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+t.distance+' m':'Pipe '+(p.lane+1)+' · '+p.visited.size+'/5 visited';
+      put($('cityRoute'),label);
+      $('pipeHud').dataset.direction=p.direction>0?'right':p.direction<0?'left':'';
+    }
+    const dot=$('cityDot');
+    dot.setAttribute('cx',(90+r.x/2).toFixed(2));
+    dot.setAttribute('cy',(34-13*Math.min(1,r.h/PIPE.radius)-15*Math.sqrt(p.height/PIPE.boostedMax)).toFixed(2));
+  }
   pipe(r) {
     const p=r.pipe;
     const n=p.hits,air=!!r.air;
@@ -116,11 +147,14 @@ export class HUD {
     put($('distanceText'),p.endless?'Endless  ·  Wall '+wall:'Wall '+wall+' / '+p.walls);
     // The profile follows the actual arc. Compress heights above the rim
     // to fit the full range of a boosted launch in the same small display.
-    const dot=$('pipeDot');
-    dot.setAttribute('cx',(42+32*r.x/PIPE.rim).toFixed(2));
-    dot.setAttribute('cy',(60-22*Math.min(1,r.h/PIPE.radius)-31*Math.sqrt(p.height/PIPE.boostedMax)).toFixed(2));
-    $('pipeGuide').style.transform=p.direction>0?'translateX(64px)':'';
-    $('pipeGuide').style.opacity=p.direction?'1':'0';
+    if(p.multi)this.cityMap(r);
+    else {
+      const dot=$('pipeDot');
+      dot.setAttribute('cx',(42+32*r.x/PIPE.rim).toFixed(2));
+      dot.setAttribute('cy',(60-22*Math.min(1,r.h/PIPE.radius)-31*Math.sqrt(p.height/PIPE.boostedMax)).toFixed(2));
+      $('pipeGuide').style.transform=p.direction>0?'translateX(64px)':'';
+      $('pipeGuide').style.opacity=p.direction?'1':'0';
+    }
     const rising=air && r.vh>0 && p.height===p.peak;
     put($('heightLabel'),rising?'Above lip':air?'Peak air':n?'Last air':'Above lip');
     put($('heightValue'),(air?p.peak:p.lastPeak).toFixed(1));
@@ -131,22 +165,37 @@ export class HUD {
       put($('linkMoves'),moves+(moves===1?' move':' moves'));
     }
     const cue=$('pumpCue');
-    const hints=this.settings.hints && !p.ending && !air && p.pop!==2;
+    const option=air?p.transferOption(r):0;
+    const hints=this.settings.hints && !p.ending && (air?option>0:p.pop!==2);
     show(cue,hints);
-    if(this.touch)this.arrows.forEach((el,i)=>el.classList.toggle('aim',hints && !p.pumped && p.direction===i*2-1));
+    if(this.touch)this.arrows.forEach((el,i)=>el.classList.toggle('aim',
+      hints && (option || (p.multi?p.hasLane():!p.pumped)) && p.direction===i*2-1));
     if(!hints)return;
-    const side=p.direction>0?'right':'left';
-    const state=!p.direction?'start':p.sweetSpot?'pop':!p.pumped?side:p.pop?'loaded':'pumped';
-    if(this.cue!==state){
-      this.cue=cue.dataset.cue=state;
-      const popKey=this.touch?'Pop':'Space';
-      const [button,action]={
+    const side=p.direction>0?'right':'left',arrow=p.direction>0?'→':'←';
+    const popKey=this.touch?'Pop':'Space';
+    let state,button,action;
+    if(p.multi && air) {
+      state=option===2?'skip':side;
+      button=arrow;
+      action=(option===2?'Tap again · Skip to ':'Tap to pipe ')+(p.lane+1+p.direction*option);
+    } else if(p.multi && !p.direction) {
+      state='start';button='← →';action='Hold to transfer';
+    } else if(p.multi && !p.sweetSpot && p.hasLane()) {
+      state=side;button=arrow;action='Hold to pipe '+(p.lane+1+p.direction);
+    } else if(p.multi && !p.sweetSpot) {
+      state='outer';button=this.touch?'Wild':'B';action='Outer wall · Trick';
+    } else {
+      state=!p.direction?'start':p.sweetSpot?'pop':!p.pumped?side:p.pop?'loaded':'pumped';
+      [button,action]={
         start:['← →','Choose a wall'],left:['←','Pump left'],right:['→','Pump right'],
         pumped:[popKey,this.touch?'At blue line':'Pop at blue line'],loaded:['✓','Pop ready'],pop:[popKey,this.touch?'Now!':'Pop now!']
       }[state];
-      put(cue.firstElementChild,button);
-      put(cue.lastElementChild,action);
     }
+    if(this.cue!==state){
+      this.cue=cue.dataset.cue=state;
+      put(cue.firstElementChild,button);
+    }
+    put(cue.lastElementChild,action);
   }
   update(r,k) {
     const time=r.time;
@@ -161,10 +210,15 @@ export class HUD {
     if(this.pipeMode!==!!r.pipe) {
       this.pipeMode=!!r.pipe;
       show($('pipeHud'),this.pipeMode);
+      const city=!!r.pipe?.multi;
+      show($('cityMap'),city);
+      $('soloMap').toggleAttribute('hidden',city);
+      if(city)this.setupMap(r.course);
+      $('hud').classList.toggle('city',city);
       $('hud').classList.toggle('pipe',this.pipeMode);
       $('distance').classList.toggle('endless',!!r.pipe?.endless);
-      $('distance').querySelector('use').setAttribute('href',r.pipe?.endless?'#i-infinity':r.pipe?'#i-pipe':'#i-peak');
-      this.spans[0].lastChild.textContent=r.pipe?' Pump':' Carve';
+      $('distance').querySelector('use').setAttribute('href',r.pipe?.endless?'#i-infinity':city?'#i-city':r.pipe?'#i-pipe':'#i-peak');
+      this.spans[0].lastChild.textContent=city?' Transfer':r.pipe?' Pump':' Carve';
     }
     if(r.pipe)this.pipe(r);
     else {

@@ -88,6 +88,14 @@ export const trails = [
     snow: '#f6fbff', shade: '#7bafff', shadeDeep: '#3950ad', fog: '#445fb8',
     tree: '#132960', rock: '#485d9e', flags: '#ff2675', second: '#06e5ff',
     sky: '#282bb5', rail:'#3153c3', sun:'#ffe5fb'
+  },
+  {
+    name:'Pipe City', id:'pipe-city', level:'5 pipes', icon:'city', pipe:true,
+    seed:6238, speed:19, walls:20, medals:[175000,900000,2500000],
+    snow:'#fff9f8', shade:'#81acff', shadeDeep:'#4a60c8', fog:'#acace9',
+    tree:'#192c68', rock:'#3f528c', flags:'#ff3066', second:'#993eff',
+    sky:'#3650bf', rail:'#4b4dcb', sun:'#ffe0bd',
+    colors:['#963cff','#00cbcf','#ff6729','#0088ff','#ff266a']
   }
 ];
 
@@ -96,7 +104,7 @@ export const trails = [
 const radius=18, flat=8;
 export const PIPE = {
   radius, flat, rim:flat+radius, arc:flat+Math.PI*radius/2,
-  popLine:flat+radius*.65, maxAir:56, boostedMax:66
+  popLine:flat+radius*.65, maxAir:56, boostedMax:66, gap:20
 };
 export function pipeProfile(q) {
   const {radius,flat,arc}=PIPE;
@@ -107,14 +115,19 @@ export function pipeProfile(q) {
 }
 function makePipe(trail,index) {
   const {flat,radius,rim}=PIPE;
+  const pipes=trail.colors?.length||1, spacing=2*rim+PIPE.gap;
+  const centers=Array.from({length:pipes},(_,i)=>(i-(pipes-1)/2)*spacing);
+  const half=centers.at(-1)+rim;
   const center=()=>0;
   const slope=s=>-.165*s;
   const bank=x=>{
-    if(Math.abs(x)>rim)return radius-Math.max(0,Math.abs(x)-rim-26)*.27;
-    const dx=clamp(Math.abs(x)-flat,0,radius);
-    return radius-Math.sqrt(Math.max(0,radius*radius-dx*dx));
+    if(Math.abs(x)>half)return radius-Math.max(0,Math.abs(x)-half-26)*.27;
+    const dx=Math.abs(x-Math.round(x/spacing)*spacing);
+    if(dx>rim)return radius-Math.min(5.5,(dx-rim)*1.75);
+    const edge=Math.max(0,dx-flat);
+    return radius-Math.sqrt(Math.max(0,radius*radius-edge*edge));
   };
-  return {...trail,index,half:rim,center,slope,bank,floor:(x,s)=>slope(s)+bank(x),objects:[]};
+  return {...trail,index,pipes,centers,spacing,half,center,slope,bank,floor:(x,s)=>slope(s)+bank(x),objects:[]};
 }
 
 export function makeCourse(index = 0) {

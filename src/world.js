@@ -6,6 +6,32 @@ import { buildSection, finishSign, snowSurface, SECTION } from './scenery.js';
 import { Collectibles, Spray, contactShadow, TipTrails } from './effects.js';
 import { clamp, damp, mix, ease as smooth, PIPE } from './course.js';
 
+// High transfers expose the entire width of the park. Blend its distant
+// edges into the same scrolling panorama used behind the scene.
+function parkSky(materials,sky,size,horizon){
+  for(const material of Object.values(materials).flat()){
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.parkSky={value:sky};
+      shader.uniforms.parkUV={value:sky.matrix};
+      shader.uniforms.parkSize={value:size};
+      shader.uniforms.horizon={value:horizon};
+      shader.vertexShader='varying vec3 parkView;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>','#include <project_vertex>\n parkView=mvPosition.xyz;');
+      shader.fragmentShader=`varying vec3 parkView;
+        uniform sampler2D parkSky;
+        uniform mat3 parkUV;
+        uniform vec2 parkSize;
+        uniform vec2 horizon;
+      `+shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
+        float fade=smoothstep(horizon.x,horizon.y,length(parkView));
+        vec2 skyUV=(parkUV*vec3(gl_FragCoord.xy/parkSize,1.)).xy;
+        vec3 backdrop=linearToOutputTexel(texture2D(parkSky,skyUV)).rgb;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,backdrop,fade);
+      `);
+    };
+  }
+}
+
 export class Mountain {
   constructor(canvas,settings,media) {
     this.settings=settings;
@@ -41,6 +67,8 @@ export class Mountain {
     this.limit=this.software?1190:1920;
     this.count=0;this.average=0;
     this.cameraState={};
+    this.size=new THREE.Vector2();
+    this.horizon=new THREE.Vector2(105,171);
     this.resize();
   }
   resize() {
@@ -49,6 +77,7 @@ export class Mountain {
     const budget=quality==='High'?2560:quality==='Low'?950:this.limit;
     const ratio=Math.min(devicePixelRatio||1,1.65,budget/w,budget*.78/h);
     this.renderer.setSize(Math.round(w*ratio),Math.round(h*ratio),false);
+    this.size.set(this.canvas.width,this.canvas.height);
     this.camera.aspect=w/h;
     this.camera.updateProjectionMatrix();
     this.aspect=w/h;
@@ -88,7 +117,15 @@ export class Mountain {
       for(const [i] of this.sections) this.removeSection(i);
       this.lastCourse=c.id;
     }
-    this.track(c,0);
+    const multi=c.pipes>1;
+    this.scene.userData.horizon=multi?this.horizon:null;
+    if(multi && !this.park){
+      const {piste,banner,static:buildings}=this.materials;
+      this.park={piste:piste.clone(),static:buildings.clone(),banner:banner.clone()};
+      this.track(c,0);
+      // The first section also creates the five numbered sign materials.
+      if(!this.software)parkSky(this.park,this.sky,this.size,this.horizon);
+    }else this.track(c,0);
     this.resize();
   }
   removeSection(i) {
@@ -98,10 +135,12 @@ export class Mountain {
     this.sections.delete(i);
   }
   track(c,s,replay=false) {
-    const first=Math.floor((s-(replay||c.pipe?156:16))/SECTION),end=Math.floor((s+(replay?150:182))/SECTION);
+    const multi=c.pipes>1;
+    const first=Math.floor((s-(multi?182:replay||c.pipe?156:16))/SECTION);
+    const end=Math.floor((s+(replay && !multi?150:182))/SECTION);
     for (const [idx] of this.sections) if (idx<first || idx>end) this.removeSection(idx);
     for (let idx=first;idx<=end;idx++)if(!this.sections.has(idx)){
-      const section=buildSection(c,idx,this.materials);
+      const section=buildSection(c,idx,multi?this.park:this.materials);
       this.sections.set(idx,section);this.scene.add(section);
     }
   }
@@ -139,7 +178,12 @@ export class Mountain {
     const normal=Math.sin(p.angle);
     const motion=this.settings.lowMotion?0:1;
     const tall=smooth(clamp(p.height/19,0,1));
-    const outside=clamp(x/PIPE.rim,-1,1);
+    const crossing=r.air?.transfer;
+    // Once the camera starts moving into the next pipe, a late boost
+    // should keep the receiving wall in sight throughout the extra hang.
+    const drop=this.cameraState.drop=crossing?
+      Math.max(this.cameraState.drop||0,1-smooth(clamp((r.remainingAir-.065)/.86,0,1))):0;
+    const outside=crossing ? p.direction*(1-2*drop) : clamp((x-p.offset)/PIPE.rim,-1,1);
     const wall=outside*outside;
     const opening=motion*(1-smooth(clamp((r.time-.32)/1.45,0,1)));
     const fast=follow('fast',r.rush?1:0,4);
@@ -147,20 +191,26 @@ export class Mountain {
     // As the air gets bigger swing over the deck to reveal both walls.
     const span=follow('span',tall,7);
     const swing=motion?span:0;
-    const retreat=6.45-wall*.91+opening*3.9+Math.max(0,1.25-aspect)*2.3;
-    const azimuth=follow('yaw',outside*(-.45*wall+swing*1.22)-r.turn*.113*motion,7);
+    // Pull in from above the whole park. During a transfer face the
+    // receiving lip, then move inside the new pipe before the board lands.
+    const intro=p.multi && motion ? 1-smooth(clamp((r.time-.25)/1.03,0,1)) : 0;
+    if(p.multi)this.horizon.set(105+70*intro,171+62*intro);
+    const fly=follow('fly',crossing?1:0,7)*motion;
+    const retreat=6.45-wall*.91+opening*3.9+Math.max(0,1.25-aspect)*2.3+62*intro**1.6-fly*.24;
+    const aim=crossing?p.direction*mix(-.52-.45*swing,.39,drop):outside*(-.45*wall+swing*1.22);
+    const azimuth=follow('yaw',aim-r.turn*.113*motion,8);
     const xt=x-normal*.61;
     const yt=c.slope(s)+r.h+.68*Math.cos(p.angle);
-    const elevation=.615+span*(motion?.219:.08)-wall*.037;
+    const elevation=.615+span*(motion?.219:.08)-wall*.037+intro*.16+fly*.062;
     const loft=follow('lift',elevation,10);
     const lead=follow('follow',r.turn*.119-.075*outside*wall,6)*motion;
     camera.position.set(xt+Math.sin(azimuth)*retreat,yt+Math.tan(loft)*retreat,-s+Math.cos(azimuth)*retreat);
-    const framing=.156+opening*.065-span*.081;
+    const framing=.156+opening*.065-span*.081+intro*.037;
     camera.rotation.set(-loft+framing,azimuth-lead,follow('roll',r.turn*.052*motion,6),'YXZ');
-    camera.fov=64+Math.max(0,1-aspect)*8+motion*(opening*1.5+fast*3.1+wall*1.5+span*3);
+    camera.fov=64+Math.max(0,1-aspect)*8+motion*(opening*1.5+fast*3.1+wall*1.5+span*3+intro*10+fly);
     camera.updateProjectionMatrix();
     const width=clamp(.91*aspect/1.75,.29,.94);
-    const height=1.75+span*.14;
+    const height=p.multi?1.66:1.75+span*.14;
     sky.repeat.set(width,height);
     sky.offset.set((1-width)*.5+clamp((azimuth-lead)*-.17,-(1-width)*.49,(1-width)*.49),1-height-.165-span*.081);
     this.placeShadow(r,0);
@@ -208,7 +258,7 @@ export class Mountain {
     Object.assign(this.rider,this.riderState);
     this.filmHidden=this.riderState=null;
   }
-  renderReplay(r,t,angle,side) {
+  renderReplay(r,t,angle,side,transfer) {
     const {course:c,s}=r;
     this.track(c,s,true);
     const curve=Math.atan((c.center(s+2)-c.center(s-2))*.25);
@@ -219,6 +269,16 @@ export class Mountain {
     const camera=this.camera;
     let spin=angle===0?(.68+3.22*t)*side:angle===1?1.24*side:.12;
     if(r.pipe)spin=angle===0?(.28+2.55*t)*side:angle===1?1.45*side:.52*side;
+    if(transfer) {
+      // The camera needs to be inside the departure wall at takeoff and
+      // inside the receiving wall at touchdown. Use position so scrubbing,
+      // boosts and changing targets mid-flight cannot shift the transition.
+      const progress=clamp(1+(transfer.target-r.x)*side/transfer.distance,0,1);
+      const turn=smooth(progress);
+      if(angle===0)spin=(1.4+(Math.PI*2-2.8)*turn)*side;
+      if(angle===1)spin=1.38*(1-2*smooth(clamp((progress-.52)/.44,0,1)))*side;
+      if(angle===2)spin=.36*(1-2*turn)*side;
+    }
     const direction=spin-curve;
     const d=(angle===2?5.5:5.1)*Math.max(1,.79/this.aspect);
     const lean=r.pipe?.angle||0;
@@ -241,6 +301,7 @@ export class Mountain {
     if(name==='crash') fx.spray(r,150,1.79);
     if(name==='airBoost') fx.spray(r,68,1.22,'rush');
     if(name==='linked' && !this.settings.lowMotion) fx.spray(r,62,1.92,'gold');
+    if(name==='transfer') fx.spray(r,e.steps===2?65:32,1.3,'rush');
     if(name==='alley') fx.spray(r,15,.99,'rush');
     if(name==='specialDone') fx.spray(r,12,.74,'gold');
     if(name==='hoop') fx.spray(r,37,1.69,'gold');
