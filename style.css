@@ -449,7 +449,7 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 .filmScore{display:flex;justify-content:center;align-items:center;gap:.58em;color:var(--yellow)}
 .filmScore span{padding:.33em .65em;background:#051a40eb;color:white;border-radius:.29em;font-size:.84em}
 .filmScore strong{font:italic 900 1.7em/.98 Race;-webkit-text-stroke:.12em var(--ink);paint-order:stroke fill}
-#filmParts{margin:.26em 0 .72em;font-size:1.18em;font-weight:900;-webkit-text-stroke:.14em var(--ink);paint-order:stroke fill}
+#filmParts{max-height:3.64em;overflow:auto;scrollbar-width:thin;line-height:1.12;padding:.13em .25em;touch-action:pan-y;margin:.26em 0 .72em;font-size:1.18em;font-weight:900;-webkit-text-stroke:.14em var(--ink);paint-order:stroke fill}
 .filmControls{display:flex;align-items:center;gap:.74em;font-size:.91em;background:#051937ef;border:1px solid #add4fb7d;box-shadow:0 3px 0 #021733;border-radius:.63em;padding:.55em .78em;letter-spacing:.02em;text-shadow:none}
 .filmControls button{display:flex;align-items:center;justify-content:center;gap:.35em;background:#1c4277;border-radius:.38em;height:2.2em;min-width:2.28em;padding-inline:.56em;text-transform:uppercase;font:italic 800 1em/1 Race}
 #replayPlay{background:var(--yellow);color:var(--ink)}
@@ -709,7 +709,7 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 #pumpCue #grindOffer kbd,#pumpCue:is([data-cue="grind"],[data-cue="armed"],[data-cue="charged"]) kbd{background:#62ffdc;box-shadow:0 2px 0 #05b9ac}
 #pumpCue:is([data-cue="gold"],[data-cue="grinding"]){min-width:12.4em;padding-bottom:1em}
 #pumpCue[data-cue="gold"]{background:var(--yellow);color:var(--ink)}
-#pumpCue[data-cue="gold"] kbd{background:var(--ink);color:white;box-shadow:none}
+#pumpCue[data-cue="gold"] #grindOffer kbd,#pumpCue[data-cue="gold"] kbd{background:var(--ink);color:white;box-shadow:none}
 #railTrack{position:absolute;bottom:.33em;left:.55em;right:.55em;height:.35em;background:linear-gradient(90deg,#48f2ec var(--gold),#ffcd00 var(--gold));border-radius:.1em;box-shadow:0 0 0 2px #071938}
 #railTrack i{position:absolute;left:calc(var(--fill) * 100%);width:.28em;height:.8em;background:#fff;border:1px solid var(--ink);border-radius:.05em;transform:translate(-50%,-28%)}
 #touch div:first-child button[data-hold=grind]{height:clamp(40px,5.35vh,56px);grid-column:span 2;width:100%;font:italic 900 clamp(14px,2.18vh,22px)/1 Race;color:#8cffe0;border-color:#8cffe0}
@@ -737,3 +737,11 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #hud.city #speedBlock{bottom:max(calc(3vh + 124px),29vh)}
   #hud.city #pumpCue{left:41%;font-size:min(3.45vh,1.94vw)}
 }
+
+#pumpCue[data-cue="grinding"]>kbd{background:#ff65cb;box-shadow:0 2px 0 #a22b85}
+#pumpCue[data-cue="gold"] #grindOffer{border-color:#61432466}
+#hud.city #pumpCue #grindOffer{font-size:.95em}
+#hud.city #touch [data-hold=grind].active{background:#ff80da;border-color:#ffceef}
+#replay #filmParts{overscroll-behavior:contain}
+#replay #filmParts.long{font-size:max(14px,.87em);max-height:4.76em}
+.bestMove b{max-height:5.56em;overflow:auto;scrollbar-width:thin;touch-action:pan-y}
