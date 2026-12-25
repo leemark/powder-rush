@@ -20,7 +20,7 @@ export const trails = [
     tree: '#13486a', rock: '#4d7198', flags: '#ff4d19', second: '#0071ed',
     sky: '#0060ce', rail: '#0758cf', sun: '#fff5dd',
     // Each string of features is a line through one section of the park.
-    // Big kickers (B), kickers (K), rails (R), boosts (P), logs (L), pines (T).
+    // XL kickers (X), big kickers (B), kickers (K), rails (R), boosts (P), logs (L), pines (T).
     lines: [
       [57,'K0'], [133,'B-7 R5'], [208,'P-10 K0 K10'],
       [292,'R-8 K5'], [362,'K-4 P8'], [440,'K-11 R0 B10'],
@@ -65,6 +65,22 @@ export const trails = [
       [1811,'R-11 L-2 B9'], [1902,'B-10 R1 K11'], [1996,'T-9 K0 R9'],
       [2070,'P-10 R0 K9'], [2175,'K-11 B0 K11']
     ]
+  },
+  {
+    name: 'Big Air', id: 'clouds', level: 'Freestyle', icon: 'bolt',
+    seed: 1442, speed: 22, length: 1850, medals: [100000, 225000, 450000],
+    snow: '#fafbff', shade: '#9ec9ff', shadeDeep: '#5368c7', fog: '#c1dafe',
+    tree: '#17508a', rock: '#5567a3', flags: '#e33285', second: '#5838cf',
+    sky: '#008bff', rail: '#5d32d8', sun: '#fff4d9',
+    // Tall central line for uninterrupted combinations, optional rail lines on either side.
+    lines: [
+      [48,'R-11 X0 R11'], [158,'K-11 X0 K11'], [268,'R-10 X0 B11'],
+      [378,'B-11 X0 R11'], [488,'P-10 X0 K11'], [598,'R-11 X0 P10'],
+      [708,'K-11 X0 K11'], [818,'R-11 X0 R11'], [928,'B-11 X0 P11'],
+      [1038,'P-10 X0 K11'], [1148,'R-10 X0 R10'], [1258,'B-11 X0 K11'],
+      [1368,'K-11 X0 B11'], [1478,'R-11 X0 P10'], [1588,'B-11 X0 R10'],
+      [1698,'B-11 X0 B11']
+    ]
   }
 ];
 
@@ -75,12 +91,12 @@ export function makeCourse(index = 0) {
   const rand = rng(trail.seed);
   const half = 18;
   const center = s => {
-    const bend = 1 + index * 0.24;
+    const bend = index===3 ? .73 : 1 + index * 0.24;
     return (14 * Math.sin(s * .0104) - 9.5 * Math.sin(s * .016 + .3) +
       7.1 * Math.sin(s * .025 - .6)) * bend;
   };
   const slope = s => -.218 * s + 2.9 * Math.cos(s / 47) +
-    1.1 * Math.sin((s - 20) / 19) + index * 1.12 * Math.sin(s / 31);
+    1.1 * Math.sin((s - 20) / 19) + (index===3?.85:index) * 1.12 * Math.sin(s / 31);
   const bank = (x, s) => {
     const t = Math.max(0, Math.abs(x) - 13.5);
     const rim = 1 + .23 * Math.sin(.017 * s);
@@ -94,16 +110,17 @@ export function makeCourse(index = 0) {
     const parts = str.split(' ');
     for (const [j, item] of parts.entries()) {
       const type = item[0], x = Number(item.slice(1));
-      if (type === 'K' || type === 'B') {
-        const mega = type === 'B';
-        const w = i === 0 && !index ? 10.4 : mega ? 8.6 : 7.3;
-        const height = mega ? 3.5 : 2.25;
-        const len = mega ? 14.5 : 11;
-        add('ramp', x, s, { mega, w, height, len });
+      if (['K','B','X'].includes(type)) {
+        const xl = type==='X';
+        const mega = type==='B'||xl;
+        const w = xl ? 11.5 : i === 0 && !index ? 10.4 : mega ? 8.6 : 7.3;
+        const height = xl ? 5.2 : mega ? 3.5 : 2.25;
+        const len = xl ? 18.5 : mega ? 14.5 : 11;
+        add('ramp', x, s, { xl, mega, w, height, len });
         if (mega || i === 0 || (i + j + index) % 4 === 0) {
           // Center each hoop on the arc of an ordinary, unboosted takeoff.
-          add('hoop', x, s + (mega ? 22 : 16) * (trail.speed / 21),
-            { h: mega ? 9.55 : 6.9, radius: 2.85 });
+          add('hoop', x, s + (xl ? 25 : mega ? 22 : 16) * (trail.speed / 21),
+            { h: xl ? 15.1 : mega ? 9.55 : 6.9, radius: 2.85 });
         }
       }
       if (type === 'R') add('rail', x, s - 6, { len: 18 + rand() * 7, curve: i % 3 === 0 });
@@ -112,10 +129,10 @@ export function makeCourse(index = 0) {
       if (type === 'L') add('log', x, s, { radius: 3.5, height: 1.1 });
       // Use only one or two pickup paths at a junction. The player is
       // always free to pick a different line, or carve into a side wall.
-      if (type === 'L' || type === 'T' || (j > 0 && (j+i) % 2)) continue;
+      if (type === 'L' || type === 'T' || (index === 3 ? type!=='X' : j>0 && (j+i)%2)) continue;
       if (i === 0 && x !== 0 && index === 0) continue;
-      const lead = type === 'B' ? 19 : 16;
-      const offset = i === 0 ? 0 : (rand() - .5) * 7;
+      const lead = type==='X' ? 23 : type === 'B' ? 19 : 16;
+      const offset = i === 0 || index===3 ? 0 : (rand() - .5) * 7;
       for (let n = 0; n < 4; n++) add('bolt', x + offset * n / 3, s - lead - n * 6, { h: 1.15 });
     }
   }

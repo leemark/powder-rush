@@ -38,7 +38,7 @@ const toData = s => s.replace(/media\/([a-z0-9.-]+\.(?:woff2|webp|mp3|svg))/ig, 
   return uris[key];
 });
 const revision = data => createHash('sha256').update(data).digest('hex').slice(0,10);
-const dynamicMedia = Object.fromEntries(Object.entries(uris).filter(([k])=>/^(peak|aurora|sunset|first-chair)\./.test(k)));
+const dynamicMedia = Object.fromEntries(Object.entries(uris).filter(([k])=>/^(peak|aurora|sunset|clouds|first-chair)\./.test(k)));
 function emitHTML(inline) {
   const style = inline ? '<style>' + toData(css) + '</style>' : '<link rel="stylesheet" href="./style.css?v=' + revision(css) + '">';
   const game = inline ?

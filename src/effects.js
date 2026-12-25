@@ -60,7 +60,7 @@ export class Collectibles {
     for(let i=r.first; i<c.objects.length; i++){
       const o=c.objects[i];
       if(o.s-r.s>145)break;
-      if(o.s-r.s< -4 || (o.type!=='bolt' && o.type!=='hoop') || r.collected.has(o.key))continue;
+      if(o.s-r.s< -1.2 || (o.type!=='bolt' && o.type!=='hoop') || r.collected.has(o.key))continue;
       if(o.type==='bolt' && n<this.count){
         const t=r.time*4.5+o.key*.47,m=this.tmp;
         m.position.set(...point(c,o.x,o.s,o.h+Math.sin(t)*.104));
@@ -190,4 +190,57 @@ export function contactShadow(scene) {
   }));
   scene.add(shadow);
   return shadow;
+}
+
+// Paint the paths of both board tips. Sampling in world space also follows
+// the deck when it leaves the rider's feet during a special.
+export class TipTrails {
+  constructor(scene) {
+    this.verts=14;
+    this.sides=[-1,1].map((side,i)=>{
+      const geo=new THREE.BufferGeometry();
+      const array=new Float32Array((this.verts-1)*18);
+      const pos=new THREE.BufferAttribute(array,3).setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('position',pos);
+      const mat=new THREE.MeshBasicMaterial({color:i?'#ffde29':'#27f9fb',opacity:.83,transparent:true,side:THREE.DoubleSide,depthWrite:false});
+      const mesh=new THREE.Mesh(geo,mat);
+      mesh.frustumCulled=false;
+      scene.add(mesh);
+      return {side,pos,array,mesh,mat,dots:[]};
+    });
+    this.clock=0;
+  }
+  reset() {
+    for(const item of this.sides) {
+      item.mesh.visible=false;
+      item.dots.length=0;
+    }
+  }
+  update(rider,r,dt,reduced) {
+    const a=r.air;
+    const active=a && (a.special || a.spin.duration || a.flip.duration || a.boosted);
+    if (reduced || !active && !r.rush) { this.reset(); return; }
+    this.clock+=dt;
+    rider.deck.updateWorldMatrix(true,false);
+    for (const {pos,array,mesh,mat,dots,side} of this.sides) {
+      const p=new THREE.Vector3(side*.949,.12,0).applyMatrix4(rider.deck.matrixWorld);
+      const old=dots.at(-1);
+      if (!old || this.clock-old.t>.009) dots.push({p,t:this.clock});
+      while(dots.length>this.verts || this.clock-dots[0].t>.163)dots.shift();
+      mesh.visible=dots.length>=2;
+      if(!mesh.visible)continue;
+      mat.color.set(side<0?'#00eaff':a?.special?.color || '#ffbd0c');
+      let index=0;
+      for (let i=1;i<dots.length;i++) {
+        const b=dots[i].p,prev=dots[i-1].p;
+        const h=.065*(i-1)/dots.length;
+        const h2=.065*i/dots.length;
+        array.set([prev.x,prev.y+h,prev.z,b.x,b.y+h2,b.z,b.x,b.y-h2,b.z,
+          b.x,b.y-h2,b.z,prev.x,prev.y-h,prev.z,prev.x,prev.y+h,prev.z],index);
+        index+=18;
+      }
+      array.fill(0,index);
+      pos.needsUpdate=true;
+    }
+  }
 }

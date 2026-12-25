@@ -1,5 +1,7 @@
 import { trails, makeCourse, rankFor, rng } from './course.js';
-import { Ride, FIXED, RUSH_TIME } from './ride.js';
+import { Ride, FIXED } from './ride.js';
+import { trickBook } from './guide.js';
+import { specials } from './tricks.js';
 
 const $ = id => document.getElementById(id);
 const fmt = value => Math.round(value).toLocaleString('en-US');
@@ -7,12 +9,15 @@ const media = key => window.embeddedMedia?.[key] || 'media/' + key;
 const icon = key => '<svg aria-hidden="true"><use href="#i-' + key + '"/></svg>';
 const hasTouch = window.matchMedia('(pointer: coarse)').matches;
 const origMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-let settings = { sound:true, music:.32, effects:.72, hints:true, lowMotion:origMotion, quality:'Auto', trail:0, best:[0,0,0], plays:0 };
+let settings = { sound:true, music:.32, effects:.72, hints:true, lowMotion:origMotion, quality:'Auto', trail:0, best:[], plays:0 };
 try {
   const data = JSON.parse(localStorage.getItem('powder.rush.v1'));
   if (data && Array.isArray(data.best) && trails[data.trail]) Object.assign(settings,data);
 } catch { /* Storage can be disabled when opening a downloaded copy. */ }
-let state = 'home', current = settings.trail;
+// Scores from the original three courses are still valid.
+settings.best=trails.map((_,i)=>Number(settings.best[i]) || 0);
+const freestyle=trails.findIndex(c=>c.id==='clouds');
+let state='home', current=location.hash==='#big-air'?freestyle:settings.trail;
 const save = () => { try { localStorage.setItem('powder.rush.v1', JSON.stringify(settings)); } catch {} };
 function drawSelection() {
   const trail = trails[current];
@@ -45,11 +50,15 @@ const held=new Set(), touchKeys=new Map(), keys={};
 const panel=$('panel'), title=$('panelTitle'), body=$('panelBody');
 const btn=(id,text,cls='primary',lead='')=>`<button id="${id}" class="slab ${cls}">${lead?icon(lead):''}${text}</button>`;
 const kbd=k=>'<kbd>'+k+'</kbd>';
-let mode='',mountain,ride,lastFrame=0,remaining=0,frameId,record,toastTimer;
+let mode='',guide,mountain,ride,lastFrame=0,remaining=0,frameId,record,toastTimer;
 const bindings={
   ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
-  Space:'jump',KeyZ:'spin',KeyJ:'spin',KeyX:'flip',KeyK:'flip',KeyC:'grab',KeyL:'grab'
+  Space:'jump',KeyZ:'spin',KeyJ:'spin',KeyX:'flip',KeyK:'flip',KeyC:'grab',KeyL:'grab',
+  KeyV:'front',KeyI:'front',KeyB:'wild',KeyO:'wild'
 };
+specials.forEach(({id},i)=>{
+  bindings['Digit'+(i+1)]=bindings['Numpad'+(i+1)]=id;
+});
 function setState(name) {
   state=name;
   $('app').dataset.state=name;
@@ -88,8 +97,10 @@ function clearInput() {
   if(ride) for (const action in ride.taps) ride.taps[action]=0;
   document.querySelectorAll('[data-hold]').forEach(b=>b.classList.remove('down'));
 }
-function closePanel() { if(panel.open)panel.close(); mode=''; }
+function closeGuide() {guide?.stop();guide=null}
+function closePanel() { closeGuide();if(panel.open)panel.close(); mode=''; }
 function menu(name,heading,html,actions,focusId) {
+  closeGuide();
   mode=name;
   title.textContent=heading;
   body.innerHTML=html;
@@ -116,25 +127,48 @@ function goHome() {
   drawSelection();setState('home');
   if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
 }
+function book() {
+  if(state==='playing')pause();
+  const home=state==='home';
+  menu('book','Trick book',`
+    <div id="bookTabs" role="group" aria-label="Trick type"></div>
+    <div class="bookGrid">
+      <div id="bookList" role="group" aria-label="Choose a trick"></div>
+      <div class="demo">
+        <div id="screen"><button id="bookMotion" class="round"></button><i id="previewTime"></i></div>
+        <div aria-live="polite">
+          <div class="caption"><h3 id="previewName"></h3><kbd id="previewKeys"></kbd></div>
+          <p id="previewDesc"></p>
+        </div>
+      </div>
+    </div>
+    <div class="bookFoot">
+      <p id="bookHint"></p>
+      ${btn('bookPlay',home?'Ride Big Air':'Resume','primary',home?'bolt':'play')}
+    </div>`,{bookPlay:home?()=>{changeTrail(freestyle-current);start()}:resume},'bookPlay');
+  guide=trickBook(media,settings);
+}
 function how() {
   const row=(labels,what)=>`<div><span>${labels.map(kbd).join('')}</span>${what}</div>`;
   menu('help','How to play',`
-    <p class="intro">You ride downhill automatically. Steer into a ramp to take off or jump anywhere.</p>
+    <p class="intro">You ride downhill automatically. Steer onto a ramp to take off or jump anywhere.</p>
     <div class="controls">
     <div><h3>On the snow</h3>
     ${row(['←','→'],'Carve')}
     ${row(['↑','↓'],'Tuck / brake')}
-    ${row(['Space'],'Jump')}</div>
+    ${row(['Space'],'Jump')}
+    ${row(['T'],'Trick book')}</div>
     <div><h3>In the air</h3>
-    ${row(['Z'],'Spin')}
-    ${row(['X'],'Flip')}
-    ${row(['C'],'Grab')}</div>
+    ${row(['X','V'],'Backflip / frontflip')}
+    ${row(['Z','C'],'Spin / grab')}
+    ${row(['B'],'Wild tricks')}
+    ${row(['Space'],'Air boost')}</div>
     </div>
-    <div class="advice"><p>${icon('peak')}<span><b>Go big.</b> Press Space on a ramp for extra air. Hold trick keys to keep rotating or combine them. Your board levels out to land.</span></p>
-    <p>${icon('bolt')}<span><b>Build Rush.</b> Hit the bolts and rings, slide onto rails and mix up tricks for double points and a burst of speed.</span></p></div>
-    <p class="aliases">WASD + J K L also work. &nbsp; Esc pauses. &nbsp; R restarts.</p>
-    ${btn('okHow',state==='home'?'Drop in':'Back to pause','primary',state==='home'?'play':'back')}
-  `,{okHow:state==='home'?start:pauseMenu},'okHow');
+    <div class="advice"><p>${icon('peak')}<span><b>Stack tricks.</b> Hold B to chain wild moves. Add a flip or a spin. Release, then press again on the next jump. Your board levels out to land.</span></p>
+    <p>${icon('bolt')}<span><b>Build Rush.</b> Collect bolts, hit rings, slide onto rails and mix up tricks for double points and a burst of speed.</span></p></div>
+    <p class="aliases">WASD to ride &nbsp; · &nbsp; 1–8 for specials &nbsp; · &nbsp; Esc to pause &nbsp; · &nbsp; R to restart</p>
+    <div class="helpButtons">${btn('helpBook','Trick book','light','book')}${btn('okHow',state==='home'?'Drop in':'Resume','primary','play')}</div>
+  `,{okHow:state==='home'?start:resume,helpBook:book},'okHow');
 }
 function medalList(c,points) {
   return '<div class="medals">'+c.medals.map((target,i)=>`<span class="${points>=target?'achieved':''}">${icon('cup')}<strong>${fmt(target)}</strong>${points>=target?icon('check'):''}</span>`).join('')+'</div>';
@@ -179,11 +213,11 @@ function pauseMenu() {
   <p class="runInfo">${icon(ride.course.icon)} ${ride.course.name} <b>·</b> ${fmt(ride.score)} pts</p>
   <div class="menuButtons">
    ${btn('resume','Resume','primary','play')}
-   ${btn('restart','Restart','light','restart')}
+   <div>${btn('restart','Restart','dark','restart')}${btn('pauseBook','Trick book','dark','book')}</div>
    <div>${btn('pauseHelp','Controls','dark','keyboard')}${btn('pauseSettings','Settings','dark','gear')}</div>
   </div>
   <button class="textBtn" id="quit">Back to main menu</button>`,
-  {resume,restart:start,pauseHelp:how,pauseSettings:options,quit:goHome},'resume');
+  {resume,restart:start,pauseHelp:how,pauseBook:book,pauseSettings:options,quit:goHome},'resume');
 }
 function results() {
   const c=ride.course, st=ride.stats;
@@ -194,8 +228,8 @@ function results() {
     <div class="bigScore">${fmt(ride.score)}</div>
     <span class="newBest">${record?'New personal best!':'Best  '+fmt(settings.best[current])}</span>
     ${medalList(c,ride.score)}
-    <div class="stats"><span><b>${st.tricks}</b>Tricks</span><span><b>${st.rails}</b>Rails</span><span><b>${st.airTime.toFixed(1)}s</b>Air time</span><span><b>${st.best}×</b>Best chain</span></div>
-    ${st.bestMove?'<p class="bestMove">Best move &nbsp; <b>'+st.bestName+'</b> &nbsp; +'+fmt(st.bestMove)+'</p>':''}
+    <div class="stats"><span><b>${st.tricks}</b>Tricks</span><span><b>${st.combo}</b>Most in one air</span><span><b>${st.airTime.toFixed(1)}s</b>Air time</span><span><b>${st.best}×</b>Best chain</span></div>
+    ${st.bestMove?'<p class="bestMove">Best move &nbsp; +'+fmt(st.bestMove)+'<b>'+st.bestList.join(' + ')+'</b></p>':''}
     <div class="menuButtons">${btn('retry','Ride again','primary','restart')}${btn('otherTrail','Next trail','light','next')}</div>
     <button id="homeResults" class="textBtn">Main menu</button>`,
     {retry:start,otherTrail:()=>{changeTrail(1);start()},homeResults:goHome},'retry');
@@ -318,7 +352,16 @@ document.addEventListener('keydown',e=>{
   const enter=code==='Enter'||code==='NumpadEnter';
   if(code==='KeyM'){if(!e.repeat)toggleSound();return}
   if(code==='KeyF' && !panel.open){if(!e.repeat)fullScreen();return}
+  if(code==='KeyT' && (mode==='book'||mode==='pause'||mode==='help'||(!panel.open && ['home','playing'].includes(state)))) {
+    e.preventDefault();
+    if(!e.repeat){
+      if(mode==='book')state==='paused'?resume():goBack();
+      else book();
+    }
+    return;
+  }
   if(panel.open) {
+    if(guide && guide.key(code)){e.preventDefault();return}
     if(code==='Escape'){e.preventDefault();if(!e.repeat)goBack();return}
     if(e.repeat && (enter||code==='Space')){e.preventDefault();return}
     if(!e.repeat && mode==='trails' && ['ArrowLeft','ArrowRight'].includes(code)) {
@@ -337,7 +380,7 @@ document.addEventListener('keydown',e=>{
   } else if(state==='playing') {
     if (code==='Escape'||code==='KeyP') {e.preventDefault();if(!e.repeat)pause();return}
     if (code==='KeyR'){if(!e.repeat)start();return}
-    if(bindings[code]){e.preventDefault();press(code,e)}
+    if(bindings[code]){e.preventDefault();if(!e.repeat)press(code,e)}
   }
 });
 document.addEventListener('keyup',e=>{
@@ -358,7 +401,7 @@ for(const b of document.querySelectorAll('[data-hold]')) {
   b.oncontextmenu=e=>e.preventDefault();
 }
 for (const [id,action] of Object.entries({
-    play:start,help:how,previous:()=>changeTrail(-1),next:()=>changeTrail(1),trailInfo:trailMenu,
+    play:start,help:how,guide:book,previous:()=>changeTrail(-1),next:()=>changeTrail(1),trailInfo:trailMenu,
     settings:options,fullscreen:fullScreen,sound:toggleSound,close:goBack,pause
   })) $(id).onclick=action;
 document.addEventListener('click',e=>{

@@ -1,0 +1,151 @@
+import { TAU, clamp, damp, ease } from './course.js';
+
+// One animation channel each for twisting, flipping, grabbing and specials.
+// Separate channels mean a combination is made of actual simultaneous moves.
+export const specials = [
+  { id:'barrel', name:'Barrel roll', duration:.71, points:340, color:'#37e8ff', hint:'Roll a full turn sideways, like a stunt plane.' },
+  { id:'kick', name:'Kickflip', duration:.68, points:380, color:'#ffce18', hint:'Kick the board loose and flip it twice under your boots.' },
+  { id:'heli', name:'Helicopter', duration:.76, points:410, color:'#65fbd5', hint:'Float above your board while it spins three times.' },
+  { id:'orbit', name:'Orbit', duration:1.05, points:560, color:'#ff4f9b', hint:'Send a free-spinning board on a full orbit around you.' },
+  { id:'super', name:'Superman', duration:.96, points:500, color:'#ff9633', hint:'Stretch out in flight and tow your board by one hand.' },
+  { id:'hand', name:'Handstand', duration:1.06, points:600, color:'#40ecff', hint:'Plant both hands on the board and kick your feet into the sky.' },
+  { id:'rocket', name:'Rocket ride', duration:.9, points:470, color:'#ff7c3e', hint:'Stand the board on its tail and launch upright like a rocket.' },
+  { id:'vortex', name:'Vortex', duration:1.04, points:660, color:'#d389ff', hint:'Whip around a tilted axis as the board spins the other way.' }
+];
+export const specialMap=Object.fromEntries(specials.map(s=>[s.id,s]));
+export const tour=['orbit','kick','barrel','hand','vortex','super','heli','rocket'];
+export const trickKeys=['spin','flip','front','grab','wild',...specials.map(s=>s.id)];
+const blankTurn=()=>({count:0,positive:0,t:0,duration:0,angle:0,sign:1});
+export function takeoff(kind,pop) {
+  return {kind,pop,t:0,spin:blankTurn(),flip:blankTurn(),grip:'',gripTime:0,gripPose:0,grabs:[],
+    hoop:false,move:'',boosted:false,kickTime:-5,special:null,specialTime:0,specialLength:0,queue:[],
+    tricks:[],specialPoints:0,combo:0,gripLock:0};
+}
+const times=n=>['','','Double ','Triple ','Quad ','Quintuple '][n]??n+'× ';
+export function rotationName(a,live=false) {
+  const {spin,flip}=a;
+  const f=flip.count+(live&&flip.duration?1:0);
+  const s=spin.count+(live&&spin.duration?1:0);
+  const back=flip.positive+(live&&flip.duration&&flip.sign>0?1:0);
+  const rev=spin.positive+(live&&spin.duration&&spin.sign>0?1:0);
+  const switchFlip=f>back && back>0;
+  const degrees=s*360;
+  if(f && s) {
+    if(switchFlip)return 'Rewind cork '+degrees;
+    const name=back?(rev?'Cork':'Rodeo'):(rev?'Misty':'McTwist');
+    return times(f)+name+' '+degrees;
+  }
+  if(f) return switchFlip?'Rewind flip':times(f)+(back?'Backflip':'Frontflip');
+  if(s) return (rev===0?'BS ':rev===s?'FS ':'Revert ')+degrees;
+  return '';
+}
+export function comboParts(a,live=false) {
+  const parts=[];
+  const rotation=rotationName(a,live);
+  if(rotation)parts.push(rotation);
+  parts.push(...a.grabs,...a.tricks.map(t=>t.name));
+  if (live && a.special) parts.push(a.special.name);
+  if(!parts.length)parts.push(({rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]);
+  return parts;
+}
+export function moveName(a,live=false) {
+  const parts=comboParts(a,live);
+  const all=parts.join(' + ');
+  if(all.length<=27)return all;
+  const last=parts[parts.length-1];
+  return (parts[0].length+last.length<=24?parts[0]+' + ':'')+last+' + '+(parts.length-(parts[0].length+last.length<=24?2:1))+' more';
+}
+
+function rotate(r,turn,key,sign,duration,remaining,dt,held) {
+  if (!turn.duration && (held || r.taps[key])) {
+    const minimum = r.taps[key] ? .29 : turn.count ? duration * .83 : .4;
+    if (remaining > minimum + .07) {
+      turn.sign=sign;
+      turn.t=0;
+      turn.duration=Math.min(remaining-.065,duration);
+      r.taps[key]=0;
+      r.emit('trick',key);
+    }
+  }
+  if(!turn.duration)return;
+  turn.t+=dt;
+  const u=Math.min(1,turn.t/turn.duration);
+  turn.angle=turn.sign*(u*.55+ease(u)*.45)*TAU;
+  if(u>=1) {
+    turn.count++;
+    if(turn.sign>0)turn.positive++;
+    turn.t=turn.duration=turn.angle=0;
+    r.emit('rotation',key);
+  }
+}
+function specialTrick(r,a,held,dt,left) {
+  if(!a.special) {
+    let key=a.queue[0];
+    if(!key) key=specials.find(s=>r.taps[s.id])?.id;
+    if(!key && (r.taps.wild || held('wild')))key='wild';
+    if(!key) key=specials.find(s=>held(s.id))?.id;
+    if(!key)return;
+    const automatic=key==='wild';
+    const move=specialMap[automatic?tour[r.tour%tour.length]:key];
+    const manual=r.taps[key] || a.queue.length;
+    if(left<move.duration*(manual?.55:.79)+.08)return;
+    if(a.queue.length)a.queue.shift();
+    if(automatic)r.tour++;
+    r.taps[key]=0;
+    a.special=move;
+    a.specialTime=0;
+    a.specialLength=Math.min(left-.07,move.duration);
+    r.emit('special',move);
+  }
+  a.specialTime+=dt;
+  if(a.specialTime>=a.specialLength) {
+    const move=a.special;
+    a.specialPoints+=move.points*(a.tricks.includes(move)?.45:1);
+    a.tricks.push(move);
+    a.special=null;
+    a.specialTime=0;
+    a.specialLength=0;
+    r.emit('specialDone',move);
+  }
+}
+export function updateTricks(r,k,dt) {
+  const a=r.air;
+  a.t+=dt;
+  r.stats.airTime+=dt;
+  // Leave a small landing window for leveling out. The final fraction of
+  // a turn can speed up slightly if the snow is coming up fast.
+  const left=r.remainingAir;
+  const held=key=>k[key]&&!r.spent[key];
+  const front=r.taps.front>0 || (!r.taps.flip && held('front') && (!held('flip') || a.flip.sign>0));
+  rotate(r,a.spin,'spin',k.left?-1:1,.60,left,dt,held('spin'));
+  rotate(r,a.flip,front?'front':'flip',front?-1:1,.78,left,dt,front?held('front'):held('flip'));
+  const holding=left>.115 && (r.taps.grab>0 || held('grab'));
+  if(holding) {
+    const variant=k.left?'Tail grab':k.right?'Nose grab':k.down?'Stalefish':k.up?'Melon':'Indy';
+    a.gripLock=Math.max(0,a.gripLock-dt);
+    if(!a.grip || (!a.gripLock && variant!==a.grip)) {
+      a.grip=variant;
+      a.gripLock=.22;
+      if(!a.grabs.includes(variant)) {
+        a.grabs.push(variant);
+        r.emit('trick','grab');
+      }
+    }
+    a.gripTime+=dt;
+  }
+  a.gripPose=damp(a.gripPose,holding?1:0,16,dt);
+  specialTrick(r,a,held,dt,left);
+  a.combo=a.spin.count+a.flip.count+a.grabs.length+a.tricks.length;
+  a.move=moveName(a,true);
+}
+
+// The animation for a loose board eases into and out of its mount over
+// the first and last fifth of the trick. No pose is left over on landing.
+export function specialPose(a) {
+  if(!a?.special)return null;
+  const t=clamp(a.specialTime/a.specialLength,0,1);
+  const weight=ease(clamp(Math.min(t,1-t)*4.35,0,1));
+  const theta=TAU*(.3*t+.7*ease(t));
+  return {id:a.special.id,weight,theta,t};
+}
+

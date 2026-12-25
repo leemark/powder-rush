@@ -1,4 +1,5 @@
 import { RUSH_TIME } from './ride.js';
+import { rotationName, specialMap, tour } from './tricks.js';
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 const fill=(el,t)=>el.style.setProperty('--fill',t.toFixed(3));
@@ -11,6 +12,13 @@ function pop(el,name='pop') {
   el.classList.add(name);
 }
 function hint(r,held,touch) {
+  if(r.course.id==='clouds'){
+    if(r.s<38)return touch?'Hold Wild as you take off':'Hold '+key('B')+' as you take off';
+    if(r.s>131 && r.s<158)return touch?'Try Backflip and Spin together':'Try '+key('Z')+' + '+key('X')+' together';
+    if(r.s>226 && r.s<267)return touch?'Tap Jump in the air to boost':key('Space')+' Boost again in the air';
+    if(r.s>339 && r.s<377 && !touch)return key('1')+' – '+key('8')+' Pick your tricks';
+    return '';
+  }
   if(r.course.index!==0) return '';
   if(r.s<39 && !touch) return key('←') + key('→') + ' Carve  ·  ' + key('Space') + ' Jump';
   if(r.s<39 && touch) return 'Steer with the arrows';
@@ -28,6 +36,7 @@ export class HUD {
     this.settings=settings;
     this.progress=$('distance').querySelector('.progress');
     this.bar=$('meter');
+    this.jumpButton=document.querySelector('[data-hold=jump]');
     this.spans=[...$('keyline').children];
     this.reset();
     let wind='';
@@ -48,6 +57,8 @@ export class HUD {
     const tr=$('trick');
     tr.hidden=false;
     tr.classList.toggle('air',!!air);
+    const wide=name.length>19?'true':'false';
+    if(tr.dataset.wide!==wide)tr.dataset.wide=wide;
     put($('trickInfo'),subtitle||'');
     put($('trickName'),name);
     put($('points'),pts||'');
@@ -56,15 +67,16 @@ export class HUD {
   event(r,name,e) {
     const now=r.time;
     if (name==='score'){
-      this.holdUntil=now+1.22;
+      this.holdUntil=now+(e.moves>=3?1.55:1.22);
       const flair=e.ring?'Ring bonus':e.pop?'Super pop':e.style?'Fresh trick':e.clean?'Clean landing':'Landed';
-      this.popup(e.name,flair+(e.multiplier>1?'  ×'+e.multiplier:''),'+'+fmt(e.pts));
+      const headline=e.moves>=2?e.moves+' moves  ·  '+(e.clean?'Clean landing':'Landed'):flair;
+      this.popup(e.name,headline+(e.multiplier>1?'  ×'+e.multiplier:''),'+'+fmt(e.pts));
     } else if(name==='crash'){
       this.holdUntil=now+1.09;
       this.popup('Wipeout!','Chain reset');
-    } else if(name==='bolt' || name==='boost' || name==='hoop' || name==='rush'){
+    } else if(name==='bolt' || name==='boost' || name==='airBoost' || name==='hoop' || name==='rush'){
       this.pickupEnd=now+.8;
-      const text=name==='bolt'?'+'+e.pts:name==='boost'?'Boost!':name==='hoop'?'Ring +350':'Rush!';
+      const text=name==='airBoost'?'Air boost!':name==='bolt'?'+'+e.pts:name==='boost'?'Boost!':name==='hoop'?'Ring +350':'Rush!';
       $('pickup').hidden=false;
       $('pickup').textContent=text;
       pop($('pickup'));
@@ -86,17 +98,29 @@ export class HUD {
     $('rushFlash').classList.toggle('active',!this.settings.lowMotion && !!(r.rush||r.boost));
     show($('pickup'),this.pickupEnd>time);
     const a=r.air;
-    const guide=this.settings.hints && this.settings.plays<3;
+    const guide=this.settings.hints && (this.settings.plays<3||r.course.id==='clouds');
     let tip='';
     if (a && !r.finished) {
-      const trying=a.spin.count || a.spin.duration || a.flip.count || a.flip.duration || a.grip;
+      const rotating=rotationName(a,true);
+      const trying=rotating || a.grip || a.tricks.length || a.special;
       if(trying) {
-        const move=a.move && (a.spin.count || a.flip.count || a.grip) ? a.move :
-          (a.spin.duration && a.flip.duration ? 'Cork' : a.spin.duration ? 'Spin' : 'Flip');
-        this.popup(move,(a.pop?'Super pop  ·  ':'')+a.t.toFixed(1)+' s airtime','',true);
+        const count=a.combo+(a.spin.duration?1:0)+(a.flip.duration?1:0)+(a.special?1:0);
+        const title=count>1?count+' moves  ·  ':a.pop?'Super pop  ·  ':'';
+        let line='';
+        const head=a.special?.name || (a.gripPose>.25?a.grip:'');
+        if(head && rotating)line=rotating;
+        else if(head && a.gripPose>.25 && head!==a.grip)line=a.grip;
+        if(a.queue.length) {
+          const next=a.queue[0]==='wild'?tour[r.tour%tour.length]:a.queue[0];
+          line+=(line?'   ·   ':'')+'Next  '+specialMap[next].name;
+        }
+        this.popup(head||a.move,title+a.t.toFixed(1)+' s airtime',line,true);
       } else {
         $('trick').hidden=true;
-        if(this.settings.hints) tip=this.touch?'Tap Spin, Flip or Grab':key('Z')+' Spin '+key('X')+' Flip '+key('C')+' Grab';
+        if(this.settings.hints) {
+          tip=this.touch?'Hold Wild for tricks':key('B')+' Wild tricks';
+          if(!a.boosted)tip+=this.touch?'  ·  Jump to boost':'  ·  '+key('Space')+' Air boost';
+        }
       }
       this.holdUntil=0;
     } else if(r.rail) {
@@ -111,9 +135,19 @@ export class HUD {
       $('tip').innerHTML=tip;
       $('tip').hidden=!tip;
     }
-    const help=this.settings.hints && time<(this.settings.plays===0?30:9);
+    const help=this.settings.hints && (!!a || time<(this.settings.plays===0?30:10));
     $('keyline').style.opacity=help?'1':'0';
-    if(help) this.spans.forEach((span,i)=>span.classList.toggle('held',!![k.left||k.right,k.jump,k.spin,k.flip,k.grab][i]));
+    const ready=!!a && !a.boosted;
+    const jump=this.jumpButton;
+    if(this.touch) {
+      put(jump,ready?'Boost':a?'Used':'Jump');
+      jump.classList.toggle('ready',ready);
+    } else {
+      put($('spaceLabel'),ready?'Air boost':a?'Used':'Jump');
+      this.spans[1].classList.toggle('ready',ready);
+      const actions=[k.left||k.right,k.jump,k.spin,k.flip,k.grab,k.front,k.wild];
+      this.spans.forEach((span,i)=>span.classList.toggle('held',!!actions[i]));
+    }
   }
 }
 

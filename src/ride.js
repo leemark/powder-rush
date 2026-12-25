@@ -1,28 +1,10 @@
-import { clamp, damp, ease, APRON, rampHeight, railHeight, TAU } from './course.js';
+import { takeoff, trickKeys, specialMap, updateTricks, comboParts, moveName } from './tricks.js';
+import { clamp, damp, APRON, rampHeight, railHeight } from './course.js';
 
 const GRAVITY = 17;
 const CHAIN_TIME = 5.8;
 export const RUSH_TIME = 6;
 export const FIXED = 1 / 120;
-const blankTurn = () => ({ count: 0, t: 0, duration: 0, angle: 0, sign: 1 });
-
-export function moveName(trick) {
-  const { spin, flip, grip, kind } = trick;
-  const names = [];
-  if (flip.count && spin.count) {
-    names.push((flip.count > 1 ? 'Double ' : '') + 'Cork ' + (spin.count * 360));
-  } else if (flip.count) {
-    const prefix = ['', '', 'Double ', 'Triple '][flip.count] ?? flip.count + '× ';
-    names.push(prefix + (flip.sign > 0 ? 'Backflip' : 'Frontflip'));
-  } else if (spin.count) {
-    names.push((spin.sign > 0 ? 'FS ' : 'BS ') + (spin.count * 360));
-  }
-  if (grip) names.push(grip);
-  return names.join(' + ') || ({
-    rail: 'Rail pop', bank: 'Wall air', mega: 'Big air', ramp: 'Air', ollie: 'Ollie'
-  })[kind];
-}
-
 // The simulation owns no DOM, graphics, audio or timer state. It accepts held
 // inputs and buffered taps, and publishes events exactly once per action.
 export class Ride {
@@ -32,26 +14,36 @@ export class Ride {
     this.time = 0;
     this.x = this.s = this.h = this.vx = this.vh = 0;
     this.speed = 11;
-    this.steer = this.tuck = this.brake = this.turn = 0;
+    this.steer = this.tuck = this.brake = this.turn = this.pump = 0;
+    this.airScale=1;
+    this.tour=0;
+    this.squat=0;
+    this.rebound=0;
     this.air = this.rail = this.ramp = null;
     this.crash = this.shield = this.impact = this.boost = 0;
     this.energy = this.rush = this.combo = this.chain = this.score = 0;
-    this.stats = { best: 0, jumps: 0, tricks: 0, spins: 0, flips: 0, grabs: 0, airTime: 0, rails: 0, rings: 0, bolts: 0, crashes: 0, runs: 0, rushes: 0, bestName: '', bestMove: 0, topSpeed: 0 };
+    this.stats = { best: 0, jumps: 0, tricks: 0, spins: 0, flips: 0, grabs: 0, airTime: 0, rails: 0, rings: 0, bolts: 0, crashes: 0, specials: 0, rushes: 0, bestName: '', bestMove: 0, bestList: [], combo: 0, boosts: 0, topSpeed: 0 };
     this.finished = false;
     this.tail = 0;
-    this.taps = { jump: 0, spin: 0, flip: 0, grab: 0 };
+    this.taps = Object.fromEntries(['jump',...trickKeys].map(key=>[key,0]));
     this.collected = new Set();
     this.first = 0;
     this.bankLock = 0;
     this.lastName = '';
     this.stale = 0;
-    this.spent = { spin:false, flip:false, grab:false };
+    this.spent = Object.fromEntries(trickKeys.map(key=>[key,false]));
     this.lastBolt = -50;
     this.boltStreak = 0;
   }
   press(key) {
     if (key in this.spent) this.spent[key]=false;
-    if (key in this.taps) this.taps[key] = key === 'jump' ? .16 : .37;
+    if (key==='jump' && this.air && (this.air.boosted || this.remainingAir<.065)) return;
+    if (this.air && (specialMap[key] || key==='wild')) {
+      if(this.air.queue.length<4) this.air.queue.push(key);
+    } else if (key in this.taps) {
+      const queued = this.air && ['front','flip','spin'].includes(key);
+      this.taps[key]=key==='jump'?.16:queued?.83:.37;
+    }
   }
   get velocity() { return Math.round(this.speed * 3.6); }
   get timer() { return this.chain / CHAIN_TIME; }
@@ -81,88 +73,77 @@ export class Ride {
     if (pts > this.stats.bestMove) {
       this.stats.bestMove = pts;
       this.stats.bestName = name;
+      this.stats.bestList = more.parts || [name];
     }
     this.emit('score', { name, pts, multiplier: this.multiplier, ...more });
   }
   launch(kind, impulse, pop = false) {
     this.rail = this.ramp = null;
-    this.air = { kind, pop, t: 0, spin: blankTurn(), flip: blankTurn(),
-      grip: '', gripTime: 0, gripPose: 0, hoop: false, move: '' };
+    this.air = takeoff(kind,pop);
+    // Carry speed off the lip, including a little extra lift after a tuck.
+    const natural = kind==='ramp'||kind==='mega'||kind==='xl';
+    if(natural) impulse += clamp((this.speed-this.course.speed)*.135,-.82,1.08);
+    this.air.velocity=impulse;
     this.vh = impulse;
     this.taps.jump = 0;
     this.stats.jumps++;
     this.impact = 0;
     this.emit('jump', { kind, pop });
   }
-  rotate(turn, key, sign, duration, remaining, dt, held) {
-    // Fit the last rotation into the hang time. A single late tap can still
-    // squeak out a trick, while holding a key cannot start a doomed turn.
-    if (!turn.duration && (held || this.taps[key])) {
-      const minimum = this.taps[key] ? .29 : turn.count ? duration * .83 : .4;
-      if (remaining > minimum + .07) {
-        turn.sign = turn.count ? turn.sign : sign;
-        turn.t = 0;
-        turn.duration = Math.min(remaining - .065, duration);
-        this.taps[key] = 0;
-        this.emit('trick', key);
-      }
-    }
-    if (!turn.duration) return;
-    turn.t += dt;
-    const u = Math.min(1, turn.t / turn.duration);
-    turn.angle = turn.sign * (u * .65 + ease(u) * .35) * TAU;
-    if (u >= 1) {
-      turn.count++;
-      turn.t = turn.duration = turn.angle = 0;
-    }
-  }
-  doTricks(k, dt) {
-    const a = this.air;
-    a.t += dt;
-    this.stats.airTime += dt;
-    const left = this.remainingAir;
-    this.rotate(a.spin,'spin', k.left ? -1 : 1, .62, left, dt, k.spin && !this.spent.spin);
-    this.rotate(a.flip,'flip', k.down ? -1 : 1, .82, left, dt, k.flip && !this.spent.flip);
-    const holding = left > .12 && (this.taps.grab > 0 || (k.grab && !this.spent.grab));
-    if (holding) {
-      if (!a.grip) {
-        a.grip = k.left ? 'Tail grab' : k.right ? 'Nose grab' : 'Indy';
-        this.emit('trick', 'grab');
-      }
-      a.gripTime += dt;
-    }
-    a.gripPose = damp(a.gripPose, holding ? 1 : 0, 15, dt);
-    a.move = moveName(a);
+  airBoost() {
+    const a=this.air;
+    if(!a || a.boosted || a.t<.1 || this.remainingAir<.065) return;
+    a.boosted=true;
+    a.kickTime=a.t;
+    this.taps.jump=0;
+    // An arcade double jump conserves sideways momentum. The cap prevents
+    // an early second tap from carrying the rider off the top of the screen.
+    const cap=Math.sqrt(Math.max(0,2*GRAVITY*((a.kind==='xl'?21:14.8)-this.h)));
+    this.vh=Math.max(this.vh,Math.min(cap,Math.max(8.9,this.vh+5.6)));
+    this.stats.boosts++;
+    this.emit('airBoost');
   }
   land() {
     const a = this.air;
     const spin = a.spin.count, flip = a.flip.count;
-    const n = (spin ? 1 : 0) + (flip ? 1 : 0) + (a.grip ? 1 : 0);
-    const name = moveName(a);
-    this.stats.spins += spin;
-    this.stats.flips += flip;
-    this.stats.grabs += a.grip ? 1 : 0;
-    this.stats.tricks += spin + flip + (a.grip ? 1 : 0);
-    const clean = Math.abs(this.vx) < 4 && !a.flip.duration && !a.spin.duration;
-    const style = n > 0 && name !== this.lastName;
-    // Give held keys one full jump. Avoid auto-playing the next jump if
-    // someone rests a hand on the keys through an entire descent.
-    if (spin) this.spent.spin = true;
-    if (flip) this.spent.flip = true;
-    if (a.grip) this.spent.grab = true;
+    const categories=Number(spin>0)+Number(flip>0)+Number(a.grabs.length>0)+Number(a.tricks.length>0);
+    const n=a.combo;
+    const name=moveName(a);
+    this.stats.spins+=spin;
+    this.stats.flips+=flip;
+    this.stats.grabs+=a.grabs.length;
+    this.stats.specials+=a.tricks.length;
+    this.stats.tricks+=n;
+    this.stats.combo=Math.max(this.stats.combo,n);
+    const clean = Math.abs(this.vx)<4.5 && !a.flip.duration && !a.spin.duration && !a.special;
+    const style = n>0 && name!==this.lastName;
+    // A held key chains until the current landing. Release it to start
+    // another trick on the next jump.
+    if(spin)this.spent.spin=true;
+    if(flip)this.spent.flip=this.spent.front=true;
+    if(a.grip)this.spent.grab=true;
+    if(a.tricks.length) {
+      this.spent.wild=true;
+      for(const move of a.tricks)this.spent[move.id]=true;
+    }
     this.stale = n && !style ? Math.min(3,this.stale+1) : 0;
-    const scale = a.kind === 'ollie' ? .38 : a.kind === 'bank' ? .79 : 1;
+    const scale = a.kind==='ollie'?.36:a.kind==='bank'?.78:1;
+    const variety = Math.max(0,categories-1)*130 + Math.max(0,a.grabs.length-1)*100;
+    const rewind=flip>a.flip.positive && a.flip.positive>0;
     const base = Math.round(scale *
-      (a.t * 80 + (a.pop ? 100 : 0) + (a.hoop ? 350 : 0) + spin * 200 + flip * 300 +
-       a.gripTime * 180 + (a.grip ? 90 : 0) + (n > 1 ? 130 * (n - 1) : 0)) *
-      (style ? 1.3 : 1 - this.stale*.17) * (clean ? 1.12 : 1));
+      (a.t*62 + (a.pop?140:0) + (a.hoop?350:0) + spin*155 + flip*215 +
+       a.specialPoints + a.gripTime*108 + (a.grip?90:0) + variety + (rewind?280:0)) *
+      (style?1.28:1-this.stale*.17) * (clean?1.13:1));
+    this.rebound=clamp(-this.vh*.082,.15,1.22);
+    this.vx*=clean?.82:.66;
+    if(clean && n>0) this.pump=Math.min(3.1,1.2+n*.31);
     this.impact = clamp(-this.vh * .07, .3, 1);
     this.vh = 0;
     this.air = null;
     this.emit('land', { clean, big: a.t > 1.4 });
-    if (n || a.pop || a.kind === 'ramp' || a.kind === 'mega' || a.hoop) {
-      this.award(name, base, { style, clean, plain:!n && !a.hoop && !a.pop, ring: a.hoop, time: a.t, pop: a.pop });
-      this.gain(scale * (.035 + n * .063 + (style ? .04 : 0) + (a.hoop ? .05 : 0)));
+    if (n || a.pop || a.kind === 'ramp' || a.kind === 'mega' || a.kind === 'xl' || a.hoop) {
+      this.award(name, base, { parts:comboParts(a), moves:n, style, clean, plain:!n && !a.hoop && !a.pop, ring: a.hoop, time: a.t, pop: a.pop });
+      this.gain(scale * (.035 + Math.min(4,n) * .043 + (style ? .04 : 0) + (a.hoop ? .05 : 0)));
       this.lastName = name;
     }
   }
@@ -219,10 +200,19 @@ export class Ride {
       return;
     }
     const c = this.course;
-    this.time += dt;
-    if (!k.spin) this.spent.spin=false;
-    if (!k.flip) this.spent.flip=false;
-    if (!k.grab) this.spent.grab=false;
+    const realDt=dt;
+    this.time+=realDt;
+    for(const key of trickKeys)if(!k[key])this.spent[key]=false;
+    if(this.air && this.taps.jump)this.airBoost();
+    // Brief hang time near the apex lets the rider put moves together.
+    // Travel and gravity use the same clock so the landing point is stable.
+    const peak=this.air ? 1-clamp(Math.abs(this.vh)/14,0,1) : 0;
+    const focus=this.air?.kind==='xl'?.5:.37;
+    this.airScale=1-focus*peak;
+    dt*=this.airScale;
+    this.pump*=Math.exp(-dt*1.42);
+    this.rebound-= (this.squat*12+this.rebound*8)*dt;
+    this.squat+=this.rebound*dt*11;
     for (const key of ['rush','boost','impact','bankLock','crash','shield']) this[key] = Math.max(0, this[key] - dt);
     if (!this.air && !this.rail) {
       this.chain = Math.max(0, this.chain - dt);
@@ -233,8 +223,11 @@ export class Ride {
     this.steer = damp(this.steer, direction, 16, dt);
     this.tuck = damp(this.tuck, k.up && !this.crash ? 1 : 0, 10, dt);
     this.brake = damp(this.brake, k.down && !this.crash ? 1 : 0, 10, dt);
-    const aim = c.speed + this.tuck * 4 - this.brake * 10 + (this.rush ? 6 : this.boost ? 5 : 0);
-    this.speed = damp(this.speed, this.crash ? 7 : aim, this.rush || this.boost || k.down ? 3.5 : 1.3, dt);
+    const grade=(c.slope(this.s-1)-c.slope(this.s+1))*.5;
+    const carve=Math.abs(this.turn)*1.45;
+    const aim=c.speed+this.tuck*4-this.brake*10+(this.rush?6:this.boost?5:0)+
+      (grade-.218)*10+this.pump-carve;
+    this.speed=damp(this.speed,this.crash?7:aim,this.air?.28:this.rush||this.boost||k.down?3.5:1.3,dt);
     this.stats.topSpeed = Math.max(this.velocity,this.stats.topSpeed);
 
     const prevS = this.s;
@@ -246,8 +239,9 @@ export class Ride {
       this.h = Math.min(this.h + 17*dt, railHeight(this.rail, this.s));
       if (this.taps.jump || this.s > this.rail.s + this.rail.len) this.exitRail(!!this.taps.jump);
     } else {
-      const strafe = this.air ? 8.8 : 12.3;
-      this.vx = damp(this.vx, direction * strafe, this.air ? 5.8 : raw ? 10 : 14, dt);
+      const strafe = this.air ? 8.5 : 12.3;
+      // Float sideways in the air, then set the edge quickly on the snow.
+      this.vx = damp(this.vx, direction * strafe, this.air ? (direction?4.1:2.85) : raw ? 10 : 11.5, dt);
       this.x = clamp(this.x + this.vx * dt, -c.half, c.half);
     }
     this.turn = damp(this.turn, this.vx / 12.3, 12, dt);
@@ -259,7 +253,7 @@ export class Ride {
     for (let i = this.first; i < objects.length; i++) {
       const o = objects[i];
       const ds = o.s - this.s, dx = Math.abs(o.x - this.x);
-      if (ds > 20) break;
+      if (ds > 25) break;
       if (this.collected.has(o.key) || this.crash) continue;
       if (o.type === 'ramp' && !this.rail && dx <= o.w / 2 + APRON && ds <= o.len && prevS <= o.s) {
         ramp = o;
@@ -269,7 +263,7 @@ export class Ride {
           this.h = height;
           const pop = this.ramp?.pop || this.taps.jump > 0;
           const lip = Math.min(1,.38 + height/o.height*.7);
-          this.launch(o.mega ? 'mega' : 'ramp', (o.mega ? 13.3 : 10.8)*lip + (pop ? 1.65 : 0), pop);
+          this.launch(o.xl ? 'xl' : o.mega ? 'mega' : 'ramp', (o.xl ? 17.25 : o.mega ? 13.3 : 10.8)*lip + (pop ? 1.65 : 0), pop);
           ramp = null;
         } else if(ds>0) {
           ground = Math.max(ground, height);
@@ -298,7 +292,7 @@ export class Ride {
     if (this.air) {
       this.vh -= GRAVITY * dt;
       this.h += this.vh * dt;
-      this.doTricks(k, dt);
+      updateTricks(this,k,realDt);
       if (this.h <= ground) {
         this.land();
         this.h = ground;

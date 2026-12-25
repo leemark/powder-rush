@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SoftwareRenderer } from './software.js';
 import { Rider } from './rider.js';
 import { buildSection, finishSign, snowSurface, SECTION } from './scenery.js';
-import { Collectibles, Spray, contactShadow } from './effects.js';
+import { Collectibles, Spray, contactShadow, TipTrails } from './effects.js';
 import { clamp, damp, mix } from './course.js';
 
 export class Mountain {
@@ -35,7 +35,8 @@ export class Mountain {
     this.shadow=contactShadow(this.scene);
     this.collect=new Collectibles(this.scene,this.materials.static);
     this.spray=new Spray(this.scene);
-    this.limit=this.software?1024:1920;
+    this.trails=new TipTrails(this.scene);
+    this.limit=this.software?1190:1920;
     this.count=0;this.average=0;
     this.cameraState={};
     this.resize();
@@ -79,7 +80,7 @@ export class Mountain {
     this.ambient.color.set(c.index===2?'#d5eaff':'#fffdf8');
     this.key.intensity=c.index===2?1.78:2.25;
     this.rider.tilt=this.rider.lean=this.rider.slide=this.rider.rise=0;
-    this.spray.reset();
+    this.spray.reset();this.trails.reset();
     this.cameraState={};
     if(this.lastCourse!==c.id){
       for(const [i] of this.sections) this.removeSection(i);
@@ -111,10 +112,10 @@ export class Mountain {
     const curve = Math.atan((c.center(s+9)-c.center(s-6))/15);
     const heading=ease('head',curve,9);
     const jump=Math.min(1,r.h/5);
-    const d=4.87+jump*.70+Math.max(0,(1.2-this.aspect))*1.4;
-    const pitch = -.398 + ((c.slope(s+9)-c.slope(s-7))/16+.218)*.5 - .048*jump;
+    const d=4.87+jump*.48+Math.max(0,(1.2-this.aspect))*1.4;
+    const pitch = -.398 + ((c.slope(s+9)-c.slope(s-7))/16+.218)*.5 - .025*jump;
     const roll = ease('roll',(.05*turn + (r.crash? -.12:0))*motions,6);
-    const camY=c.slope(s) + 4.46 + ease('y',r.h*.884,20) - .25*boost*motions;
+    const camY=c.slope(s) + 4.46 + ease('y',r.h*.885+Math.max(0,r.h-6)*.099,22) - .25*boost*motions;
     const cx=c.center(s)+r.x;
     const lead=ease('lead',turn*.53,10);
     camera.position.set(cx-d*Math.sin(heading)-lead,camY,-s+d*Math.cos(heading));
@@ -144,6 +145,8 @@ export class Mountain {
     if(name==='land') fx.spray(r,e.big?89:55,e.big?1.42:1.04);
     if(name==='jump') fx.spray(r,29,.97);
     if(name==='crash') fx.spray(r,150,1.79);
+    if(name==='airBoost') fx.spray(r,68,1.22,'rush');
+    if(name==='specialDone') fx.spray(r,12,.74,'gold');
     if(name==='hoop') fx.spray(r,37,1.69,'gold');
     if(name==='bolt') fx.spray(r,14,.75,'gold');
     if(name==='rush') fx.spray(r,40,1.33,'rush');
@@ -153,7 +156,8 @@ export class Mountain {
     this.pose(r,dt);
     this.rider.update(r,dt);
     this.collect.update(r);
-    this.spray.update(r,dt,this.settings.lowMotion);
+    this.spray.update(r,dt*r.airScale,this.settings.lowMotion);
+    this.trails.update(this.rider,r,dt,this.settings.lowMotion);
     this.renderer.render(this.scene,this.camera);
   }
 }

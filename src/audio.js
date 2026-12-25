@@ -113,6 +113,14 @@ export class Sound {
       case 'go': this.swish(250,4900,.42,.29);this.beep(127,560,.32,.13,0,'triangle');break;
       case 'jump': this.swish(800,6700,.45,.28);this.beep(149,76,.139,.093);break;
       case 'trick': this.swish(400,1850,.5,.12); break;
+      case 'special':
+        this.swish(190,3800,info.duration*.8,.19);
+        this.beep(355,1255,.27,.042,0,'triangle');break;
+      case 'specialDone':
+        this.swish(2100,710,.2,.13);this.beep(1345,870,.147,.067);break;
+      case 'airBoost':
+        this.swish(818,6110,.52,.33);
+        this.beep(134,890,.31,.13,0,'triangle');this.beep(369,960,.43,.064,.048);break;
       case 'rail': this.beep(1870,890,.23,.1);this.swish(6410,3025,.18,.18);break;
       case 'land':
         this.swish(2800,180,.46,.4);this.beep(134,46,.21,info.big?.24:.16);

@@ -191,7 +191,7 @@ function marker(g,at,x,s,w,len,col) {
 
 function kicker(g,c,o) {
   const {x,s,w,len,mega} = o, start=s-len;
-  const lipColor=mega?c.flags:c.second;
+  const lipColor=o.xl?'#6521d1':mega?c.flags:c.second;
   const p=(i,j,k=0)=>point(c,i,j,rampHeight(o,j)+k);
   // A thick edge of painted ice and a pair of bright takeoff boards.
   for(let i=0;i<12;i++){
@@ -210,7 +210,7 @@ function kicker(g,c,o) {
     }
   }
   const at=(a,b)=>p(a,b,.093);
-  for(let i=0;i<(mega?3:2);i++) marker(g,at,x,s-5.56-2.52*i,w*.48,3.58,lipColor);
+  for(let i=0;i<(o.xl?4:mega?3:2);i++) marker(g,at,x,s-5.56-2.52*i,w*.48,3.58,lipColor);
   for (const side of [-1,1]) pennant(g,c,x+side*(w/2+.28),s-.35,side,lipColor,true);
   for(const side of [-1,1]){
     const k=x+side*w*.5;
@@ -321,19 +321,19 @@ export function buildSection(c,idx,materials) {
   piste(terrain,c,from);
   terrain.mesh(materials.piste,root);
   for(const side of [-1,1]) {
-    for(let i=0;i<13;i++) {
+    for(let i=0;i<(c.index===3?5:13);i++) {
       const s=from+(i+rngLocal())*SECTION/13;
       const x=side*(19.8+rngLocal()*9.8);
       const h=3.75+rngLocal()*8;
       if (i%5===2) boulder(g,c,rngLocal,x,s,1.3+rngLocal()*2,2.6+rngLocal()*3);
       else pine(g,c,rngLocal,x,s,h);
     }
-    for(let i=0;i<36;i++) {
+    for(let i=0;i<(c.index===3?11:36);i++) {
       const s=from+rngLocal()*SECTION;
       const x=side*(30+rngLocal()*34);
       pine(g,c,rngLocal,x,s,4+rngLocal()*11,false);
     }
-    if((idx+side)%4===0) lodge(g,c,side*24,from+36,side);
+    if(c.index!==3 && (idx+side)%4===0) lodge(g,c,side*24,from+36,side);
     if((idx+side)%3===0) boulder(g,c,rngLocal,side*31,from+64,8.3,11.3);
     for(let i=0;i<4;i++) {
       const s=from+20*i;
@@ -349,7 +349,7 @@ export function buildSection(c,idx,materials) {
       }
     }
   }
-  if(idx>=0 && (idx===0 || idx%5===0) && from<c.length-130) gondolas(g,c,from+73);
+  if(c.index!==3 && idx>=0 && (idx===0 || idx%5===0) && from<c.length-130) gondolas(g,c,from+73);
   for(const o of c.objects) {
     if(o.s<from || o.s>=from+SECTION) continue;
     if(o.type==='ramp') kicker(g,c,o);

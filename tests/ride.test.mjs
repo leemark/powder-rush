@@ -118,7 +118,12 @@ test('a full course is reproducible and the finish score freezes',()=>{
       assert.equal(events.filter(e=>e.name==='finish').length,1);
       assert.ok(r.time>50 && r.time<120);
       assert.ok(r.stats.jumps>=8);
-      assert.ok(r.stats.rails>=1);
+      if(c.id==='clouds') {
+        assert.equal(r.stats.jumps,16);
+        assert.equal(r.stats.rails,0,'the freestyle line stays clear of rails');
+        assert.equal(c.objects.filter(o=>o.xl).length,16);
+        assert.ok(c.objects.some(o=>o.type==='rail' && o.x!==0));
+      } else assert.ok(r.stats.rails>=1);
       assert.equal(rankFor(c,r.score),0,'coasting must not earn a medal');
       const score=r.score;
       for(let j=0;j<500;j++)r.step(FIXED,{spin:true,grab:true});
@@ -147,7 +152,7 @@ test('the geometry and collision boundaries agree',()=>{
     }
   }
 });
-test('stress all three trails with frequent steering, taps and air changes',()=>{
+test('stress all trails with frequent steering, taps and air changes',()=>{
   for(const i of trails.keys())for(let run=0;run<6;run++){
     const rand=rng(i*111+run+167);
     const {r,c}=setup(i);
@@ -157,7 +162,7 @@ test('stress all three trails with frequent steering, taps and air changes',()=>
         k={left:rand()<.45,right:rand()<.45,up:rand()<.42,down:rand()<.11};
         length=Math.floor(8+rand()*123);
       }
-      for(const key of ['jump','spin','flip','grab'])if(rand()<.006)r.press(key);
+      for(const key of ['jump','spin','flip','front','grab','wild','orbit','hand','rocket','super'])if(rand()<.006)r.press(key);
       const old=r.h;
       r.step(FIXED,k);
       assert.ok(Number.isFinite(r.s+r.score+r.vx+r.x+r.h));

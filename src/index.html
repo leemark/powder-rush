@@ -29,6 +29,7 @@
   <symbol id="i-sunset" viewBox="0 0 24 24"><path d="M7 15a5 5 0 0 1 10 0M12 3v3M4 7l2 2m12 0 2-2M2 15h20M5 19h14"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a8.8 8.8 0 1 0 11 11Zm-2-12v6m-3-3h6"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4c4-4 11 4 16 0v11c-5 4-12-4-16 0"/><path fill="currentColor" stroke="none" d="M4 4h4v5H4Zm8 2h4v5h-4ZM8 9h4v5H8Zm8 2h4v5h-4Z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M2.5 4.5Q7 3 12 6q5-3 9.5-1.5v14Q17 17 12 20q-5-3-9.5-1.5ZM12 6v14"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M14 2.5H10l-.5 2.7L7.2 6.5l-2.6-.8-2 3.4 2 2v2l-2 2 2 3.4 2.6-.9 2.3 1.3.5 2.6h4l.5-2.6 2.3-1.3 2.6.9 2-3.4-2-2v-2l2-2-2-3.4-2.6.8-2.3-1.3Z"/><circle cx="12" cy="12" r="3.1"/></symbol>
   <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 10A8 8 0 1 1 6 18M4 4v6h6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
@@ -45,7 +46,10 @@
         <svg class="lead"><use href="#i-play"/></svg><span>Drop in</span>
         <kbd class="enter" aria-hidden="true"><svg><use href="#i-return"/></svg></kbd>
       </button>
-      <button id="help" class="slab dark"><svg><use href="#i-keyboard"/></svg>How to play</button>
+      <div id="learn">
+        <button id="help" class="slab dark" aria-keyshortcuts="H"><svg><use href="#i-keyboard"/></svg>How to play</button>
+        <button id="guide" class="slab dark" aria-keyshortcuts="T"><svg><use href="#i-book"/></svg>Trick book</button>
+      </div>
     </div>
     <div id="record"><svg><use href="#i-cup"/></svg><span>Personal best<strong id="best">0</strong></span></div>
     <div id="trails" role="group" aria-label="Choose a trail">
@@ -76,10 +80,10 @@
       <div class="bar"><svg><use href="#i-bolt"/></svg><div id="meter"><i></i></div></div>
       <b id="rushLabel" hidden>Rush!</b>
     </div>
-    <div id="keyline"><span><kbd>←</kbd><kbd>→</kbd> Carve</span><span><kbd>Space</kbd> Jump</span><span><kbd>Z</kbd> Spin</span><span><kbd>X</kbd> Flip</span><span><kbd>C</kbd> Grab</span></div>
+    <div id="keyline"><span><kbd>←</kbd><kbd>→</kbd> Carve</span><span><kbd>Space</kbd> <b id="spaceLabel">Jump</b></span><span><kbd>Z</kbd> Spin</span><span><kbd>X</kbd> Backflip</span><span><kbd>C</kbd> Grab</span><span><kbd>V</kbd> Frontflip</span><span><kbd>B</kbd> Wild</span><span><kbd>T</kbd> Tricks</span></div>
     <div id="touch">
       <div><button data-hold="left" aria-label="Left">←</button><button data-hold="right" aria-label="Right">→</button></div>
-      <div><button data-hold="spin">Spin</button><button data-hold="flip">Flip</button><button data-hold="grab">Grab</button><button data-hold="jump">Jump</button></div>
+      <div><button data-hold="spin">Spin</button><button data-hold="flip">Backflip</button><button data-hold="front">Frontflip</button><button data-hold="grab">Grab</button><button data-hold="wild">Wild</button><button data-hold="jump">Jump</button></div>
     </div>
   </div>
   <nav id="toolbar" aria-label="Game options">
