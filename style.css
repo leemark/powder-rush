@@ -909,3 +909,103 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #hud.mixed #distanceText{font-size:min(3.54vw,1.85vh)}
   #hud.mixed #distance{left:auto;right:var(--edge);transform:none}
 }
+
+/* Difficulty is a property of the rider, independent of the chosen trail. */
+#difficulty{position:absolute;top:var(--top);left:var(--edge);display:flex;align-items:center;
+  border-radius:.35em;background:#041937ec;box-shadow:0 .18em 0 #031734;border:1px solid #acc9f065;
+  font:italic 900 clamp(15px,min(2.5vh,1.52vw),28px)/1 Race,sans-serif;text-transform:uppercase;
+  padding:.21em;transform:skew(-8deg);letter-spacing:.025em;white-space:nowrap;gap:.14em}
+#difficulty span{font:700 .78em/1 Race,sans-serif;letter-spacing:.09em;color:#c1d7f5;margin:0 .72em}
+#difficulty button{display:flex;align-items:center;justify-content:center;gap:.42em;
+  padding:.48em .79em .53em;letter-spacing:.03em;border-radius:.2em;transform:skew(0);outline-offset:1px}
+#difficulty button:hover{background:#235187}
+#difficulty button[aria-pressed=true]{background:var(--yellow);color:var(--ink)}
+#difficulty i{display:block;width:.5em;height:.5em;transform:skew(8deg);background:#64ffd4;border-radius:50%}
+#difficulty #sport i{background:#4dd6ff;border-radius:1px}
+#difficulty #pro i{background:#ff5285;border-radius:0;transform:skew(8deg) rotate(45deg)}
+#difficulty [aria-pressed=true] i{background:var(--ink)!important}
+#difficulty small{border-left:1px solid #98b5de66;font:700 .82em/1.17 Race,sans-serif;
+  padding:.18em .72em;margin-left:.32em;letter-spacing:.026em;color:#e8f2ff}
+#modeLabel{color:white;letter-spacing:.06em;padding-left:.17em}
+#changeDifficulty{width:100%}
+#changeDifficulty span,.pauseLevel,.intro b{color:#65ffdb}
+#changeDifficulty svg,.pauseLevel svg{font-size:.93em;vertical-align:-.12em}
+.pauseLevel{white-space:nowrap}
+.pauseLevel svg{color:inherit}
+.difficultyChoice{width:100%;display:grid;align-items:center;grid-template-columns:4em 1fr 1em;text-align:left;
+  gap:.74em;margin:.65em 0;border-radius:.5em;background:#16396a;padding:1em;border:2px solid transparent}
+.difficultyChoice strong{font:italic 900 1.54em/.98 Race,sans-serif;text-transform:uppercase}
+.difficultyChoice span{font-size:.94em;color:#d2e8ff}
+.difficultyChoice[aria-pressed=true]{border-color:var(--yellow);background:#122c55;color:var(--yellow)}
+.difficultyChoice:hover{background:#204985}
+.landingStats{font:italic 800 1.1em/1 Race,sans-serif;text-transform:uppercase;color:#e8f5ff;margin:-.18em 0 1em}
+@media(orientation:landscape) and (max-height:600px){
+  #difficulty{font-size:clamp(12px,min(1.76vw,2.79vh),18px);top:2.35vh}
+  #difficulty button{padding:.4em .61em}
+}
+@media(orientation:landscape) and (max-aspect-ratio:13/10) {
+  #difficulty small{white-space:normal;max-width:9.1em;font-size:.78em}
+}
+@media(orientation:portrait){
+  #difficulty{font-size:min(4.2vw,2.55vh);top:var(--top);left:5%;
+    display:grid;grid-template-columns:repeat(3,1fr);width:min(52vw,33vh);transform:none}
+  #difficulty span{display:none}
+  #difficulty button{padding:.59em 0;gap:.3em}
+  #difficulty small{border:0;grid-column:1/-1;margin:0;padding:.27em .06em;font-size:.78em;text-align:center}
+  #difficulty i{transform:none}
+  #difficulty #pro i{transform:rotate(45deg)}
+  .difficultyChoice{grid-template-columns:3.25em 1fr 1em;padding:.7em;gap:.5em}
+  .difficultyChoice strong{font-size:1.32em}
+  .runInfo{gap:.32em;letter-spacing:.023em}
+}
+@media(orientation:portrait) and (max-width:360px){
+  #difficulty{width:48vw;left:4vw}
+  #difficulty button{gap:.2em}
+  #difficulty small{font-size:.74em}
+}
+
+/* One moving tick on a fixed countdown. The text also gives the cue for
+   riders who can't distinguish the bands or have motion effects off. */
+#landing{position:absolute;bottom:calc(var(--top) + 7.5vh);left:50%;width:13.25em;
+  transform:translateX(-50%) skew(-6deg);background:#041836f5;border:1.5px solid #d1eafaad;
+  padding:.44em .71em .62em;box-shadow:0 .15em 0 #041434,0 .25em .85em #06244c55;border-radius:.37em;
+  font:italic 900 clamp(17px,2.9vh,33px)/1 Race,sans-serif;letter-spacing:.035em;text-shadow:1px 1px 0 #020f23}
+#landing>div:first-child{display:flex;align-items:center;justify-content:space-between;margin-bottom:.48em}
+#landTime{font-size:.89em;color:#addaff;font-variant-numeric:tabular-nums}
+#landTrack{height:.43em;border-radius:.15em;position:relative;
+  background:linear-gradient(90deg,#43628c 0 var(--green),#46f7b9 var(--green) var(--gold),var(--yellow) var(--gold) var(--end),#ff4174 var(--end))}
+#landTrack i{position:absolute;left:calc(var(--fill)*100%);top:50%;background:white;width:.2em;height:1.07em;
+  transform:translate(-50%,-50%);border-radius:.1em;box-shadow:0 0 0 .095em #031436,0 1px 5px #021335de}
+#landTrack i:after{content:'';position:absolute;left:50%;transform:translateX(-50%);top:0;border-top:.34em solid white;border-inline:.29em solid transparent}
+#landing:is([data-cue=release],[data-cue=stomp]){border-color:#49ffc5;box-shadow:0 0 0 .09em #49ffc5,0 3px 0 #041834}
+#landing:is([data-cue=release],[data-cue=stomp]) b{color:#5dffcd}
+#landing:is([data-cue=safe],[data-cue=good]) b{color:#7dffee}
+#landing[data-cue=perfect] b{color:var(--yellow)}
+#landing:is([data-cue=held],[data-cue=late],[data-cue=early],[data-cue=short],[data-cue=rescue]){border-color:#ff5486;color:#ff7093}
+#hud.fallen:before{content:'';position:absolute;inset:0;box-shadow:inset 0 0 13vh 2vh #ed12438a;
+  animation:edgeFlash .45s ease-out both}
+@keyframes edgeFlash{to{opacity:0}}
+#trick.wipeout strong{color:#ff497c}
+#trick.wipeout b{font-size:.47em;color:white;letter-spacing:.04em;margin-top:.36em}
+#trick.wipeout #trickInfo{color:white;background:#941937}
+/* On touch, temporarily use the speed readout's space for the landing
+   button so the steering pad stays put even during a rail approach. */
+#stomp:not([hidden])~#speedBlock{display:none}
+#stomp{pointer-events:auto;touch-action:none;position:absolute;left:3.4vw;bottom:max(22vh,calc(3vh + 128px));background:#061c3cdc;
+  border:2px solid white;color:white;font:italic 900 19px/1 Race,sans-serif;text-transform:uppercase;
+  width:20vw;height:54px;border-radius:10px;box-shadow:0 3px 0 #041435}
+#stomp.now{background:#55ffbb;border-color:#bdffee;color:var(--ink)}
+@media(orientation:portrait){
+  #landing{bottom:auto;top:35%;font-size:min(4.38vw,2.6vh)}
+  #stomp{width:min(30vw,188px);left:4vw;height:clamp(44px,8vh,64px)}
+}
+@media(orientation:landscape) and (max-height:600px){
+  #landing{font-size:min(3.58vh,2.14vw);bottom:14.1vh}
+  #stomp{bottom:max(37vh,calc(3vh + 125px));height:max(44px,12vh);width:22vw;font-size:max(14px,4vh)}
+}
+@media(pointer:coarse) and (orientation:landscape){
+  #landing{left:calc(50% - 50px);width:12.75em;font-size:min(3.45vh,1.98vw)}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-width:730px){
+  #landing{left:74%;bottom:max(37vh,calc(3vh + 125px));font-size:clamp(13px,3.45vh,2.36vw)}
+}
