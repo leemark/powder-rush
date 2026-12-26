@@ -2,6 +2,7 @@ import { GOLD_START, LINE_LIMIT } from './gap-rails.js';
 import { GOLD, progress, SECTION } from './mega.js';
 import { PIPE } from './course.js';
 import { RUSH_TIME } from './ride.js';
+import { cue as landingCue, failed, failureText, WARNING, STOMP, SETTLE, RELEASE, GOLD as LAND_GOLD, BONUS, FALL } from './landing.js';
 import { rotationName, specialMap, tour, grindParts } from './tricks.js';
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('en-US');
@@ -15,10 +16,11 @@ function pop(el,name='pop') {
   el.classList.add(name);
 }
 function hint(r,held,touch) {
+  const action=r.difficulty==='pro'?'Tap ':'Hold ';
   if(r.flow){
     if(r.pipe)return '';
     const c=r.course;
-    if(r.s<43 && c.lap===1)return touch?'Hold Wild + Spin':'Hold '+key('B')+' + '+key('Z')+' to link tricks';
+    if(r.s<43 && c.lap===1)return touch?action+'Wild + Spin':action+key('B')+' + '+key('Z')+' to link tricks';
     if(r.s>c.pipeStart-110)return r.flow.armed||held.grind?'Rail lined up':
       touch?'First rail lined up':'First rail automatic  ·  '+key('G')+' to hop';
     if(r.ramp && c.objects[r.ramp.id].gap)return 'Aim through all three rings';
@@ -31,13 +33,13 @@ function hint(r,held,touch) {
   if(r.course.megaPark) {
     if(r.s<43)return 'Go straight for the loop';
     if(r.ramp && r.course.objects[r.ramp.id].gap)return 'Aim through all three rings';
-    if(r.s>176 && r.s<222)return touch?'Hold Wild + Spin':'Hold '+key('B')+' + '+key('Z')+' through the jump';
+    if(r.s>176 && r.s<222)return touch?action+'Wild + Spin':action+key('B')+' + '+key('Z')+' through the jump';
     if(r.s>380 && r.s<443)return touch?'Tap Bank or keep linking':key('E')+' Bank bonus  ·  '+key('Q')+' Rewind 5s';
     if(r.s>817 && r.s<866)return 'Try a side jump or rail';
     return '';
   }
   if(r.course.id==='clouds'){
-    if(r.s<38)return touch?'Hold Wild as you take off':'Hold '+key('B')+' as you take off';
+    if(r.s<38)return touch?action+'Wild as you take off':action+key('B')+' as you take off';
     if(r.s>131 && r.s<158)return touch?'Try Backflip and Spin together':'Try '+key('Z')+' + '+key('X')+' together';
     if(r.s>226 && r.s<267)return touch?'Tap Jump in the air to boost':key('Space')+' Boost again in the air';
     if(r.s>339 && r.s<377 && !touch)return key('1')+' – '+key('8')+' Pick your tricks';
@@ -58,6 +60,14 @@ export class HUD {
   constructor(settings,touch) {
     this.touch=touch;
     this.settings=settings;
+    const action=touch?'Land':'↓';
+    this.landingLabels={
+      ride:'Release on green',prepare:'Release tricks',release:'Release tricks!',
+      safe:'Board level',late:'Too late!',early:'Too early!',held:'Release first!',
+      short:'Unfinished trick',finishing:'Finishing trick',rescue:touch?'Boost now!':'Space · Boost!',
+      ready:'Tap '+action+' on green',stomp:'Tap '+action+' now!',good:'Landing set',perfect:'Perfect!'
+    };
+    this.releaseAndTap='Let go, then '+action;
     this.progress=$('distance').querySelector('.progress');
     this.bar=$('meter');
     $('railTrack').style.setProperty('--gold',GOLD_START*100+'%');
@@ -79,7 +89,11 @@ export class HUD {
     this.flashUntil=this.noteEnd=0;
     this.pipeMode=null;this.cue='';this.mapState='';
     for(const el of this.arrows)el.classList.remove('aim');
-    for(const id of ['pipeHud','pumpCue','pipeCombo'])$(id).hidden=true;
+    this.fallUntil=0;
+    $('landing').dataset.cue='';
+    for(const id of ['pipeHud','pumpCue','pipeCombo','landing','stomp'])$(id).hidden=true;
+    $('hud').classList.remove('fallen');
+    $('trick').classList.remove('wipeout');
     for(const id of ['tip','pickup','trick','chain','rushLabel','bank','bankNote']) $(id).hidden=true;
     $('rushFlash').classList.remove('active');
     $('keyline').style.opacity='1';
@@ -128,6 +142,7 @@ export class HUD {
           pop($('pipeCombo'),'linked');
         }
       }
+      if(e.perfect)headline='Perfect +'+BONUS*100+'%'+(e.moves?'  ·  '+e.moves+(e.moves===1?' move':' moves'):'');
       this.popup(title,headline+(e.multiplier>1?'  ×'+e.multiplier:''),'+'+fmt(e.pts));
     } else if(name==='banked'||name==='bankLost'){
       const lost=name==='bankLost';
@@ -140,9 +155,14 @@ export class HUD {
     } else if(name==='lap')this.pickup('Lap '+fmt(e)+'!',now);
     else if(name==='stuntCharge')this.pickup(e.sweet?'Gold exit!':'Pop loaded!',now);
     else if(name==='gap')this.pickup(e.width+' m gap!',now);
+    else if(name==='perfectCatch')this.pickup('Perfect rail +'+BONUS*100+'%!',now);
     else if(name==='crash'){
-      this.holdUntil=now+1.09;
-      this.popup('Wipeout!','Chain reset');
+      this.pickupEnd=this.flashUntil=0;
+      this.holdUntil=this.fallUntil=now+1.6;
+      const why=e.reason==='missed'?(this.touch?'Tap Land on green':'Tap ↓ on green'):failureText[e.reason];
+      const lost=e.lost && (r.flow||r.pipe)?'  ·  '+fmt(e.lost)+(e.lost===1?' move':' moves')+' lost':'';
+      if(e.bonus)put($('bankNote'),'Lost '+fmt(e.bonus)+' bonus');
+      this.popup(e.rail?'Rail wipeout!':'Wipeout!',why+lost,this.touch?'Tap rewind to retry':'Q  Rewind   ·   Y  Replay');
     } else if(name==='pump' && this.pickupEnd<=now) this.pickup('Pumped!',now);
     else if(name==='alley')this.pickup('Alley-oop!',now);
     else if(name==='railAim')this.pickup(e.name+'!',now);
@@ -233,7 +253,7 @@ export class HUD {
     const option=air?p.transferOption(r):0;
     const canAim=p.multi && (!p.direction || p.canCatch(r));
     const offer=canAim && !line && !grind && !queued && (air?option>0:!p.sweetSpot);
-    const hints=this.settings.hints && !p.ending && (grind || (air?option>0||line||canAim:p.pop!==2));
+    const hints=this.settings.hints && !r.crash && !p.ending && (grind || (air?option>0||line||canAim:p.pop!==2));
     show(cue,hints);
     const alternate=$('grindOffer');
     show(alternate,(offer || !!(next && !hopping)) && !this.touch);
@@ -335,8 +355,28 @@ export class HUD {
     put($('stake'),r.atStake?'+'+fmt(r.atStake):'');
     put($('factor'),b.links?'×'+r.bankMultiplier:'');
   }
+  landing(r) {
+    const state=landingCue(r);
+    const meter=$('landing'),button=$('stomp'),pro=r.difficulty==='pro';
+    show(meter,state);
+    show(button,this.touch && pro && state);
+    if(!state)return false;
+    if(meter.dataset.cue!==state){
+      meter.dataset.cue=state;
+      put($('landAction'),pro && state==='release'?this.releaseAndTap:this.landingLabels[state]);
+      button.classList.toggle('now',state==='stomp');
+      put(button,failed(state)?'Miss':r.air.stomp?'Set':'Land');
+    }
+    const left=r.remainingAir;
+    fill(meter,1-left/WARNING);
+    put($('landTime'),left.toFixed(2)+' s');
+    show($('pumpCue'),false);
+    return true;
+  }
   update(r,k) {
     const time=r.time;
+    $('hud').classList.toggle('fallen',r.crash>FALL-.45);
+    $('trick').classList.toggle('wipeout',time<this.fallUntil && !r.air && !r.rail);
     put($('score'),fmt(r.score));
     this.bank(r);
     put($('speed'),String(r.velocity));
@@ -348,6 +388,12 @@ export class HUD {
     fill(this.bar,r.rush?r.rush/RUSH_TIME:r.energy);
     if(this.pipeMode!==!!r.pipe) {
       this.pipeMode=!!r.pipe;
+      const pro=r.difficulty==='pro';
+      const colorStop=value=>(100*(1-value/WARNING)).toFixed(2)+'%';
+      const meter=$('landing');
+      meter.style.setProperty('--green',colorStop(pro?STOMP:RELEASE));
+      meter.style.setProperty('--gold',colorStop(pro?LAND_GOLD:STOMP));
+      meter.style.setProperty('--end',colorStop(pro?0:SETTLE));
       $('railTrack').style.setProperty('--gold',(!r.pipe&&r.course.megaPark?GOLD:GOLD_START)*100+'%');
       $('hud').classList.toggle('mega',!!r.course.megaPark);
       $('hud').classList.toggle('mixed',!!r.flow);
@@ -399,8 +445,8 @@ export class HUD {
         this.popup(head||a.move,title+flight,line,true);
       } else {
         $('trick').hidden=true;
-        if(this.settings.hints) {
-          tip=this.touch?'Hold Wild for tricks':key('B')+' Wild tricks';
+        if(this.settings.hints && (r.difficulty==='chill'||r.remainingAir>WARNING)) {
+          tip=this.touch?'Tap Wild for tricks':key('B')+' Wild tricks';
           if(a.gap && a.rings<3)tip+='  ·  '+a.rings+'/3 rings';
           else if(!a.boosted && !a.approach)tip+=this.touch?'  ·  Tap Boost':'  ·  '+key('Space')+' Air boost';
         }
@@ -419,6 +465,7 @@ export class HUD {
       if(this.flashUntil>time) this.popup('Rush!', 'Double points','',true);
       else if(guide)tip=hint(r,k,this.touch);
     }
+    if(this.landing(r) || r.crash)tip='';
     if(this.tipText!==tip){
       this.tipText=tip;
       $('tip').innerHTML=tip;

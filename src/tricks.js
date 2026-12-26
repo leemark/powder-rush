@@ -1,4 +1,5 @@
 import { TAU, clamp, damp, ease } from './course.js';
+import { timed, approach } from './landing.js';
 
 // One animation channel each for twisting, flipping, grabbing and specials.
 // Separate channels mean a combination is made of actual simultaneous moves.
@@ -91,11 +92,13 @@ export function moveName(a,live=false) {
 
 function rotate(r,turn,key,sign,duration,remaining,dt,held) {
   if (!turn.duration && (held || r.taps[key])) {
+    const manual=r.difficulty==='pro';
     const minimum = r.taps[key] ? .29 : turn.count ? duration * .83 : .4;
-    if (remaining > minimum + .07) {
+    if (manual || remaining > minimum + .07) {
       turn.sign=sign;
       turn.t=0;
-      turn.duration=Math.min(remaining-.065,duration);
+      turn.duration=manual?duration:Math.min(remaining-.065,duration);
+      if(manual)r.spent[key]=true;
       r.taps[key]=0;
       r.emit('trick',key);
     }
@@ -127,13 +130,15 @@ function specialTrick(r,a,held,dt,left) {
     const automatic=key==='wild';
     const move=specialMap[automatic?tour[r.tour%tour.length]:key];
     const manual=r.taps[key] || a.queue.length;
-    if(left<move.duration*(manual?.55:.79)+.08)return;
+    const pro=r.difficulty==='pro';
+    if(!pro && left<move.duration*(manual?.55:.79)+.08)return;
     if(a.queue.length)a.queue.shift();
     if(automatic)r.tour++;
     r.taps[key]=0;
     a.special=move;
     a.specialTime=0;
-    a.specialLength=Math.min(left-.07,move.duration);
+    a.specialLength=pro?move.duration:Math.min(left-.07,move.duration);
+    if(pro)r.spent[key]=true;
     r.emit('special',move);
   }
   a.specialTime+=dt;
@@ -151,10 +156,11 @@ export function updateTricks(r,k,dt) {
   const a=r.air;
   a.t+=dt;
   r.stats.airTime+=dt;
-  // Leave a small landing window for leveling out. The final fraction of
-  // a turn can speed up slightly if the snow is coming up fast.
+  // Auto-finish assists are disabled on Pro. Each press commits one
+  // rotation, and a key that's still held keeps the rider off balance.
   const left=r.remainingAir;
   const held=key=>k[key]&&!r.spent[key];
+  if(timed(r))approach(r,trickKeys.some(key=>k[key]),left,dt);
   const front=r.taps.front>0 || (!r.taps.flip && held('front') && (!held('flip') || a.flip.sign>0));
   rotate(r,a.spin,'spin',k.left?-1:1,.71,left,dt,held('spin'));
   rotate(r,a.flip,front?'front':'flip',front?-1:1,.78,left,dt,front?held('front'):held('flip'));

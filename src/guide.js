@@ -5,6 +5,14 @@ import { specials, specialMap, takeoff, grindState } from './tricks.js';
 import { SoftwareRenderer } from './software.js';
 import { Rider } from './rider.js';
 
+const proTips={
+  Spin:'Tap Z for one full turn. Steer left to spin the other way.',
+  Backflip:'Tap X to flip backwards. Tap again after one turn for a double.',
+  Frontflip:'Tap V for each frontflip. Leave enough airtime to finish.',
+  Cork:'Tap both together. Wait for the rotation to finish before repeating.',
+  'Orbit spin':'Spin while the board circles you. Finish before starting another special.',
+  'Rail 360':'Tap Z for one rotation on the rail. You can finish it on the way out.'
+};
 const basic=[
   ['Spin','Z','Hold for more rotations. Steer left to spin the other way.',{spin:1}],
   ['Backflip','X','Tuck and flip backwards. Hold X for doubles and triples.',{flip:1}],
@@ -183,7 +191,7 @@ export function trickBook(media,settings,city=false) {
     const [name,keys,hint]=groups[group][1][index];
     el('previewName').textContent=name;
     el('previewKeys').textContent=keys;
-    el('previewDesc').textContent=hint;
+    el('previewDesc').textContent=settings.difficulty==='pro' && proTips[name] || hint;
     [...list.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
     phase=playing?0:.45;
     previous=performance.now();
@@ -193,7 +201,9 @@ export function trickBook(media,settings,city=false) {
     group=n;
     const [,moves,hint]=groups[group];
     [...tabs.children].forEach((b,k)=>b.setAttribute('aria-pressed',n===k));
-    el('bookHint').textContent=hint;
+    el('bookHint').textContent=settings.difficulty==='pro'?
+      'Tap once per move. Finish, release, then land on green. A boost can save a late trick.':
+      settings.difficulty==='sport' && n===0?'Hold to repeat. Release before landing. Gold earns 25% extra.':hint;
     list.innerHTML=moves.map(([name,key])=>`<button><span>${name}</span><kbd>${key}</kbd></button>`).join('');
     [...list.children].forEach((b,j)=>b.onclick=()=>select(j));
     select(i);

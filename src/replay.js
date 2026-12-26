@@ -1,6 +1,7 @@
 import { FIXED } from './ride.js';
 import { clamp } from './course.js';
 import { rotationName, summary, grindParts } from './tricks.js';
+import { failureText } from './landing.js';
 
 // Record poses at the simulation rate so even a slow laptop can show every
 // rotation later. The two retained clips share their immutable samples.
@@ -12,11 +13,12 @@ function sample(r) {
     t:a.t,hop:a.approach?.hop,railYaw:a.railYaw,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
     spin:{...a.spin},flip:{...a.flip},
     special:a.special,specialTime:a.specialTime,specialLength:a.specialLength,
-    boosted:a.boosted,transfer:a.transfer,alley:a.alley,combo:a.combo,move:a.move,entryPress:a.entryPress
+    boosted:a.boosted,transfer:a.transfer,alley:a.alley,combo:a.combo,move:a.move,entryPress:a.entryPress,edge:a.edge
   };
   const grind=r.grind && {...r.grind,moves:[...r.grind.moves],spin:{...r.grind.spin}};
   const pipe=r.pipe && {angle:r.pipe.angle,crouch:r.pipe.crouch,height:r.pipe.height,direction:r.pipe.direction,lane:r.pipe.lane};
-  return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,pipe,preview:r.flow?.next,crash:0};
+  return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,pipe,
+    preview:r.flow?.next,crash:r.crash,fallSide:r.fallSide};
 }
 export class Highlights {
   constructor() {
@@ -31,6 +33,11 @@ export class Highlights {
       this.start=[];
       this.remaining=0;
     } else if(name==='crash') {
+      // Keep the deciding seconds, including the off-balance pose and
+      // the slide, without replacing the best successful trick.
+      const frames=(this.flight||this.start).slice(-Math.round(1.85/FIXED));
+      const last=frames.at(-1);
+      if(last)this.last={frames,fall:e,wall:last.pipe?{side:last.pipe.direction,transfer:last.air?.transfer}:null};
       this.start=[];
       this.flight=null;
       this.remaining=0;
@@ -42,7 +49,11 @@ export class Highlights {
     }
   }
   record(r) {
-    if (r.crash || (r.finished && !this.remaining))return;
+    if(r.crash) {
+      if(this.last?.fall)this.last.frames.push(sample(r));
+      return;
+    }
+    if(r.finished && !this.remaining)return;
     const frame=sample(r);
     if((r.air || r.rail?.bridge || r.rail?.stunt) && this.flight) {
       this.flight.push(frame);
@@ -81,15 +92,23 @@ export class Replay {
       this.pause();
       this.seek(this.scrub.valueAsNumber*FIXED);
     };
-    const t=clip.wall?.transfer;
-    const rails=clip.wall?.rail?.rails;
-    $('filmName').textContent=clip.stunt?clip.stunt.name:clip.gap?clip.gap.name+' · '+clip.gap.width+' m':t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+(rails>1?rails+' rails':t.rail?t.rail.name:t.distance+' m'):best?'Best trick':'Last trick';
-    $('filmPoints').textContent='+'+clip.pts.toLocaleString('en-US');
     const parts=$('filmParts');
-    parts.textContent=summary(clip.parts).join(' + ');
+    if(clip.fall){
+      const {reason,rail,bonus}=clip.fall;
+      $('filmName').textContent=rail?'Rail wipeout':'Wipeout';
+      $('filmStats').textContent=failureText[reason];
+      $('filmPoints').textContent=bonus?'−'+bonus.toLocaleString('en-US')+' bonus':'Combo broken';
+      parts.textContent='Rewind five seconds to try again';
+    }else{
+      const t=clip.wall?.transfer;
+      const rails=clip.wall?.rail?.rails;
+      $('filmName').textContent=clip.stunt?clip.stunt.name:clip.gap?clip.gap.name+' · '+clip.gap.width+' m':t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+(rails>1?rails+' rails':t.rail?t.rail.name:t.distance+' m'):best?'Best trick':'Last trick';
+      $('filmPoints').textContent='+'+clip.pts.toLocaleString('en-US');
+      parts.textContent=summary(clip.parts).join(' + ');
+      $('filmStats').textContent=clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air'+(clip.wall?'  ·  '+clip.wall.above.toFixed(1)+' m':'');
+    }
     parts.classList.toggle('long',parts.textContent.length>130);
     parts.scrollTop=0;
-    $('filmStats').textContent=clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air'+(clip.wall?'  ·  '+clip.wall.above.toFixed(1)+' m':'');
     $('exitReplay').onclick=exit;
     $('replayPlay').onclick=()=>this.toggle();
     $('angle').onclick=()=>this.view();
@@ -126,7 +145,7 @@ export class Replay {
       if(!text && a.transfer)text=a.transfer.steps===2?'Double transfer':'Transfer';
       if(!text)text=a.combo?'Landing':'Takeoff';
     }
-    label($('filmMove'),text);
+    label($('filmMove'),frame.crash?'Wipeout!':text);
     label($('filmClock'),this.time.toFixed(2)+' s');
     this.mountain.renderReplay(frame,this.time/this.duration,this.camera,this.side,this.clip.wall?.transfer,this.clip.stunt);
   }

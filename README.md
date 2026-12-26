@@ -2,13 +2,27 @@
 
 [Play in a browser](https://leemark.github.io/powder-rush/) · [Endless Mega Park](https://leemark.github.io/powder-rush/#mega-endless) · [Ride Mega Park](https://leemark.github.io/powder-rush/#mega-park) · [Play Pipe City](https://leemark.github.io/powder-rush/#pipe-city) · [Ride the Halfpipe](https://leemark.github.io/powder-rush/#halfpipe) · [Start on Big Air](https://leemark.github.io/powder-rush/#big-air)
 
-Powder Rush is a downhill snowboarding game with forgiving landings, rails, wall hits and midair tricks. Choose from seven trails, including a mellow daytime park, a moonlit halfpipe and five parallel pipes linked by grind rails over a city at sunset. Big Air has 16 oversize jumps down the middle, so you can work on tricks without steering between obstacles.
+Powder Rush is a downhill snowboarding game with three difficulty levels, rails, wall hits and midair tricks. Choose from seven trails, including a mellow daytime park, a moonlit halfpipe and five parallel pipes linked by grind rails over a city at sunset. Big Air has 16 oversize jumps down the middle, so you can work on tricks without steering between obstacles.
+
+## Difficulty and landings
+
+Choose a level on the title screen with **1**, **2** or **3**. The game remembers your choice and keeps separate personal bests for every level. Changing difficulty from the pause menu restarts the ride.
+
+| Level | How to land |
+| --- | --- |
+| **1 · Chill** | Land tricks automatically. You can hold a combo through every jump. Trees and logs can still take you out. Your records from before difficulty levels live here. |
+| **2 · Sport** (default) | Release all trick buttons before touching down on snow or a rail. Early is safe. Let go when the meter turns green, or aim for gold to score **25% extra**. Keep steering or holding **G**. |
+| **3 · Pro** | Tap for each rotation. Leave enough time to finish it, release the trick buttons, then tap **↓** or **S** in the green or gold zone. On touchscreens, tap **Land**. Your first landing attempt during the countdown counts, even on a jump without tricks. |
+
+The meter shows seconds to contact. In Sport, gold is 0.46 to 0.16 seconds before landing. In Pro, green starts with 0.46 seconds left and gold is the final 0.20 seconds. Tiny hops need no input. If you start a late flip in Pro, watch for **Boost**. Press **Space** to gain airtime and try for a clean landing.
+
+A wipeout ends your combo and Rush, costs you the unbanked bonus and slows you down. You get back up automatically. Press **Y** to see what happened in slow motion, **Esc** to return and **Q** to retry the last five seconds.
 
 ## Endless Mega Park
 
 [Open Endless Mega Park](https://leemark.github.io/powder-rush/#mega-endless) and press **Enter**, or choose the mint **Endless Mega** shortcut. Try to land a 100-move combo before your second visit to the pipes.
 
-1. Hold **B + Z** and ride straight. Start with a loop and a canyon jump, then follow the painted arrows into five giant halfpipes. The first wall lines you up for a rail automatically.
+1. Ride straight. Hold **B + Z** to stack tricks in Sport, then let go on green. Start with a loop and a canyon jump, then follow the painted arrows into five giant halfpipes. The first wall lines you up for a rail automatically.
 2. Tap **G** on the rail to flip onto the next one. Aim with **←** or **→**. Chain up to five rails per crossing or ride off the end to drop into the next pipe. Hold **G** to catch more rails and tap **Space** to hop while holding it.
 3. For a direct transfer, release **G** and hold an arrow toward the next pipe as you leave the wall. After two to four walls, the downhill continues from whichever lane you landed in. Each lap mixes up the order of the stunts, the direction of the loops and the size of the canyons.
 4. Land a trick on every jump. The combo has no timer or move limit. The multiplier tops out at **10×**, or **20×** in Rush. Press **E** to bank the bonus without ending the combo. **Q** lets you retry a missed landing, even across a lap change.
@@ -18,7 +32,7 @@ Powder Rush is a downhill snowboarding game with forgiving landings, rails, wall
 
 [Open Mega Park](https://leemark.github.io/powder-rush/#mega-park) and press **Enter**, or choose the pink **Mega Park** shortcut from the menu. Leave the steering keys alone for the center route. You’ll ride three giant loops and three corkscrew rails, two of which turn you upside down twice. Carve around a gate for a side jump or a grind instead.
 
-- Hold **B + Z** to combine handplants, spins and wild tricks. Hold **V** on a track to leave with a frontflip. Otherwise the board starts a backflip on exit.
+- Combine **B + Z** for handplants, spins and wild tricks. Hold **V** on a track to leave with a frontflip. Otherwise the board starts a backflip on exit.
 - Watch the bar below the rider. Tap **Space** when the track turns gold for extra airtime and points. An early tap loads a smaller jump. You can still tap again on gold.
 - Four kickers launch you across 76 to 100 metres of open air. Stay centered for all three rings, then tap **Space** after the last ring to fit in another trick.
 
@@ -36,12 +50,12 @@ A successful trick landing adds points to your score and puts an extra bonus up 
 
 ### Chain rails across a gap
 
-Hold **G + B** for an easy line through the park. Each time you land on a rail, tap **Space** to flip to the next one. Keep holding **B** for handplants and wild tricks. When you want to drop into the next pipe, let the rail run out.
+Hold **G** for a line through the park. Each time you land on a rail, tap **Space** to flip to the next one. Add **B** for handplants and wild tricks. In Sport, release **B** before every catch. When you want to drop into the next pipe, let the rail run out.
 
 1. **Catch a rail.** Tap **G** from the snow or while rising off a lip. Pick a side with **←** or **→**. Tap G again on the snow to cancel.
 2. **Choose your line.** The current rail lights up turquoise. A pink line and floating chevrons show the next catch. Press **←** or **→** while grinding to aim. With no input, the game picks a side.
 3. **Flip between rails.** Tap **G** while grinding, or tap **Space** if you're holding G. Jump when the meter hits gold to clear an extra crossing. Press **Space** while flying toward a rail to charge your next takeoff.
-4. **Stack tricks.** On the rail, press **Z** for spins, **B** for a handplant, **C** for a grab slide, **X** for a tail press or **V** for a nose press. A nose press queues a frontflip. Other exits give you a backflip. Hold rotation keys in the air to keep flipping or spinning.
+4. **Stack tricks.** On the rail, press **Z** for spins, **B** for a handplant, **C** for a grab slide, **X** for a tail press or **V** for a nose press. A nose press queues a frontflip. Other exits give you a backflip. Hold rotation keys in the air to keep flipping or spinning in Chill and Sport. Tap for each turn in Pro.
 5. **Land the combo.** Ride off any rail or release G and tap **Space** to drop. Each crossing can include up to five grinds. All the moves, distance and gold bonuses score together when you land on the receiving wall. Keep doing tricks on the following walls to build your multiplier.
 
 Try Sky Arch, Riptide, Switchback, Double Dip, Scissors, High Wire, Sidewinder and Roller in either direction. Press **T** to see the animated Rail Hop demo or **Y** to replay the whole crossing.
@@ -50,7 +64,7 @@ Try Sky Arch, Riptide, Switchback, Double Dip, Scissors, High Wire, Sidewinder a
 
 Release **G** between walls to go straight for the next lip.
 
-1. Hold **→ + B**. The board clears the 20-metre gap from pipe 3 to 4, does wild tricks and carries you toward pipe 5. Keep holding **B** to trick off the outside wall. When you turn back, switch to **←**.
+1. Hold **→ + B**. The board clears the 20-metre gap from pipe 3 to 4, does wild tricks and carries you toward pipe 5. Release **B** for the catch and press it again for the outside wall. When you turn back, switch to **←**.
 2. Each transfer counts as a move. Layer on **Z** for spins and **X** or **V** for flips. Press **Space** at the blue line to pop higher and again in the air for a boost.
 3. To stay in your pipe, release the arrow before takeoff. You can still tap toward the next pipe while rising to change your mind.
 4. When the skip prompt appears, release and tap the same arrow again for a **92-metre double transfer**. You'll fly over a whole pipe. Only the landing counts as a visit.
@@ -63,7 +77,7 @@ The pipe is 52 metres wide with 18-metre walls. Choose **Halfpipe** from the mai
 
 1. Tap **←** or **→** to choose a wall. After you land, the board carries you across. Tap or hold the arrow toward the next wall to pump for more height.
 2. Press **Space** as you cross the blue line for a perfect pop. Press it again in the air for a boost. An early boost gives more height. A late one buys time to fit in another trick.
-3. Hold **B** through the landings and add **Z + X** or **Z + V** in the air. Spin uphill for an alley-oop by holding **Z** and the arrow toward the opposite wall.
+3. Try **B** on takeoff and add **Z + X** or **Z + V** in the air. Spin uphill for an alley-oop by holding **Z** and the arrow toward the opposite wall.
 4. Land a trick on every wall to keep the combo going. Skip a wall’s tricks and the combo resets, but you keep your momentum. The multiplier builds to **10×** and Rush doubles it to **20×**. Press **Y** to replay the last landing.
 
 The height display measures air above the lip. The moving dot marks your position on the pipe. At full speed you can reach 56 metres above the lip, or 66 metres with a well-timed boost.
@@ -73,15 +87,17 @@ The height display measures air above the lip. The moving dot marks your positio
 1. Choose **Big Air** using the trail arrows or open **Trick Book** and choose **Ride Big Air**.
 2. Hold **B** as you leave the first purple ramp. The board comes off your feet and orbits you.
 3. Hold **Z** to spin and **V** to flip forward at the same time. Tap **Space** near the top for extra hang time.
-4. Release the trick keys as you land. Press **Y** to replay the jump in slow motion, then **Esc** to keep riding.
+4. In Sport, release the trick keys when the meter turns green. Press **Y** to replay the jump in slow motion, then **Esc** to keep riding.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
+| 1 / 2 / 3 on the title screen | Choose Chill, Sport or Pro |
 | Enter | Drop in |
 | ← → or A D | Carve, pump, transfer between pipes or switch trails in the menu |
 | ↑ ↓ or W S | Tuck for speed or brake |
+| ↓ or S in the air on Pro | Tap once on green or gold to land |
 | Space | Ollie, pop off a rail or add lift on a ramp or pipe wall |
 | G | Catch a crossing rail or hop to the next one in Pipe City and Endless Mega Park |
 | Hold G + tap Space on a rail | Jump to the pink rail. Release G first to drop into the next pipe |
@@ -91,16 +107,16 @@ The height display measures air above the lip. The moving dot marks your positio
 | V or I | Frontflip |
 | C or L | Grab. Hold a direction to change the grab |
 | B or O | Cycle through wild tricks |
-| 1–8 | Do a specific wild trick. Tap several to queue them |
+| 1–8 during a ride | Do a specific wild trick. Chill can queue several |
 | T | Open the animated Trick Book |
 | E | Bank the bonus, or queue or cancel a bank on landing |
 | Q | Rewind up to five seconds |
-| Y | Replay the last trick, or the best trick from the results screen |
+| Y | Replay your last trick or wipeout, or your best trick from the results screen |
 | P or Esc | Pause or resume |
 | R | Restart the run |
 | F / M | Toggle full screen / sound |
 
-Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City and the pipe sections of Endless Mega Park add **Grind**. Tap **Charge** on the approach, then choose **Hop** or **Drop** on the rail. Tap for one move or hold to repeat. In Mega Park and both halfpipe trails you can hold trick keys across landings. On other trails, release a trick key after landing to use it again on the next jump. In the halfpipes you can also tap it above the blue line to start the move at takeoff.
+Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City and the pipe sections of Endless Mega Park add **Grind**. Tap **Charge** on the approach, then choose **Hop** or **Drop** on the rail. Tap for one move, or hold to repeat in Chill and Sport. In Chill you can hold trick keys across landings in Mega Park and both halfpipe trails. In Pro, release the tricks and tap **Land** on green. In the halfpipes you can also tap it above the blue line to start the move at takeoff.
 
 ### Graphics on a laptop
 
@@ -127,7 +143,7 @@ Enter a rail to start sliding automatically. **X** presses the tail down, **V** 
 
 ### Replays and saved scores
 
-Use the replay timeline or the arrow keys to scrub. **Space** pauses playback, **C** changes camera, and **S** changes speed. The most recent successful trick and the highest-scoring one stay in memory for the current run. Each replay uses the original simulated positions and board angles. No video is recorded.
+Use the replay timeline or the arrow keys to scrub. **Space** pauses playback, **C** changes camera, and **S** changes speed. The most recent trick or wipeout and the highest-scoring trick stay in memory for the current run. Each replay uses the original simulated positions and board angles. No video is recorded.
 
 Personal bests and preferences are stored in your browser when local storage is available. There is no sign-in, tracking or game server.
 
@@ -149,7 +165,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, Mega Park exits, banking, rewinding between laps, endless records, texture loading and offline play.
+The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, difficulty selection, landing timing, wipeouts, boost rescues, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, Mega Park exits, banking, rewinding between laps, endless records, texture loading and offline play.
 
 Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It reports average, median and 95th-percentile frame times and triangle counts on each course, plus a longer run with rail hops and an Endless Mega Park lap change. Compare builds on the same machine, with the same renderer. WebGL timings include a pixel readback to wait for the GPU. These figures exclude menus, audio and the browser's frame limiter.
 
@@ -162,6 +178,7 @@ Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It repo
 - `src/pipe.js` handles wall transitions, pumps, launch energy, airborne transfers and wall streaks. `src/pipe-park.js` uses the same circular profile to draw the halfpipe and streams new sections as you ride.
 - `src/gap-rails.js` defines the crossing profiles and the assisted paths between rails. It resolves grind speed along the 3D tangent and checks the launch arc against the next crest. `src/rail-park.js` draws the steel, support posts and illuminated route from the same curves the board follows.
 - `src/ride.js` runs the fixed 120 Hz simulation. The ramp tangent and approach speed determine launch velocity. Jumps follow gravity at 9.81 m/s², with assisted steering, air boosts and automatic alignment for pipe landings. `src/tricks.js` advances independent spin, flip, grab and special animations.
+- `src/landing.js` uses the same countdown for the on-screen meter and the landing rules. It checks trick release, rotation time and the first Pro landing tap. The clock updates on boosts and rail transfers.
 - `src/world.js`, `src/scenery.js`, `src/rider.js` and `src/effects.js` render the 3D course with alpine panoramas, batched foliage, groomed snow textures, smooth rider shading and instanced powder spray. `src/software.js` provides a CPU renderer for machines without accelerated WebGL.
 - `src/guide.js` reuses the rider in the Trick Book. `src/replay.js` records short pose sequences and controls playback.
 - `tools/build.mjs` bundles the game, local artwork, original soundtrack and typefaces. Three.js and the Fontsource packages have license notices in the built site’s `licenses.txt` and the standalone HTML.

@@ -35,6 +35,9 @@ async function laptop() {
   const {key,down,up,click,text,is,label}=details(page);
   await page.addInitScript(()=>localStorage.setItem('powder.rush.v1',JSON.stringify({best:[12345,87,25],trail:0,plays:3})));
   await page.goto(url);
+  assert.equal(await page.getAttribute('#sport','aria-pressed'),'true');
+  assert.equal(await text('best'),'0','old assisted scores stay separate');
+  await click('chill');
   await is('home');
   assert.equal(await text('best'),'12,345');
   await key('ArrowLeft');
@@ -130,6 +133,7 @@ async function halfpipe() {
   const page=await browser.newPage({viewport:{width:1280,height:720}});
   const {key,down,up,click,is,label,text}=details(page);
   await page.goto(url+'#halfpipe');
+  await key('1'); // Exercise original hold-through-landing assists on Chill.
   await label('trailName','Halfpipe');
   await key('Enter');
   await is('playing');
@@ -212,6 +216,7 @@ async function pipeCity() {
     best:[150,0,0,0,87654],trail:4,endlessBest:123456
   })));
   await page.goto(url+'#pipe-city');
+  await key('1'); // Exercise original hold-through-landing assists on Chill.
   await label('trailName','Pipe City');
   await key('h');
   await label('panelTitle','Ride Pipe City');
@@ -282,6 +287,7 @@ async function railHops() {
   const page=await browser.newPage({viewport:{width:1366,height:768}});
   const {key,down,up,click,is,label,text}=details(page);
   await page.goto(url+'#pipe-city');
+  await key('1'); // Exercise original hold-through-landing assists on Chill.
   await key('t');
   await key('ArrowDown');
   await label('previewName','Rail hop');
@@ -334,6 +340,7 @@ async function railTransfer() {
   const page=await browser.newPage({viewport:{width:1230,height:819}});
   const {key,down,up,click,is,label,text}=details(page);
   await page.goto(url+'#pipe-city');
+  await key('1'); // Exercise original hold-through-landing assists on Chill.
   await click('quickCity');
   await is('playing');
   await page.waitForSelector('#grindOffer');
@@ -542,6 +549,7 @@ async function offline() {
 }
 
 try {
+  await landings();
   await laptop();
   await megaPark();
   await endlessMega();
@@ -562,6 +570,7 @@ async function megaPark() {
   const page=await browser.newPage({viewport:{width:1366,height:768}});
   const {key,down,up,click,is,label,text}=details(page);
   await page.goto(url+'#mega-park');
+  await key('1'); // Exercise original hold-through-landing assists on Chill.
   await label('trailName','Mega Park');
   await key('h');
   await label('panelTitle','Ride Mega Park');
@@ -619,9 +628,7 @@ async function megaPark() {
   console.log('✓ Mega Park gate, gold exit, bonus, rewind, alternate trick, replay and rewind from pause');
 }
 
-async function endlessMega() {
-  const page=await browser.newPage({viewport:{width:1024,height:576}});
-  const {key,down,text}=details(page);
+async function clockControls(page) {
   // Feed deterministic frame times to the unmodified game. A single
   // tick is shorter than its frame cap so no simulation steps are lost.
   await page.addInitScript(()=>{
@@ -647,8 +654,16 @@ async function endlessMega() {
   const click=id=>page.locator('#'+id).evaluate(el=>el.click());
   const ready=()=>page.waitForFunction(()=>document.getElementById('app').dataset.state==='playing',
     null,{polling:50});
+  return {advance,click,ready};
+}
+
+async function endlessMega() {
+  const page=await browser.newPage({viewport:{width:1024,height:576}});
+  const {key,down,text}=details(page);
+  const {advance,click,ready}=await clockControls(page);
   const count=async()=>parseInt(await text('linkMoves'),10);
   await page.goto(url+'#mega-endless');
+  await key('1'); // Exercise original hold-through-landing assists on Chill.
   assert.equal(await text('trailName'),'Endless Mega Park');
   assert.equal(await text('best'),'0');
   await key('h');
@@ -729,4 +744,123 @@ async function endlessMega() {
   assert.match(await text('distanceText'),/^Lap 1/);
   await page.close();
   console.log('✓ Endless Mega Park, automatic catches, rail hops, uninterrupted laps, rewind, replay and separate records');
+}
+
+async function landings() {
+  const page=await browser.newPage({viewport:{width:1024,height:576}});
+  const {key,down,up,text}=details(page);
+  const {advance,click,ready}=await clockControls(page);
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')));
+  await page.goto(url+'#mega-endless');
+  assert.equal(await page.getAttribute('#sport','aria-pressed'),'true');
+  await key('Enter');
+  await ready();
+  await down('b');
+  await down('z');
+  await advance(8870);
+  assert.equal(await text('landAction'),'Release tricks!');
+  await advance(1600);
+  assert.equal(await text('trickName'),'Wipeout!');
+  assert.match(await text('trickInfo'),/Release/);
+  await up('b');
+  await up('z');
+  await key('y');
+  await advance(300);
+  assert.equal(await text('filmName'),'Wipeout');
+  await key('End');
+  assert.equal(await text('filmMove'),'Wipeout!');
+  await key('Escape');
+  await key('q');
+  await advance(500);
+  await ready();
+  await down('b');
+  await down('z');
+  await advance(3650);
+  assert.equal(await text('landAction'),'Release tricks!');
+  await up('b');
+  await up('z');
+  await advance(550);
+  assert.match(await text('trickInfo'),/Perfect \+25%/);
+  await key('Escape');
+  await click('quit');
+  assert.match(await text('panelBody'),/1 perfect landing.*0 wipeouts/);
+  const results=await saved();
+  assert.ok(results.records.sport.megaCombo>10);
+  assert.ok(results.records.sport.megaBest>9000);
+  assert.equal(results.records.pro.megaBest,0);
+  assert.equal(results.megaBest,0);
+  assert.equal(results.best[6],777);
+  await click('homeResults');
+  await key('3');
+  assert.equal(await text('best'),'0');
+  assert.equal(await text('modeLabel'),'Pro');
+  await key('Enter');
+  await ready();
+  await advance(8900);
+  await key('v');
+  await advance(130);
+  assert.equal(await text('landAction'),'Space · Boost!');
+  await key('Space');
+  await advance(1720);
+  assert.equal(await text('landAction'),'Tap ↓ now!');
+  await key('s');
+  await advance(400);
+  assert.match(await text('trickInfo'),/Perfect/);
+  await key('Escape');
+  await click('quit');
+  const pro=await saved();
+  assert.ok(pro.records.pro.megaBest>3000 && pro.records.pro.megaCombo>0);
+  assert.deepEqual(pro.records.sport,results.records.sport);
+  await click('retry');
+  await ready();
+  await advance(100);
+  await key('Escape');
+  await click('pauseLevel');
+  assert.match(await text('panelBody'),/restarts this ride/);
+  await click('pick-sport');
+  await ready();
+  await advance(100);
+  assert.equal(await text('modeLabel'),'Sport');
+  assert.match(await text('distanceText'),/^Lap 1/);
+  await key('Escape');
+  await click('quit');
+  await click('homeResults');
+  assert.equal(await text('best'),results.records.sport.megaBest.toLocaleString('en-US'));
+  await click('settings');
+  await click('changeDifficulty');
+  await click('pick-pro');
+  assert.equal((await saved()).difficulty,'pro');
+  assert.equal(await text('best'),pro.records.pro.megaBest.toLocaleString('en-US'));
+  await page.close();
+
+  const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const touch=details(phone),clock=await clockControls(phone);
+  await phone.goto(url+'#mega-endless');
+  await clock.click('pro');
+  await clock.click('play');
+  await clock.ready();
+  await clock.advance(9320);
+  assert.equal(await touch.text('landAction'),'Tap Land now!');
+  for(const viewport of [{width:667,height:375},{width:390,height:844}]){
+    await phone.setViewportSize(viewport);
+    assert.ok(await phone.evaluate(()=>{
+      const pads=[...document.querySelectorAll('[data-hold],#speedBlock')];
+      return ['stomp','landing'].every(id=>{
+        const box=document.getElementById(id).getBoundingClientRect();
+        return pads.every(pad=>{
+          const p=pad.getBoundingClientRect();
+          return box.right<=p.left || p.right<=box.left || box.bottom<=p.top || p.bottom<=box.top;
+        });
+      });
+    }),'touch controls leave room for the landing cue');
+  }
+  const target=await phone.locator('#stomp').boundingBox();
+  assert.ok(target && target.width>=44 && target.height>=44);
+  await phone.touchscreen.tap(target.x+target.width/2,target.y+target.height/2);
+  await clock.advance(50);
+  assert.equal(await touch.text('landAction'),'Perfect!');
+  await clock.advance(200);
+  assert.match(await touch.text('trickInfo'),/Perfect/);
+  await phone.close();
+  console.log('✓ Difficulty selection, Sport fall, replay, rewind, Pro boost rescue, touch landing and separate records');
 }

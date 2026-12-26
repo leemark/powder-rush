@@ -113,6 +113,8 @@ export class Sound {
       case 'rewind': this.swish(6200,190,.4,.27);this.beep(1300,130,.35,.08,0,'triangle');break;
       case 'banked': this.beep(530,1740,.22,.083);this.beep(950,2020,.24,.063,.081);break;
       case 'bankLost': this.beep(280,92,.27,.077,0,'triangle');break;
+      case 'landNow': this.beep(570,920,.11,.072,0,'triangle');break;
+      case 'perfectCatch': this.beep(1400,2050,.22,.072,.04);break;
       case 'stunt': this.swish(170,4100,.56,.31);break;
       case 'stuntCharge': this.beep(340,info.sweet?1480:740,.23,.078);break;
       case 'go': this.swish(250,4900,.42,.29);this.beep(127,560,.32,.13,0,'triangle');break;
@@ -148,6 +150,7 @@ export class Sound {
       case 'rail': this.beep(1870,890,.23,.1);this.swish(6410,3025,.18,.18);break;
       case 'land':
         this.swish(2800,180,.46,.4);this.beep(134,46,.21,info.big?.24:.16);
+        if(info.perfect)this.beep(1400,2050,.22,.072,.04);
         break;
       case 'score': this.beep(720,1100,.22,.04,.024);this.beep(980,1400,.23,.04,.09);break;
       case 'bolt': {

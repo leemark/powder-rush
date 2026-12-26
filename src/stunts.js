@@ -4,6 +4,7 @@ import { grindState, updateGrind, transferGrind } from './tricks.js';
 
 export function catchStunt(r,track) {
   if(r.air)r.land();
+  if(r.crash)return;
   r.ramp=null;
   r.rail=track;
   const g=r.grind=grindState();
@@ -66,6 +67,7 @@ export function rideStunt(r,k,dt) {
 // The rest of this flight uses the same gravity and drag as the park.
 export function launchGap(r,o,pop) {
   if(r.air)r.land();
+  if(r.crash)return;
   const slope=1.75*o.height/o.len;
   const exit=r.speed/Math.hypot(1,slope);
   r.speed=clamp(exit,24.6,28.3);

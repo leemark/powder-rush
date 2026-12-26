@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Geo, group, paint, poly } from './geometry.js';
 import { trackPoint } from './mega.js';
 import { specialPose } from './tricks.js';
+import { FALL } from './landing.js';
 import { damp, mix, clamp, ease, TAU, railHeight } from './course.js';
 
 const black='#101722', dark='#171f34', pant='#25344a', blue='#374762', belt='#070e1a';
@@ -241,7 +242,12 @@ export class Rider {
     const squat = Number.isFinite(r.squat) ? r.squat : 0;
     const crouch = clamp(.13+r.tuck*.41+edge*.21 + .42*this.rise + .37*grab +
       .63*squat + press + Math.abs(railPress)*.22 + airKick*.18 - (extended?.49:.11)*u,0,1);
-    const crash = Math.sin(r.crash/.72*Math.PI);
+    // The nose catches, the rider folds onto the snow and then braces
+    // to get up. Keep the board crosswise while sliding down the slope.
+    const elapsed=FALL-r.crash;
+    const crash=r.crash?ease(clamp(Math.min(elapsed/.22,r.crash/.46),0,1)):0;
+    const tumble=crash*(r.fallSide||1);
+    const caught=a?.edge||0;
     const rail = this.slide;
     const yaw = (half?1.78-r.turn*1.29:2.01-r.turn*.97) + .085*Math.sin(r.time*1.6) + r.brake*.78;
     const tilt=half?.angle||0;
@@ -259,16 +265,17 @@ export class Rider {
     }
     const roll=id==='barrel' ? phase : id==='vortex'?phase*2:0;
     const cork=a?.spin.duration && a?.flip.duration?Math.sin(a.flip.angle*.5)*.53:0;
-    this.center.rotation.set((a?.flip.angle||0)+crash*1.28+(id==='vortex'?.82*u:0),0,
-      grab*.34*(1-rail) + this.rise*.13*Math.sin((a?.t||0)*4) - crash*.52 + roll+cork,'ZXY');
-    this.center.position.y=.84-crash*.36;
+    this.center.rotation.set((a?.flip.angle||0)+crash*1.49+caught*.38+(id==='vortex'?.82*u:0),0,
+      grab*.34*(1-rail) + this.rise*.13*Math.sin((a?.t||0)*4) - tumble*.11 + roll+cork,'ZXY');
+    this.center.position.y=.84-crash*.52+.065*crash*Math.sin(elapsed*18);
     // Pivot on the rail edge, keeping the low end of a pressed board in
     // contact as the opposite end comes up. Let go gradually on a pop.
     this.frame.rotation.z=railPress*.45;
     this.frame.position.x=railPress*.26;
     this.frame.position.y=-.84+Math.abs(Math.sin(railPress*.45))*.65;
-    this.spin.rotation.y=mix(yaw,Math.PI-.08,r.rail?.loop?rail*.21:rail)+(a?.spin.angle||grind?.spin.angle||0)+
-      this.rise*(.35+grab*.31)+crash*1.4 + (id==='vortex'?phase:0);
+    const twist=mix(yaw,Math.PI-.08,r.rail?.loop?rail*.21:rail)+(a?.spin.angle||grind?.spin.angle||0)+
+      this.rise*(.35+grab*.31)+caught*.84 + (id==='vortex'?phase:0);
+    this.spin.rotation.y=mix(twist,Math.PI+.16*tumble,crash);
     const {rig,deck}=this;
     deck.position.set(0,0,0); deck.rotation.set(0,0,0,'YXZ');
     rig.position.set(0,0,0); rig.rotation.set(0,0,0,'ZXY');
@@ -335,6 +342,7 @@ export class Rider {
       if(plant) b.wrist.lerp(vec.set(.31*s,1.672,0),plant);
       if(id==='super' && s===1)b.wrist.lerp(vec.set(.60,1.78,.16),u);
       if(id==='rocket' && s===1)b.wrist.lerp(vec.set(.723,1.19,.16),u);
+      if(crash)b.wrist.lerp(vec.set(.55*s,hipY+.37,-.24),crash);
       // Bend the elbow in a plane perpendicular to shoulder-to-glove.
       // Keep the sleeves a consistent length as weight shifts or a
       // hand reaches down for a grab, even at full extension.

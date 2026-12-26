@@ -1,6 +1,7 @@
 import { GRAVITY, PIPE, pipeProfile, clamp, damp, ease } from './course.js';
 import { updateTricks, grindState, updateGrind, transferGrind, comboParts, trickScore } from './tricks.js';
 import { grindSpeed, nextRail, hopApproach, railApproach, railPoint, railTangent, ENTRY_SPEED, GOLD_START } from './gap-rails.js';
+import { FALL, verdict, failed, BONUS } from './landing.js';
 
 const {radius,arc,flat,popLine,maxAir}=PIPE;
 const top=Math.PI*.5;
@@ -217,6 +218,21 @@ export class Halfpipe {
   }
   catchRail(r) {
     const a=r.air,rail=a.approach.rail;
+    const result=verdict(r);
+    if(failed(result)){
+      // The start of the rail is just beyond one of the two lips. Skid
+      // back to that actual wall, even after a hop reversed the approach.
+      r.wipeout(result);
+      this.lane=rail.gap+Number(rail.dir<0);
+      this.direction=-rail.dir;
+      this.q=rail.dir*arc;
+      this.lastPeak=this.peak;
+      this.skidFrom=r.x;
+      r.vx=0;
+      return;
+    }
+    a.cleanCatch=result==='perfect';
+    if(a.cleanCatch)r.stats.perfectLandings++;
     const grind=r.grind=grindState();
     grind.incoming=a;
     grind.number=(a.entry?.rails||0)+1;
@@ -236,6 +252,19 @@ export class Halfpipe {
     r.vx=r.vh=0;
     r.squat=.42;
     r.emit('rail',rail);
+    if(a.cleanCatch)r.emit('perfectCatch');
+  }
+  slideToWall(r) {
+    const t=clamp((FALL-r.crash)/.48,0,1);
+    const side=-this.direction;
+    r.x=this.skidFrom+(this.offset+side*PIPE.rim-this.skidFrom)*ease(t);
+    this.angle=side*top*ease(t);
+    if(t>=1){
+      this.skidFrom=null;
+      this.hits++;
+      this.speed=0;
+      this.energy=0;
+    }
   }
   onRail(r,k,dt) {
     const rail=r.rail,g=r.grind;
@@ -295,7 +324,8 @@ export class Halfpipe {
     entry.gold=(prev?.gold||0)+Number(sweet);
     entry.parts=[...comboParts(first),first.transfer.rail.name,...entry.parts];
     entry.count+=first.combo;
-    entry.points+=trickScore(first)+first.t*62+410+g.distance*24+(sweet?620:0)+(g.number-1)*375;
+    const grindPoints=410+g.distance*24+(sweet?620:0)+(g.number-1)*375;
+    entry.points+=trickScore(first)+first.t*62+grindPoints*(first.cleanCatch?1+BONUS:1);
     a.combo=entry.count+1;
     r.countTricks(first);
     // The kicker supplies a default backflip. Nose press queues a
@@ -348,9 +378,9 @@ export class Halfpipe {
     this.direction=-landingSide;
     this.pumped=false;
     this.pop=0;
-    this.speed=incoming;
-    this.energy=incoming*incoming/(2*g);
-    r.vh=-incoming;
+    this.speed=r.crash?incoming*.34:incoming;
+    this.energy=this.speed*this.speed/(2*g);
+    r.vh=-this.speed;
   }
   link(r,a,clean,style) {
     if(a.combo) {
@@ -393,6 +423,8 @@ export class Halfpipe {
   }
   step(r,k,dt) {
     if(this.done)return;
+    if(this.skidFrom!=null){this.slideToWall(r);return}
+    if(r.crash)k={};
     if(r.rail)this.onRail(r,k,dt);
     else if(r.air)this.inAir(r,k,dt,GRAVITY);
     else this.onSnow(r,k,dt,GRAVITY);
