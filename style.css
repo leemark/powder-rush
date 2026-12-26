@@ -997,7 +997,7 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 @keyframes edgeFlash{to{opacity:0}}
 #trick.wipeout strong{color:#ff497c}
 #trick.wipeout b{font-size:.47em;color:white;letter-spacing:.04em;margin-top:.36em}
-#trick.wipeout #trickInfo{color:white;background:#941937}
+#trick.wipeout #trickInfo{color:white;background:#941937;max-width:100%;white-space:normal;text-wrap:balance}
 /* On touch, temporarily use the speed readout's space for the landing
    button so the steering pad stays put even during a rail approach. */
 #stomp:not([hidden])~#speedBlock{display:none}
