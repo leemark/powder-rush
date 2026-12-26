@@ -1,5 +1,5 @@
 import { GOLD_START, LINE_LIMIT } from './gap-rails.js';
-import { GOLD, progress } from './mega.js';
+import { GOLD, progress, SECTION } from './mega.js';
 import { PIPE } from './course.js';
 import { RUSH_TIME } from './ride.js';
 import { rotationName, specialMap, tour, grindParts } from './tricks.js';
@@ -15,6 +15,19 @@ function pop(el,name='pop') {
   el.classList.add(name);
 }
 function hint(r,held,touch) {
+  if(r.flow){
+    if(r.pipe)return '';
+    const c=r.course;
+    if(r.s<43 && c.lap===1)return touch?'Hold Wild + Spin':'Hold '+key('B')+' + '+key('Z')+' to link tricks';
+    if(r.s>c.pipeStart-110)return r.flow.armed||held.grind?'Rail lined up':
+      touch?'First rail lined up':'First rail automatic  ·  '+key('G')+' to hop';
+    if(r.ramp && c.objects[r.ramp.id].gap)return 'Aim through all three rings';
+    if(c.tail && r.s<SECTION)return c.gaps[0]?.s<c.tracks[0].s?'Canyon ahead  ·  Hit all three rings':
+      'Straight ahead  ·  '+c.tracks[0].name;
+    if(c.tracks.some(o=>o.s>r.s && o.s-r.s<55))return 'Ride through the centre gate';
+    if(c.gaps.some(o=>o.s>r.s && o.s-r.s<88))return 'Canyon ahead  ·  Aim for the rings';
+    return '';
+  }
   if(r.course.megaPark) {
     if(r.s<43)return 'Go straight for the loop';
     if(r.ramp && r.course.objects[r.ramp.id].gap)return 'Aim through all three rings';
@@ -108,6 +121,13 @@ export class HUD {
           pop($('pipeCombo'),'linked');
         } else if(e.wall.perfect)title='Perfect pop';
       }
+      if(r.flow && e.moves){
+        const moves=r.flow.moves;
+        if(Math.floor(moves/50)>Math.floor((moves-e.moves)/50)){
+          this.pickup(fmt(moves)+' moves linked!',now);
+          pop($('pipeCombo'),'linked');
+        }
+      }
       this.popup(title,headline+(e.multiplier>1?'  ×'+e.multiplier:''),'+'+fmt(e.pts));
     } else if(name==='banked'||name==='bankLost'){
       const lost=name==='bankLost';
@@ -117,7 +137,8 @@ export class HUD {
       put(label,lost?(this.touch?'Bonus lost · Rewind?':'Bonus lost · Q to retry'):'Banked +'+fmt(e.pts));
       show(label,true);
       pop(label);
-    } else if(name==='stuntCharge')this.pickup(e.sweet?'Gold exit!':'Pop loaded!',now);
+    } else if(name==='lap')this.pickup('Lap '+fmt(e)+'!',now);
+    else if(name==='stuntCharge')this.pickup(e.sweet?'Gold exit!':'Pop loaded!',now);
     else if(name==='gap')this.pickup(e.width+' m gap!',now);
     else if(name==='crash'){
       this.holdUntil=now+1.09;
@@ -129,7 +150,7 @@ export class HUD {
     else if(name==='rail' && e?.bridge)this.pickup(r.grind.number>1?'Rail '+r.grind.number+' linked!':'Locked on!',now);
     else if(name==='railPop')this.pickup(e.hop?e.sweet?'Gold hop!':'Rail hop!':e.sweet?'Perfect pop!':'Kick out!',now);
     else if(name==='transfer')this.pickup(e.steps===2?'Double transfer!':e.distance+' m transfer!',now);
-    else if(name==='linked' && !e.complete)this.pickup(e.count+' walls linked!',now);
+    else if(name==='linked' && !e.complete && (!r.flow || this.pickupEnd<=now))this.pickup(e.count+' walls linked!',now);
     else if(name==='pipePop' && e.perfect)this.pickup('Perfect pop!',now);
     else if(name==='bolt')this.pickup('+'+e.pts,now);
     else if(name==='airBoost')this.pickup('Air boost!',now);
@@ -152,7 +173,7 @@ export class HUD {
   }
   cityMap(r) {
     const p=r.pipe,t=r.air?.transfer||r.grind?.incoming?.transfer;
-    const state=[p.lane,t?.to,p.visited.size,p.direction].join(',');
+    const state=[p.lane,t?.to,p.visited.size,p.direction,p.hits].join(',');
     if(this.mapState!==state) {
       this.mapState=state;
       this.mapLanes.forEach((g,i)=>{
@@ -161,19 +182,20 @@ export class HUD {
         g.classList.toggle('visited',p.visited.has(i));
       });
       const label=t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+t.distance+' m':'Pipe '+(p.lane+1)+' · '+p.visited.size+'/5 visited';
-      put($('cityRoute'),label);
+      const route=p.ending?'Next lap':('Wall '+(p.hits+1)+' / '+p.walls);
+      put($('cityRoute'),r.flow&&!t?route+' · Pipe '+(p.lane+1):label);
       $('pipeHud').dataset.direction=p.direction>0?'right':p.direction<0?'left':'';
     }
     const dot=$('cityDot');
-    dot.setAttribute('cx',(90+r.x/2).toFixed(2));
+    dot.setAttribute('cx',(90+(r.x+(p.ending&&r.flow?r.course.tail.x:0))/2).toFixed(2));
     dot.setAttribute('cy',(34-13*Math.min(1,r.h/PIPE.radius)-15*Math.sqrt(p.height/PIPE.boostedMax)).toFixed(2));
   }
   pipe(r,k) {
     const p=r.pipe;
     const n=p.hits,air=!!r.air;
     const wall=Math.min(n+1,p.walls);
-    if(!p.endless)fill(this.progress,n/p.walls);
-    put($('distanceText'),p.endless?'Endless  ·  Wall '+wall:'Wall '+wall+' / '+p.walls);
+    if(!p.endless&&!r.flow)fill(this.progress,n/p.walls);
+    if(!r.flow)put($('distanceText'),p.endless?'Endless  ·  Wall '+wall:'Wall '+wall+' / '+p.walls);
     // The profile follows the actual arc. Compress heights above the rim
     // to fit the full range of a boosted launch in the same small display.
     if(p.multi)this.cityMap(r);
@@ -187,7 +209,7 @@ export class HUD {
     const rising=air && r.vh>0 && p.height===p.peak;
     const grind=r.rail?.bridge && r.grind;
     const line=r.air?.approach;
-    const queued=p.armed || !!(k.grind && (!p.direction||p.hasLane()));
+    const queued=p.armed || (p.autoRail&&!k.left&&!k.right) || !!(k.grind && (!p.direction||p.hasLane()));
     const ready=grind && grind.progress>=GOLD_START;
     const next=grind?.next;
     const hopping=next && k.grind;
@@ -202,8 +224,8 @@ export class HUD {
     put($('heightLabel'),grind?'Grind':rising?'Above lip':air?'Peak air':n?'Last air':'Above lip');
     put($('heightValue'),(grind?grind.distance:air?p.peak:p.lastPeak).toFixed(1));
     const moves=p.moves+(grind?grind.incoming.combo+1+grind.moves.length+grind.spin.count:r.air?.combo||0);
-    show($('pipeCombo'),moves>0);
-    if(moves){
+    if(!r.flow)show($('pipeCombo'),moves>0);
+    if(moves && !r.flow){
       put($('linkCount'),p.streak?p.streak+(p.streak===1?' wall':' walls'):'Combo');
       put($('linkMoves'),moves+(moves===1?' move':' moves'));
     }
@@ -271,6 +293,22 @@ export class HUD {
     put(cue.firstElementChild,button);
     put($('cueText'),action);
   }
+  endlessPark(r) {
+    const g=r.grind,p=r.pipe;
+    // A transfer is already counted on approach. Count each landing
+    // just once when the airborne moves are committed to the run.
+    let moves=r.flow.moves+(r.air?.combo||0);
+    if(g)moves+=(g.incoming?.combo||0)+g.moves.length+g.spin.count;
+    show($('pipeCombo'),moves>0);
+    if(moves){
+      put($('linkCount'),'Combo');
+      put($('linkMoves'),fmt(moves)+(moves===1?' move':' moves'));
+    }
+    const lap=r.course.lap-Number(!!p?.ending);
+    const d=r.flow.distance;
+    const distance=d<1000?Math.floor(d)+' m':(d/1000).toFixed(2)+' km';
+    put($('distanceText'),'Lap '+fmt(lap)+'  ·  '+distance);
+  }
   stunt(r) {
     const cue=$('pumpCue');
     show(cue,r.rail?.stunt && this.settings.hints);
@@ -310,27 +348,34 @@ export class HUD {
     fill(this.bar,r.rush?r.rush/RUSH_TIME:r.energy);
     if(this.pipeMode!==!!r.pipe) {
       this.pipeMode=!!r.pipe;
-      $('railTrack').style.setProperty('--gold',(r.course.megaPark?GOLD:GOLD_START)*100+'%');
+      $('railTrack').style.setProperty('--gold',(!r.pipe&&r.course.megaPark?GOLD:GOLD_START)*100+'%');
       $('hud').classList.toggle('mega',!!r.course.megaPark);
-      show($('pipeHud'),this.pipeMode);
+      $('hud').classList.toggle('mixed',!!r.flow);
+      show($('pipeHud'),this.pipeMode||!!r.flow);
+      show($('pipeHeight'),this.pipeMode);
+      for(const el of this.arrows)el.classList.remove('aim');
+      this.mapState='';
       const city=!!r.pipe?.multi;
       show($('cityMap'),city);
       $('soloMap').toggleAttribute('hidden',city);
       if(city)this.setupMap(r.course);
       $('hud').classList.toggle('city',city);
       $('hud').classList.toggle('pipe',this.pipeMode);
-      $('distance').classList.toggle('endless',!!r.pipe?.endless);
-      $('distance').querySelector('use').setAttribute('href',r.pipe?.endless?'#i-infinity':city?'#i-city':r.pipe?'#i-pipe':r.course.megaPark?'#i-loop':'#i-peak');
+      $('distance').classList.toggle('endless',r.endless);
+      $('distance').querySelector('use').setAttribute('href',r.endless?'#i-infinity':city?'#i-city':r.pipe?'#i-pipe':r.course.megaPark?'#i-loop':'#i-peak');
       this.spans[7].hidden=!city;
       this.spans[0].lastChild.textContent=city?' Transfer':r.pipe?' Pump':' Carve';
     }
     if(r.pipe)this.pipe(r,k);
     else {
       if(r.course.megaPark)this.stunt(r);
-      const s=progress(r);
-      fill(this.progress,Math.min(1,s/r.course.length));
-      put($('distanceText'),Math.max(0,Math.ceil((r.course.length-s)/10)*10).toLocaleString('en-US')+' m');
+      if(!r.flow){
+        const s=progress(r);
+        fill(this.progress,Math.min(1,s/r.course.length));
+        put($('distanceText'),Math.max(0,Math.ceil((r.course.length-s)/10)*10).toLocaleString('en-US')+' m');
+      }
     }
+    if(r.flow)this.endlessPark(r);
     $('rushFlash').classList.toggle('active',!this.settings.lowMotion && !!(r.rush||r.boost));
     show($('pickup'),this.pickupEnd>time);
     const a=r.air;

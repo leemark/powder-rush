@@ -544,6 +544,7 @@ async function offline() {
 try {
   await laptop();
   await megaPark();
+  await endlessMega();
   await halfpipe();
   await pipeCity();
   await railTransfer();
@@ -616,4 +617,116 @@ async function megaPark() {
   await label('spaceLabel','Pop');
   await page.close();
   console.log('✓ Mega Park gate, gold exit, bonus, rewind, alternate trick, replay and rewind from pause');
+}
+
+async function endlessMega() {
+  const page=await browser.newPage({viewport:{width:1024,height:576}});
+  const {key,down,text}=details(page);
+  // Feed deterministic frame times to the unmodified game. A single
+  // tick is shorter than its frame cap so no simulation steps are lost.
+  await page.addInitScript(()=>{
+    localStorage.setItem('powder.rush.v1',JSON.stringify({
+      trail:6,best:[0,0,0,0,0,0,777],sound:false,quality:'Low',plays:5
+    }));
+    let t=0,id=0;
+    const frames=new Map();
+    performance.now=()=>t;
+    window.requestAnimationFrame=callback=>{frames.set(++id,callback);return id};
+    window.cancelAnimationFrame=id=>frames.delete(id);
+    window.tick=ms=>{
+      const end=t+ms;
+      while(t<end){
+        t=Math.min(end,t+100);
+        const step=[...frames.values()];
+        frames.clear();
+        for(const fn of step)fn(t);
+      }
+    };
+  });
+  const advance=ms=>page.evaluate(ms=>window.tick(ms),ms);
+  const click=id=>page.locator('#'+id).evaluate(el=>el.click());
+  const ready=()=>page.waitForFunction(()=>document.getElementById('app').dataset.state==='playing',
+    null,{polling:50});
+  const count=async()=>parseInt(await text('linkMoves'),10);
+  await page.goto(url+'#mega-endless');
+  assert.equal(await text('trailName'),'Endless Mega Park');
+  assert.equal(await text('best'),'0');
+  await key('h');
+  assert.match(await text('panelBody'),/Chain the rails/);
+  await key('Escape');
+  await key('Enter');
+  await ready();
+  await down('b');
+  await down('z');
+  await advance(18400);
+  assert.match(await text('distanceText'),/^Lap 1/);
+  assert.equal(await text('factor'),'×2');
+  const landed=await count();
+  assert.ok(landed>20);
+  await advance(8300);
+  assert.equal(await text('heightLabel'),'Grind');
+  assert.match(await text('trickInfo'),/Rail 1\/5/);
+  await key('g');
+  await advance(2600);
+  assert.match(await text('trickInfo'),/Rail 2\/5/);
+  await advance(20700);
+  assert.match(await text('distanceText'),/^Lap 2/);
+  assert.equal(await text('factor'),'×5');
+  assert.ok(await count()>landed+40);
+  assert.ok(await page.locator('#cityMap').isHidden());
+  const combo=await text('linkMoves');
+  const stake=await text('stake');
+  await key('q');
+  await advance(500);
+  assert.match(await text('distanceText'),/^Lap 1/);
+  assert.equal(await text('factor'),'×4');
+  assert.ok(await page.locator('#cityMap').isVisible());
+  await advance(5000);
+  assert.equal(await text('stake'),stake);
+  assert.equal(await text('linkMoves'),combo);
+  await key('e');
+  await advance(100);
+  assert.equal(await text('linkMoves'),combo);
+  assert.match(await text('bankNote'),/^Banked/);
+  await key('y');
+  await advance(100);
+  await key('End');
+  await key('Home');
+  await key('Escape');
+  await ready();
+  await key('Escape');
+  assert.match(await text('quit'),/save score/);
+  await click('quit');
+  assert.equal(await text('panelTitle'),'Endless ride');
+  assert.match(await text('panelBody'),/2 crossing rails/);
+  const save=await page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')));
+  assert.equal(save.best[6],777);
+  assert.equal(save.megaCombo,parseInt(combo,10));
+  assert.ok(save.megaBest>100000);
+  await click('homeResults');
+  assert.equal(await text('best'),save.megaBest.toLocaleString('en-US'));
+  assert.equal(await text('level'),'Best combo');
+  assert.equal(await text('length'),save.megaCombo.toLocaleString('en-US'));
+  await click('trailInfo');
+  await click('course6');
+  await click('goEndless');
+  await ready();
+  await advance(200);
+  await key('r');
+  await ready();
+  await advance(100);
+  assert.match(await text('distanceText'),/^Lap 1/);
+  await key('Escape');
+  await click('quit');
+  await click('otherTrail');
+  await ready();
+  assert.equal(await text('distanceText'),'2,290 m');
+  await key('Escape');
+  await click('quit');
+  assert.equal(await text('best'),'777');
+  await click('quickEndless');
+  await ready();
+  assert.match(await text('distanceText'),/^Lap 1/);
+  await page.close();
+  console.log('✓ Endless Mega Park, automatic catches, rail hops, uninterrupted laps, rewind, replay and separate records');
 }

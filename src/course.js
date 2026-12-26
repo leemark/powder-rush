@@ -1,4 +1,4 @@
-import { megaFeatures, MEGA_GRADE } from './mega.js';
+import { megaFeatures, MEGA_GRADE, SECTION } from './mega.js';
 
 // Distances are metres along the fall line. x is measured from the centre
 // of the piste, so the skier's left and right always follow its bends.
@@ -129,7 +129,7 @@ function makePipe(trail,index) {
   const centers=Array.from({length:pipes},(_,i)=>(i-(pipes-1)/2)*spacing);
   const half=centers.at(-1)+rim;
   const center=()=>0;
-  const slope=s=>-.165*s;
+  const slope=s=>(trail.megaPark?MEGA_GRADE:-.165)*s;
   const bank=x=>{
     if(Math.abs(x)>half)return radius-Math.max(0,Math.abs(x)-half-26)*.27;
     const dx=Math.abs(x-Math.round(x/spacing)*spacing);
@@ -140,12 +140,16 @@ function makePipe(trail,index) {
   return {...trail,index,pipes,centers,spacing,half,center,slope,bank,floor:(x,s)=>slope(s)+bank(x),objects:[]};
 }
 
-export function makeCourse(index = 0) {
+// In Endless Mega Park, a lap owns one downhill stretch and a bank of
+// halfpipes. A short tail can show the preceding pipe behind the rider.
+// Only the pipe description is retained, never a linked list of laps.
+export function makeCourse(index=0,{lap=0,tail=null}={}) {
   const trail = trails[index];
   if(trail.pipe)return makePipe(trail,index);
   const objects = [];
   const add = (type, x, s, props) => objects.push({ type, x, s, ...props });
-  const rand = rng(trail.seed);
+  const seed=lap?(trail.seed+Math.imul(lap,0x9e3779b1))>>>0:trail.seed;
+  const rand = rng(seed);
   const half = 18;
   const center = trail.megaPark?()=>0:s=>{
     const bend = index===3 ? .73 : 1 + index * 0.24;
@@ -154,8 +158,10 @@ export function makeCourse(index = 0) {
   };
   const slope = trail.megaPark?s=>MEGA_GRADE*s:s=>-.218 * s + 2.9 * Math.cos(s / 47) +
     1.1 * Math.sin((s - 20) / 19) + (index===3?.85:index) * 1.12 * Math.sin(s / 31);
-  const park=trail.megaPark?megaFeatures(add,objects):null;
-  const bank = (x, s) => {
+  const park=trail.megaPark?megaFeatures(add,objects,lap,rand):null;
+  const city=lap && trail.megaPark?makePipe({...trail,pipe:true,seed,speed:19,
+    colors:trails.find(t=>t.id==='pipe-city').colors,walls:park.walls},index):null;
+  const bankDownhill = (x, s) => {
     const t = Math.max(0, Math.abs(x) - 13.5);
     if(!t)return 0;
     let rim = 1 + .23 * Math.sin(.017 * s);
@@ -164,6 +170,13 @@ export function makeCourse(index = 0) {
     const extra=(t-5)*(.036+.095*Math.sin(s*.034+Math.sign(x)*.9));
     return 3.3*rim+extra*(park?rim:1);
   };
+  const blend=s=>ease(clamp(Math.max((s-park.pipeStart+SECTION)/SECTION,tail?1-s/SECTION:0),0,1));
+  const bank = city?(x,s)=>{
+    const t=blend(s);
+    if(t===0)return bankDownhill(x,s);
+    const h=city.bank(x+(s<SECTION && tail?tail.x:0));
+    return t===1?h:mix(bankDownhill(x,s),h,t);
+  }:bankDownhill;
   const floor = (x,s) => slope(s) + bank(x,s);
 
   for (let i = 0; i < trail.lines.length; i++) {
@@ -204,10 +217,13 @@ export function makeCourse(index = 0) {
       add('bolt', x, z, { h: 1.25 + bank(x,z) });
     }
   }
-  add('finish', 0, trail.length, {});
+  if(!city)add('finish', 0, trail.length, {});
   objects.sort((a, b) => a.s - b.s);
   objects.forEach((o,i) => o.key = i);
-  return { ...trail, ...park, index, half, center, slope, floor, bank, objects };
+  const course={...trail,...park,index,seed,half,center,slope,floor,bank,objects};
+  if(city)Object.assign(course,{lap,city,tail,blend,length:Infinity,
+    centers:city.centers,colors:city.colors,pipes:city.pipes});
+  return course;
 }
 
 // The same beveled cross section drives both the collision surface and mesh.

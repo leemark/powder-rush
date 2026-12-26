@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import { SECTION } from './mega.js';
 import { stuntTrack, ridge } from './mega-park.js';
+import { junction } from './junction.js';
 import { pipePark } from './pipe-park.js';
 import { clamp, rng, APRON, rampHeight, railHeight } from './course.js';
 import { Geo, tint, paint } from './geometry.js';
 
 const white='#fffef6', ink='#0b2343', orange='#ff4e16', lemon='#ffdf00';
-export const SECTION = 80;
+export { SECTION };
 export const point = (c,x,s,y=0) => [c.center(s)+x, c.slope(s)+y,-s];
 export const ground = (c,x,s,offset=0) => [c.center(s)+x,c.floor(x,s)+offset,-s];
 
@@ -269,15 +271,18 @@ function gondolas(g,c,s) {
   for(let x=-66;x<65;x+=22)cabin(x);
 }
 
-export function buildSection(c,idx,materials) {
-  if(c.pipe)return pipePark(c,idx,materials,SECTION,pine,lodge);
+export function buildSection(c,idx,materials,span=SECTION) {
+  if(c.pipe)return pipePark(c,idx,materials,span,pine,lodge);
   const from=idx*SECTION;
+  const join=c.city && (from===c.pipeStart-SECTION || (c.tail && idx===0));
   const rngLocal=rng(c.seed+6394349*(idx+5));
   const root=new THREE.Group();
   const g=new Geo(), terrain=new Geo(), signs=new Geo();
-  piste(terrain,c,from);
   const cliffs=c.megaPark?new Geo():null;
-  if(cliffs){
+  if(!join)piste(terrain,c,from);
+  if(join){
+    junction(g,terrain,signs,c,from,SECTION);
+  }else if(cliffs){
     ridge(g,cliffs,c,from,SECTION,rngLocal,pine,boulder,pennant,stripe);
   }else for(const side of [-1,1]) {
     for(let i=0;i<(c.index===3?5:13);i++) {
@@ -332,7 +337,7 @@ export function buildSection(c,idx,materials) {
   g.mesh(materials.static,root);
   g.forest?.mesh(materials.pines,root);
   g.details?.mesh(materials.details,root);
-  if(signs.p.length) signs.mesh(materials.sign,root);
+  if(signs.p.length) signs.mesh(join?materials.junction:materials.sign,root);
   // Reject rock hidden by the slope before sampling its texture.
   if(cliffs?.p.length)cliffs.mesh(materials.cliff,root);
   return root;

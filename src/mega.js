@@ -11,6 +11,8 @@ const unit=(x,y,z)=>{
 const cross=(a,b)=>unit(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);
 export const GOLD=.79;
 export const MEGA_GRADE=-.19;
+// Streaming boundaries also define the length of each pipe transition.
+export const SECTION=80;
 // A gate narrows to the full-speed path over the first 18 metres.
 export const entryBlend=distance=>1-smooth(Math.min(1,distance/18));
 
@@ -97,7 +99,9 @@ export function progress(r) {
   return r.rail?.stunt?r.rail.s+r.rail.len*r.grind.progress:r.s;
 }
 
-export function megaFeatures(add,objects) {
+// Both modes use identical gate, side-line and ring geometry. Keep the
+// classic route hand-placed and build just one stretch of the endless one.
+function classicLayout() {
   const tracks=[
     makeTrack('loop','Sky loop',44,17,1),
     makeTrack('twist','Corkscrew',458,6.6,1),
@@ -106,7 +110,48 @@ export function megaFeatures(add,objects) {
     makeTrack('loop','Summit loop',1588,23,1),
     makeTrack('twist','Twin spiral',1800,7,1,2)
   ];
+  return {tracks,jumps:[[256,76,'First light'],[692,84,'Glacier gap'],[1376,94,'Cloud nine'],[2064,100,'Last flight']]};
+}
+
+// Each lap ends at the next set of five pipes. The order, handedness,
+// radii, widths and number of walls change independently. The runway
+// after each feature leaves room for a gold exit and a late air boost.
+const patterns=[
+  ['loop','gap'],['twist','loop'],['gap','double'],['loop','gap','twist'],
+  ['gap','loop'],['double','gap'],['loop','twist','gap'],['gap','loop','double']
+];
+const canyons=['First light','Glacier gap','Cloud nine','Skyfall','Split peak','Whiteout'];
+function endlessLayout(lap,random) {
+  const first=lap===1;
+  const tracks=[],jumps=[];
+  const pattern=patterns[(lap-1)%patterns.length];
+  let s=first?44:pattern[0]==='gap'?136:108;
+  let hand=lap%2?1:-1;
+  for(const kind of pattern) {
+    if(kind==='gap'){
+      const width=first?80:76+2*Math.floor(random()*13);
+      jumps.push([s,width,canyons[(lap-1)%canyons.length]]);
+      s+=224;
+    } else {
+      const loop=kind==='loop',double=kind==='double';
+      const radius=loop?(first?17:17+Math.floor(random()*7)):6+random()*1.25;
+      const name=loop?(first?'Sky loop':hand>0?'Summit loop':'Switch loop'):
+        double?(hand>0?'Twin spiral':'Double helix'):'Corkscrew';
+      const track=makeTrack(loop?'loop':'twist',name,s,radius,hand,double?2:1);
+      tracks.push(track);
+      s+=track.len+140;
+      hand=-hand;
+    }
+  }
+  // Begin flaring the banks before the end of the last flight. The pipe
+  // is full height by the time the board starts its first cross-pipe carve.
+  return {tracks,jumps,pipeStart:Math.ceil(s/SECTION)*SECTION,walls:first?3:2+Math.floor(random()*3)};
+}
+
+export function megaFeatures(add,objects,lap,random) {
+  const {tracks,jumps,...route}=lap?endlessLayout(lap,random):classicLayout();
   const gaps=[];
+  if(lap>1)add('boost',0,12,{len:11,w:8});
   const line=(s,x,n,step)=>{
     for(let i=0;i<n;i++)add('bolt',x,s+i*step,{h:1.14});
   };
@@ -128,7 +173,7 @@ export function megaFeatures(add,objects) {
       line(rail.s-19,x,3,5.5);
     }
   }
-  for(const [s,width,name] of [[256,76,'First light'],[692,84,'Glacier gap'],[1376,94,'Cloud nine'],[2064,100,'Last flight']]){
+  for(const [s,width,name] of jumps){
     const gap={s,width,end:s+width,name};
     gaps.push(gap);
     add('ramp',0,s,{gap,xl:true,mega:true,w:37,len:32,height:10.6});
@@ -139,5 +184,5 @@ export function megaFeatures(add,objects) {
       add('hoop',0,s+offset,{h,radius:4.15,gap});
     }
   }
-  return {tracks,gaps,inGap:s=>gaps.some(g=>s>g.s&&s<g.end)};
+  return {...route,tracks,gaps,inGap:s=>gaps.some(g=>s>g.s&&s<g.end)};
 }

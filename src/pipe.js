@@ -87,6 +87,7 @@ export class Halfpipe {
   }
   requestRail(r) {
     if(!this.multi || this.ending)return;
+    this.autoRail=false;
     if(r.rail) {
       r.grind.pop=true;
       r.grind.hop=!!r.grind.next;
@@ -159,7 +160,7 @@ export class Halfpipe {
     this.steer(r,this.buffered||side);
     this.buffered=0;
     // Pick a first wall for players who just hold their trick keys.
-    const grind=this.multi && (this.armed || k.grind);
+    const grind=this.multi && (this.armed || k.grind || (this.autoRail && !side));
     if(!this.direction && r.time>=(grind?.21:.88))this.direction=1;
     if(grind && this.hasLane() && !this.pumped)this.steer(r,this.direction);
     if(r.taps.jump && !this.ending)this.popOff(r);
@@ -176,8 +177,15 @@ export class Halfpipe {
     const mid=pipeProfile(this.q+dir*speed*dt*.5);
     const tangentSpeed=Math.sqrt(2*g*Math.max(0,radius+this.energy-mid.h));
     this.speed=this.hits||this.q*dir>flat?tangentSpeed:damp(this.speed,tangentSpeed,4.2,dt);
+    // Carve back to the downhill heading across the flat. Slow lateral
+    // motion over the last few metres while the board accelerates forward.
+    const exit=this.ending && r.flow;
+    if(exit)this.speed*=Math.sqrt(clamp(-this.q*dir/flat,0,1));
     this.q=clamp(this.q+dir*this.speed*dt,-arc,arc);
-    if(this.ending && this.q*dir>=-1) {
+    if(exit && this.q*dir>=-.01) {
+      this.q=this.speed=0;
+      this.done=true;
+    } else if(!exit && this.ending && this.q*dir>=-1) {
       this.q=-dir;
       this.done=true;
     }
@@ -204,6 +212,7 @@ export class Halfpipe {
     r.air.pumped=this.pumped;
     if(grind && this.hasLane())this.transfer(r,true);
     else if(this.multi && side===dir)this.transfer(r);
+    this.autoRail=false;
     this.armed=false;
   }
   catchRail(r) {
@@ -383,6 +392,7 @@ export class Halfpipe {
     };
   }
   step(r,k,dt) {
+    if(this.done)return;
     if(r.rail)this.onRail(r,k,dt);
     else if(r.air)this.inAir(r,k,dt,GRAVITY);
     else this.onSnow(r,k,dt,GRAVITY);

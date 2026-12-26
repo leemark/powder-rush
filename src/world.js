@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { trackPoint } from './mega.js';
 import { paint } from './geometry.js';
-import { bannerTexture } from './pipe-park.js';
-import { railPoint } from './gap-rails.js';
+import { bannerTexture, laneSigns } from './pipe-park.js';
+import { junctionSigns } from './junction.js';
+import { BAY, railPoint } from './gap-rails.js';
 import { guideRail } from './rail-park.js';
 import { SoftwareRenderer } from './software.js';
 import { Rider } from './rider.js';
@@ -170,19 +171,21 @@ export class Mountain {
     this.rider.tilt=this.rider.lean=this.rider.slide=this.rider.rise=0;
     this.spray.reset();this.trails.reset();
     this.cameraState={};
-    if(this.lastCourse!==c.id){
-      for(const [i] of this.sections) this.removeSection(i);
-      this.lastCourse=c.id;
-    }
     const multi=c.pipes>1;
     this.scene.userData.horizon=multi?this.horizon:null;
-    if(multi && !this.park){
-      const {piste,banner,pines,static:buildings}=this.materials;
-      this.park={piste:piste.clone(),static:buildings.clone(),banner:banner.clone(),pines:pines.clone()};
-      this.track(c,0);
-      // The first section also creates the five numbered sign materials.
-      if(!this.software)parkSky(this.park,this.sky,this.size,this.horizon);
-    }else this.track(c,0);
+    this.horizon.set(105,171);
+    // The two five-lane parks fade into different panoramas. Reuse their
+    // materials across laps and keep each shader bound to its own sky.
+    const key=c.city?'mixed':'park';
+    if(multi && !this[key]){
+      const {piste,banner,pines,static:buildings,details,cliff}=this.materials;
+      const park=this[key]={piste:piste.clone(),static:buildings.clone(),banner:banner.clone(),
+        pines:pines.clone(),lanes:laneSigns(c)};
+      if(c.city)Object.assign(park,{cliff:cliff.clone(),details:details.clone(),
+        junction:new THREE.MeshBasicMaterial({map:junctionSigns(),side:THREE.DoubleSide})});
+      if(!this.software)parkSky(park,this.sky,this.size,this.horizon);
+    }
+    this.track(c,0);
     this.resize();
   }
   removeSection(i) {
@@ -191,25 +194,91 @@ export class Mountain {
     section.traverse(node=>{if(node.geometry)node.geometry.dispose()});
     this.sections.delete(i);
   }
-  track(c,s,replay=false) {
+  // Draw contiguous ranges in their own coordinate frames. In mixed
+  // terrain use 40 m pipe bays, so the selected exit can line up with
+  // either half of an 80 m downhill section. Reuse them after a rebase.
+  range(c,from,to,materials,span=SECTION,x=0,origin=0) {
+    if(from>=to)return;
+    const source=c.megaPark && (c.city||c.pipe)?c:c.id;
+    for(let i=Math.floor(from/span);i*span<to;i++){
+      const key=(c.pipe?'wall':'slope')+i;
+      let section=this.sections.get(key);
+      if(section && section.userData.source!==source){
+        this.removeSection(key);
+        section=null;
+      }
+      if(!section){
+        section=buildSection(c,i,materials,span);
+        section.userData.source=source;
+        this.sections.set(key,section);
+        this.scene.add(section);
+      }
+      section.userData.active=true;
+      section.position.set(x,c.slope(origin)-c.slope(0),-origin);
+    }
+  }
+  track(c,s,replay=false,preview=null) {
+    if(preview){
+      c=preview;
+      s-=c.tail.s;
+    }
     const multi=c.pipes>1;
     // A stunt mesh lives in the section containing its entrance. Keep
     // it until its exit is safely behind the chase camera.
     const active=c.megaPark && c.tracks.find(o=>s>=o.s && s<=o.s+o.len+16);
-    const back=s-(multi?182:replay||c.pipe?156:16);
-    const first=Math.floor((active?Math.min(back,active.s):back)/SECTION);
-    const end=Math.floor((s+(replay && !multi?150:182))/SECTION);
-    for (const [idx] of this.sections) if (idx<first || idx>end) this.removeSection(idx);
-    for (let idx=first;idx<=end;idx++)if(!this.sections.has(idx)){
-      const section=buildSection(c,idx,multi?this.park:this.materials);
-      this.sections.set(idx,section);this.scene.add(section);
-    }
-    if(!c.pipe)for(const section of this.sections.values()){
+    const back=s-(c.city&&!replay?34:multi?182:replay||c.pipe?156:16);
+    const first=active?Math.min(back,active.s):back;
+    const end=s+(replay && !multi?150:182);
+    if(c.city){
+      const tail=c.tail,x=preview?tail.x:0,z=preview?tail.s:0;
+      if(tail && first<0){
+        this.range(tail.city,first+tail.s,Math.min(0,end)+tail.s,this.mixed,BAY,x-tail.x,z-tail.s);
+      }
+      this.range(c,tail?Math.max(0,first):first,Math.min(c.pipeStart,end),this.mixed,SECTION,x,z);
+      this.range(c.city,Math.max(c.pipeStart,first),end,this.mixed,BAY,x,z);
+    }else this.range(c,first,end,multi?this.park:this.materials);
+    for(const [key,section] of this.sections){
+      if(!section.userData.active){
+        this.removeSection(key);
+        continue;
+      }
+      section.userData.active=false;
       const trees=section.userData.canopies;
       if(trees)for(const item of trees)item.tree.visible=s<item.s+.2 || s>item.s+11;
     }
   }
   pose(r,dt) {
+    if(!r.flow)return this.follow(r,dt);
+    // Blend the boom relative to the board, not the world origin. That
+    // keeps its motion continuous through a carve and a change of lane.
+    const camera=this.camera,m=this.cameraState,pipe=!!r.pipe;
+    const x=r.x,y=r.h+r.course.slope(r.s),z=-r.s;
+    if(m.wasPipe!==pipe){
+      if(m.boom){
+        m.change={boom:m.boom.clone(),rotation:camera.quaternion.clone(),fov:camera.fov,t:0};
+      }
+      m.y=m.lead=m.yaw=m.follow=m.lift=m.span=m.fly=undefined;
+      m.wasPipe=pipe;
+    }
+    this.follow(r,dt);
+    const a=m.change;
+    if(a){
+      a.t=Math.min(1,a.t+dt/.66);
+      const t=smooth(a.t);
+      const pos=camera.position;
+      pos.set(mix(x+a.boom.x,pos.x,t),mix(y+a.boom.y,pos.y,t),mix(z+a.boom.z,pos.z,t));
+      camera.quaternion.slerp(a.rotation,1-t);
+      camera.fov=mix(a.fov,camera.fov,t);
+      camera.updateProjectionMatrix();
+      if(t>=1)m.change=null;
+    }
+    (m.boom??=new THREE.Vector3()).set(camera.position.x-x,camera.position.y-y,camera.position.z-z);
+    const width=clamp(.89*this.aspect/1.68,.33,.92);
+    const pan=clamp(-camera.rotation.y*.14,-(1-width)*.48,(1-width)*.48);
+    this.sky.repeat.set(width,.824);
+    this.sky.offset.set((1-width)*.5+pan,clamp(.099+(camera.rotation.x+.39)*.36,.002,.176));
+  }
+  follow(r,dt) {
     const camera=this.camera,c=r.course, m=this.cameraState;
     const ease=(name,target,rate=8)=>m[name]=m[name]===undefined?target:damp(m[name],target,rate,dt);
     if(r.pipe)return this.pipeCamera(r,ease);
@@ -314,7 +383,7 @@ export class Mountain {
       old.geometry.dispose();
     }
     if(!rail)return null;
-    const mesh=guideRail(c,rail,this.park.static,preview);
+    const mesh=guideRail(c,rail,(c.city?this.mixed:this.park).static,preview);
     this.scene.add(mesh);
     return mesh;
   }
@@ -432,7 +501,7 @@ export class Mountain {
   }
   renderReplay(r,t,angle,side,transfer,stunt) {
     const {course:c,s}=r;
-    this.track(c,s,true);
+    this.track(c,s,true,r.preview);
     this.syncRail(r);
     const curve=Math.atan((c.center(s+2)-c.center(s-2))*.25);
     this.placeShadow(r,curve);
@@ -487,6 +556,10 @@ export class Mountain {
   }
   event(r,name,e) {
     const fx=this.spray;
+    if(name==='rebase'){
+      fx.rebase(e);
+      this.trails.reset();
+    }
     if(name==='rail' && r.rail?.bridge)fx.spray(r,43,1.26,'rail');
     if(name==='railPop')fx.spray(r,e.sweet?69:33,1.25,'rail');
     if(name==='land') fx.spray(r,e.big?89:55,e.big?1.42:1.04);
@@ -503,7 +576,7 @@ export class Mountain {
   }
   scrub(r) {
     this.cameraState={};
-    this.track(r.course,r.s);
+    this.track(r.course,r.s,false,r.flow?.next);
     this.syncRail(r);
     this.pose(r,2);
     this.rider.update(r,2);
@@ -512,7 +585,7 @@ export class Mountain {
     this.renderer.render(this.scene,this.camera);
   }
   render(r,dt) {
-    this.track(r.course,r.s);
+    this.track(r.course,r.s,false,r.flow?.next);
     this.syncRail(r);
     this.pose(r,dt);
     this.rider.update(r,dt);

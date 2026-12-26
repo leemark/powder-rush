@@ -12,7 +12,8 @@ function snapshot(r,prev) {
   // Course meshes, rail definitions and completed trick records never
   // change. Share those. Copy only the changing parts of the current line.
   return instance(r,{
-    collected:setCopy(r.collected,prev?.collected),
+    collected:setCopy(r.collected,prev?.course===r.course?prev.collected:null),
+    flow:r.flow && {...r.flow},
     taps:{...r.taps},spent:{...r.spent},stats:{...r.stats},bank:{...r.bank},
     parkStats:r.parkStats && {...r.parkStats},
     ramp:r.ramp && {...r.ramp},

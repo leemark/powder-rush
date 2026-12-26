@@ -126,6 +126,15 @@ export class Spray {
     this.dust.length=0;this.at=0;this.freq=0;this.last=null;
     this.trails.fill(0); this.track.geometry.attributes.position.needsUpdate=true;
   }
+  rebase({city,x,s}) {
+    // Keep even the last wall's spray and edge tracks on the same snow.
+    const y=city.slope(s);
+    for(const p of this.dust){p.x-=x;p.y-=y;p.z+=s}
+    this.last=null;
+    const a=this.trails;
+    for(let i=0;i<a.length;i+=3){a[i]-=x;a[i+1]-=y;a[i+2]+=s}
+    this.track.geometry.attributes.position.needsUpdate=true;
+  }
   spray(r,amount,force,type='snow') {
     const random=this.seed;
     const side=Math.sign(-r.vx||1);

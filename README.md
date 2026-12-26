@@ -1,8 +1,18 @@
 # Powder Rush
 
-[Play in a browser](https://leemark.github.io/powder-rush/) · [Ride Mega Park](https://leemark.github.io/powder-rush/#mega-park) · [Play Pipe City](https://leemark.github.io/powder-rush/#pipe-city) · [Ride the Halfpipe](https://leemark.github.io/powder-rush/#halfpipe) · [Start on Big Air](https://leemark.github.io/powder-rush/#big-air)
+[Play in a browser](https://leemark.github.io/powder-rush/) · [Endless Mega Park](https://leemark.github.io/powder-rush/#mega-endless) · [Ride Mega Park](https://leemark.github.io/powder-rush/#mega-park) · [Play Pipe City](https://leemark.github.io/powder-rush/#pipe-city) · [Ride the Halfpipe](https://leemark.github.io/powder-rush/#halfpipe) · [Start on Big Air](https://leemark.github.io/powder-rush/#big-air)
 
 Powder Rush is a downhill snowboarding game with forgiving landings, rails, wall hits and midair tricks. Choose from seven trails, including a mellow daytime park, a moonlit halfpipe and five parallel pipes linked by grind rails over a city at sunset. Big Air has 16 oversize jumps down the middle, so you can work on tricks without steering between obstacles.
+
+## Endless Mega Park
+
+[Open Endless Mega Park](https://leemark.github.io/powder-rush/#mega-endless) and press **Enter**, or choose the mint **Endless Mega** shortcut. Try to land a 100-move combo before your second visit to the pipes.
+
+1. Hold **B + Z** and ride straight. Start with a loop and a canyon jump, then follow the painted arrows into five giant halfpipes. The first wall lines you up for a rail automatically.
+2. Tap **G** on the rail to flip onto the next one. Aim with **←** or **→**. Chain up to five rails per crossing or ride off the end to drop into the next pipe. Hold **G** to catch more rails and tap **Space** to hop while holding it.
+3. For a direct transfer, release **G** and hold an arrow toward the next pipe as you leave the wall. After two to four walls, the downhill continues from whichever lane you landed in. Each lap mixes up the order of the stunts, the direction of the loops and the size of the canyons.
+4. Land a trick on every jump. The combo has no timer or move limit. The multiplier tops out at **10×**, or **20×** in Rush. Press **E** to bank the bonus without ending the combo. **Q** lets you retry a missed landing, even across a lap change.
+5. Press **Esc** and choose **End ride & save score**. Your best endless score and longest landed combo are saved separately from classic Mega Park. A jump still in progress only counts after you land it.
 
 ## Mega Park
 
@@ -70,10 +80,10 @@ The height display measures air above the lip. The moving dot marks your positio
 | Key | Action |
 | --- | --- |
 | Enter | Drop in |
-| ← → or A D | Carve, pump, transfer in Pipe City or switch trails in the menu |
+| ← → or A D | Carve, pump, transfer between pipes or switch trails in the menu |
 | ↑ ↓ or W S | Tuck for speed or brake |
 | Space | Ollie, pop off a rail or add lift on a ramp or pipe wall |
-| G | In Pipe City, catch a rail or hop to another rail |
+| G | Catch a crossing rail or hop to the next one in Pipe City and Endless Mega Park |
 | Hold G + tap Space on a rail | Jump to the pink rail. Release G first to drop into the next pipe |
 | Space in the air | Charge the kicker when approaching a gap rail, otherwise boost once per jump |
 | Z or J | Spin. Steer left for the opposite direction |
@@ -90,7 +100,7 @@ The height display measures air above the lip. The moving dot marks your positio
 | R | Restart the run |
 | F / M | Toggle full screen / sound |
 
-Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City adds **Grind**. Tap **Charge** on the approach, then choose **Hop** or **Drop** on the rail. Tap for one move or hold to repeat. In Mega Park and both halfpipe trails you can hold trick keys across landings. On other trails, release a trick key after landing to use it again on the next jump. In the halfpipes you can also tap it above the blue line to start the move at takeoff.
+Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City and the pipe sections of Endless Mega Park add **Grind**. Tap **Charge** on the approach, then choose **Hop** or **Drop** on the rail. Tap for one move or hold to repeat. In Mega Park and both halfpipe trails you can hold trick keys across landings. On other trails, release a trick key after landing to use it again on the next jump. In the halfpipes you can also tap it above the blue line to start the move at takeoff.
 
 ### Graphics on a laptop
 
@@ -139,14 +149,15 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, Mega Park exits, banking, rewind, endless records, texture loading and offline play.
+The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, Mega Park exits, banking, rewinding between laps, endless records, texture loading and offline play.
 
-Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It reports average, median and 95th-percentile frame times and triangle counts on each course, plus a longer run with rail hops. Compare builds on the same machine, with the same renderer. WebGL timings include a pixel readback to wait for the GPU. These figures exclude menus, audio and the browser's frame limiter.
+Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It reports average, median and 95th-percentile frame times and triangle counts on each course, plus a longer run with rail hops and an Endless Mega Park lap change. Compare builds on the same machine, with the same renderer. WebGL timings include a pixel readback to wait for the GPU. These figures exclude menus, audio and the browser's frame limiter.
 
 ## How it works
 
 - `src/course.js` defines the seven courses and the shared collision surfaces.
 - `src/mega.js` defines the loop and corkscrew paths by distance traveled. `src/stunts.js` trades speed for height along those paths and launches the board across the gaps. `src/mega-park.js` draws the tracks and mountain faces.
+- `src/endless.js` plans the next exit from the last flight and keeps the same score and move streak as the terrain changes. `src/junction.js` blends the downhill banks into the five pipes. Each new stretch starts at the receiving lane so the game can reuse nearby scenery and keep world coordinates small.
 - `src/rewind.js` keeps the last 15 seconds of simulation state in a circular buffer and restores the replay to the same step.
 - `src/pipe.js` handles wall transitions, pumps, launch energy, airborne transfers and wall streaks. `src/pipe-park.js` uses the same circular profile to draw the halfpipe and streams new sections as you ride.
 - `src/gap-rails.js` defines the crossing profiles and the assisted paths between rails. It resolves grind speed along the 3D tangent and checks the launch arc against the next crest. `src/rail-park.js` draws the steel, support posts and illuminated route from the same curves the board follows.

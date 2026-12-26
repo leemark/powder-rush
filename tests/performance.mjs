@@ -34,11 +34,13 @@ try {
   });
   console.log(setup.renderer,setup.size);
   const rows=[];
-  for(let i=0;i<=setup.courseCount;i++) {
+  for(let i=0;i<=setup.courseCount+1;i++) {
     rows.push(await page.evaluate(async i=>{
       const {makeCourse,Ride,trails,FIXED}=game;
       const hops=i===trails.length;
-      const c=makeCourse(hops?trails.findIndex(t=>t.id==='pipe-city'):i);
+      const mixed=i===trails.length+1;
+      const c=mixed?makeCourse(trails.findIndex(t=>t.megaPark),{lap:1}):
+        makeCourse(hops?trails.findIndex(t=>t.id==='pipe-city'):i);
       const r=new Ride(c,(name,detail)=>mountain.event(r,name,detail));
       const gl=mountain.software?null:mountain.renderer.getContext();
       const pixel=new Uint8Array(4);
@@ -47,14 +49,15 @@ try {
       let triangles=0;
       await mountain.prepare(c);
       // Include a full loop, canyon flight and corkscrew in the sample.
-      const frames=hops||c.megaPark?360:139;
+      // Run through the first three walls and the transition to lap two.
+      const frames=mixed?915:hops||c.megaPark?360:139;
       for(let frame=-12;frame<frames;frame++){
         for(let sub=0;sub<8;sub++) {
           if(r.pipe) {
             keys.left=r.pipe.direction<0;
             keys.right=!keys.left;
-            if(hops && r.grind?.next && r.grind.progress>.52)r.press('grind');
-          }
+            if((hops||mixed&&r.grind?.number===1) && r.grind?.next && r.grind.progress>.52)r.press('grind');
+          }else if(mixed)keys.left=keys.right=false;
           r.step(FIXED,keys);
         }
         const then=performance.now();
@@ -68,7 +71,7 @@ try {
       }
       times.sort((a,b)=>a-b);
       const percentile=p=>times[Math.floor(p*times.length)].toFixed(1);
-      return {trail:c.name+(hops?' · hops':''),frames:times.length,
+      return {trail:(mixed?'Endless ':'')+c.name+(hops?' · hops':''),frames:times.length,
         'mean ms':(times.reduce((a,b)=>a+b,0)/times.length).toFixed(2),
         'median ms':percentile(.5),'p95 ms':percentile(.95),triangles:Math.round(triangles/times.length)};
     },i));

@@ -207,7 +207,7 @@ function foothills(g,c,from,length,side,random) {
     }
   }
   // Narrow layers of spruce silhouettes add parallax at the top of a jump.
-  for(let i=0;i<86;i++){
+  for(let i=0;i<length*86/80;i++){
     const x=65+random()*15;
     const s=from+length*random();
     const base=c.bank(x)-radius-1.62;
@@ -241,6 +241,8 @@ function deck(g,terrain,c,from,length,side) {
   }
   strip(9.86,10,'#849ab5',.024);
 }
+
+export const laneSigns=c=>c.colors.map((ink,i)=>numberPlate(i+1,ink));
 
 function numberPlate(number,ink) {
   const map=paint(512,384,(ctx,w,h)=>{
@@ -289,7 +291,7 @@ function wayfinding(c,from,length,lane,root,g,materials) {
       }
     }
   }
-  materials.lanes??=c.colors.map((ink,i)=>numberPlate(i+1,ink));
+  materials.lanes??=laneSigns(c);
   numbers.mesh(materials.lanes[lane],root);
 }
 
@@ -308,10 +310,11 @@ function buildLane(c,idx,materials,length,pine,lodge,lane,outer,root){
     barriers(g,panels,c,from,length,side);
     foothills(g,c,from,length,side,rng(c.seed+idx*413+side*13));
     const offset=side===1?0:13;
-    for(const z of [7,47])floodlight(g,c,from+z+offset,side);
-    if((idx+side)%3!==0)stands(g,c,from+14+offset,side,random);
-    if((idx+side)%3===0)lodge(g,c,side*45,from+29+offset,side);
-    for(let i=0;i<18;i++){
+    for(let z=7;z<length;z+=40)floodlight(g,c,from+z+offset,side);
+    const short=length<80;
+    if((idx+side)%3!==0)stands(g,c,from+(short?6:14+offset),side,random);
+    else lodge(g,c,side*45,from+(short?21:29+offset),side);
+    for(let i=0;i<length*18/80;i++){
       const s=from+length*random();
       const x=side*(43+random()*24);
       pine(g,c,random,x,s,6+random()*13,false);
