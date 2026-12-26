@@ -882,3 +882,30 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #panel[data-mode=results] .stats{font-size:.79em}
   #panel[data-mode=results] .bestMove{margin:0;break-inside:avoid}
 }
+
+/* Endless Mega Park shares the same row of one-click park shortcuts. */
+#quickPipes{display:grid;grid-template-columns:1fr 1fr 1.03fr 1.34fr}
+#quickPipes #quickEndless{--fill:#61ffce;--color:#04224a}
+#quickEndless svg{stroke-width:3}
+#hud.mixed #chain em{display:none}
+#hud.mixed #pipeCombo b{color:#6effdb}
+#hud.mixed #pipeCombo{font-variant-numeric:tabular-nums}
+#hud.mixed #distance{font-variant-numeric:tabular-nums}
+#app.endlessMega #trailIcon{color:#61ffce}
+@media(orientation:landscape){
+  #quickPipes,#trails{width:clamp(448px,40vw,756px);max-width:50vw}
+  #quickPipes{font-size:clamp(13px,min(2.46vh,1.39vw),29px)}
+}
+@media(orientation:landscape) and (max-height:600px){
+  #quickPipes,#trails{width:77vh;max-width:51vw}
+  #quickPipes{font-size:min(3.43vh,1.86vw)}
+  #quickPipes svg{display:none}
+}
+@media(orientation:portrait){
+  #quickPipes{gap:.56em;font-size:min(3.4vw,2.2vh)}
+  #app.endlessMega #trailName{font-size:.88em}
+  #app.endlessMega .trailmeta{white-space:nowrap;font-size:clamp(10px,3vw,14px)}
+  #record strong.long{font-size:min(4.54vw,1.94em)}
+  #hud.mixed #distanceText{font-size:min(3.54vw,1.85vh)}
+  #hud.mixed #distance{left:auto;right:var(--edge);transform:none}
+}
