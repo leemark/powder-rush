@@ -163,8 +163,15 @@ export class Sound {
         this.swish(185,1070,.74,.48);
         this.beep(92,439,.56,.135,0,'triangle'); this.beep(868,1710,.42,.038,.1);break;
       case 'crash':
-        this.swish(2750,91,.9,.58);this.swish(2940,164,.63,.21,.15);
-        this.beep(231,42,.29,.24,0,'triangle');break;
+        this.swish(2750,91,.52+.38*info.severity,.37+.21*info.severity);
+        this.swish(2940,164,.63,.21,.15);
+        this.beep(info.rail?520:231,42,.29,.16+.1*info.severity,0,'triangle');break;
+      case 'tumble': {
+        const p=info.power,stretch=1/Math.sqrt(info.rate||1);
+        this.swish((info.board?3100:1780)/stretch,120,(.18+.29*p)*stretch,.13+.32*p);
+        this.beep((info.rail?520:info.board?184:117)/stretch,41,(.084+.143*p)*stretch,.07+.15*p,0,'triangle');
+        break;
+      }
       case 'finish':
         this.swish(400,3100,.78,.29); this.beep(598,1350,.27,.1);
         this.beep(970,1810,.47,.07,.12);this.beep(1302,1783,.6,.058,.21);break;
@@ -183,7 +190,8 @@ export class Sound {
   update(r) {
     if(!this.playing || !this.ctx)return;
     const v=r.pipe?Math.min(1.58,r.velocity/106):r.speed/22;
-    this.activity(v*(r.air?1.12:.82),r.air||r.rail?0:v*(.44+Math.abs(r.turn)+r.brake),r.rail?1:0);
+    const airborne=r.air || (r.fall && r.fall.centroid.y+r.fall.clearance>.55);
+    this.activity(v*(airborne?1.12:.82),airborne||r.rail?0:v*(.44+Math.abs(r.turn)+r.brake),r.rail?1:0);
     this.music.gain.setTargetAtTime(this.settings.music*(r.air?.67:.86),this.ctx.currentTime,.14);
   }
 }

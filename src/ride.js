@@ -2,7 +2,8 @@ import { takeoff, trickScore, trickKeys, specialMap, updateTricks, comboParts, m
 import { catchStunt, rideStunt, launchGap } from './stunts.js';
 import { Halfpipe } from './pipe.js';
 import { newRun, linkLanding, advancePark } from './endless.js';
-import { levels, timed, stomp, trickInput, resetApproach, verdict, failed, BONUS, FALL } from './landing.js';
+import { levels, timed, stomp, trickInput, resetApproach, verdict, failed, BONUS } from './landing.js';
+import { startFall, stepFall } from './ragdoll.js';
 import { progress } from './mega.js';
 import { coastToRail } from './gap-rails.js';
 import { clamp, damp, APRON, rampHeight, railHeight, PIPE, GRAVITY } from './course.js';
@@ -29,7 +30,7 @@ export class Ride {
     this.rebound=0;
     this.air = this.grind = this.rail = this.ramp = null;
     this.crash = this.shield = this.impact = this.boost = 0;
-    this.fallSide=1;
+    this.fall=null;
     this.fallReason='';
     this.energy = this.rush = this.combo = this.chain = this.score = 0;
     this.stats = { best: 0, jumps: 0, tricks: 0, spins: 0, flips: 0, grabs: 0, airTime: 0, rails: 0, railTricks: 0, rings: 0, bolts: 0, crashes: 0, perfectLandings:0, specials: 0, rushes: 0, bestName: '', bestMove: 0, bestList: [], combo: 0, boosts: 0, topSpeed: 0 };
@@ -294,6 +295,7 @@ export class Ride {
     const lost=this.flow?.moves||p?.moves||this.combo;
     const rail=!!this.air?.approach;
     const bonus=this.atStake;
+    const fall=startFall(this,obstacle);
     this.settleBank('miss');
     if(this.flow){
       this.flow.moves=0;
@@ -306,20 +308,16 @@ export class Ride {
       p.pumped=p.armed=p.autoRail=false;
       p.target=3.5;
     }
-    this.crash = FALL;
-    this.fallSide=this.vx<0?-1:1;
     this.fallReason=reason;
-    this.shield = 2;
+    this.shield = fall.duration+.75;
     this.grind = this.rail = this.ramp = this.air = null;
-    this.speed = obstacle?6:Math.max(7,this.speed*.43);
-    this.vh = 0;
-    this.vx = obstacle?(this.x>obstacle.x?1:-1)*5:this.vx*.32;
     this.pump=this.rush=this.combo=this.chain=this.boost=0;
     this.bankLock=0;
     for(const key in this.taps)this.taps[key]=0;
     this.energy *= .6;
     this.stats.crashes++;
-    this.emit('crash',{reason,lost,rail,bonus});
+    fall.info={reason,lost,rail,bonus,severity:fall.severity,duration:fall.duration};
+    this.emit('crash',fall.info);
   }
   pickup(o) {
     this.collected.add(o.key);
@@ -350,7 +348,6 @@ export class Ride {
       // Short, unscored runout past the finish line.
       if (this.tail > 2) return;
       this.tail += dt;
-      this.crash = Math.max(0, this.crash - dt);
       this.s += this.speed * dt;
       this.speed = damp(this.speed, 0, 1.7, dt);
       this.vx = damp(this.vx,0,7,dt);
@@ -376,7 +373,7 @@ export class Ride {
     // who takes off in Rush locks in double points all the way to landing.
     const locked=(this.pipe || this.parkStats) && (this.air||this.rail) && this.rush>0;
     this.rush=Math.max(locked ? .01 : 0,this.rush-dt);
-    for (const key of ['boost','impact','bankLock','crash','shield']) this[key] = Math.max(0, this[key] - dt);
+    for (const key of ['boost','impact','bankLock','shield']) this[key] = Math.max(0, this[key] - dt);
     if (!this.flow && !this.pipe && !this.air && !this.rail) {
       this.chain = Math.max(0, this.chain - dt);
       if(!this.chain){
@@ -389,10 +386,11 @@ export class Ride {
     this.steer = damp(this.steer, direction, 16, dt);
     this.tuck = damp(this.tuck, k.up && !this.crash ? 1 : 0, 10, dt);
     this.brake = damp(this.brake, k.down && !this.crash ? 1 : 0, 10, dt);
-    this.advanceSpeed(k,dt);
+    if(!this.fall)this.advanceSpeed(k,dt);
     const start=this.flow?progress(this):0;
     const prevS=this.s, prevX=c.center(this.s)+this.x, prevY=c.slope(this.s)+this.h;
-    if(this.rail?.stunt)rideStunt(this,k,dt);
+    if(this.fall)stepFall(this,dt);
+    else if(this.rail?.stunt)rideStunt(this,k,dt);
     else {
       if(this.air?.approach)coastToRail(this,this.air.approach,dt);
       else if(this.rail?.bridge)this.s=Math.min(this.rail.s+this.rail.len,this.s+this.speed*dt);
@@ -409,8 +407,8 @@ export class Ride {
     for (const key in this.taps) this.taps[key] = Math.max(0, this.taps[key] - dt);
     if(this.flow) {
       this.flow.distance+=progress(this)-start;
-      advancePark(this,k,dt);
-    } else if (this.pipe?this.pipe.done:this.s>=c.length && !this.air) {
+      if(!this.fall)advancePark(this,k,dt);
+    } else if (!this.fall && (this.pipe?this.pipe.done:this.s>=c.length && !this.air)) {
       this.settleBank('finish');
       this.finished = true;
       this.score = Math.round(this.score);
@@ -435,7 +433,7 @@ export class Ride {
       const aim=c.speed+this.tuck*4-this.brake*10+(this.rush?6:this.boost?5:0)+
         (grade-.218)*21+this.pump-carve;
       const response=this.rush||this.boost||k.down?3.3:1.18;
-      this.speed+=clamp(((this.crash?7:aim)-this.speed)*response,-18,12)*dt;
+      this.speed+=clamp((aim-this.speed)*response,-18,12)*dt;
     }
   }
   park(k,dt,prevS,direction,raw) {
@@ -477,7 +475,7 @@ export class Ride {
       const o = objects[i];
       const ds = o.s - this.s, dx = Math.abs(o.x - this.x);
       if (ds > (c.megaPark?34:25)) break;
-      if (this.collected.has(o.key) || this.crash) continue;
+      if (this.collected.has(o.key)) continue;
       if(o.type==='stunt' && !this.rail && ds<=19 && prevS<=o.s){
         if(ds<=0 && Math.abs(this.x)<4.5 && this.h<=.25){
           catchStunt(this,o);
@@ -485,6 +483,7 @@ export class Ride {
         }
       } else if(o.gap && o.type==='ramp' && ds<=0 && prevS<=o.s) {
         launchGap(this,o,this.ramp?.pop || this.taps.jump>0);
+        if(this.fall)return;
         ramp=null;
       } else if (o.type === 'ramp' && !this.rail && dx <= o.w / 2 + APRON && ds <= o.len && prevS <= o.s) {
         ramp = o;
@@ -531,6 +530,7 @@ export class Ride {
                  Math.abs(ds) < 1 && dx < o.radius && this.h < o.height) {
         this.slam(o);
         this.collected.add(o.key);
+        return;
       }
     }
     if (this.air) {
@@ -554,8 +554,9 @@ export class Ride {
       }
       updateTricks(this,k,dt);
       if (this.h <= ground) {
-        this.land();
         this.h = ground;
+        this.land();
+        if(this.fall)return;
       }
     }
     if (!this.air && !this.rail) {
@@ -569,21 +570,21 @@ export class Ride {
         this.ramp=null;
         return;
       }
-      if (this.h > ground + .28 && !this.crash) {
+      if (this.h > ground + .28) {
         this.launch('bank', 3.7);
       } else {
-        this.h = this.crash ? Math.max(ground,this.h-12*dt) : ground;
-        if (ramp && !this.crash) {
+        this.h = ground;
+        if (ramp) {
           if (this.ramp?.id !== ramp.key) this.ramp = { id: ramp.key, pop: false };
           if (this.taps.jump) this.ramp.pop = true;
           this.taps.jump = 0;
         } else {
           this.ramp = null;
-          if (Math.abs(this.x) >= c.half - .05 && !this.crash) {
+          if (Math.abs(this.x) >= c.half - .05) {
             this.vx = -Math.sign(this.x) * 10.8;
             this.bankLock = .77;
             this.launch('bank', 7.45);
-          } else if (this.taps.jump && !this.crash) {
+          } else if (this.taps.jump) {
             this.launch('ollie', 6.1);
           }
         }

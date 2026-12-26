@@ -1,7 +1,7 @@
 import { GRAVITY, PIPE, pipeProfile, clamp, damp, ease } from './course.js';
 import { updateTricks, grindState, updateGrind, transferGrind, comboParts, trickScore } from './tricks.js';
 import { grindSpeed, nextRail, hopApproach, railApproach, railPoint, railTangent, ENTRY_SPEED, GOLD_START } from './gap-rails.js';
-import { FALL, verdict, failed, BONUS } from './landing.js';
+import { verdict, failed, BONUS } from './landing.js';
 
 const {radius,arc,flat,popLine,maxAir}=PIPE;
 const top=Math.PI*.5;
@@ -255,7 +255,7 @@ export class Halfpipe {
     if(a.cleanCatch)r.emit('perfectCatch');
   }
   slideToWall(r) {
-    const t=clamp((FALL-r.crash)/.48,0,1);
+    const t=clamp(r.fall.age/.48,0,1);
     const side=-this.direction;
     r.x=this.skidFrom+(this.offset+side*PIPE.rim-this.skidFrom)*ease(t);
     this.angle=side*top*ease(t);
@@ -423,8 +423,6 @@ export class Halfpipe {
   }
   step(r,k,dt) {
     if(this.done)return;
-    if(this.skidFrom!=null){this.slideToWall(r);return}
-    if(r.crash)k={};
     if(r.rail)this.onRail(r,k,dt);
     else if(r.air)this.inAir(r,k,dt,GRAVITY);
     else this.onSnow(r,k,dt,GRAVITY);

@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { Geo, group, paint, poly } from './geometry.js';
-import { trackPoint } from './mega.js';
-import { specialPose } from './tricks.js';
-import { FALL } from './landing.js';
-import { damp, mix, clamp, ease, TAU, railHeight } from './course.js';
+import { Pose } from './pose.js';
+import { board, jacket as torsoShape, hips, shoulders, helmet, elbows, wrists, knees } from './ragdoll.js';
+import { clamp } from './course.js';
 
 const black='#101722', dark='#171f34', pant='#25344a', blue='#374762', belt='#070e1a';
 const jacket='#f86610', flare='#ff8019', sun='#ffac42', red='#d8450a';
@@ -70,8 +69,7 @@ function makeBoard(root, lit, boots) {
   }
   return g.mesh(lit,root);
 }
-function makeBody(parent, lit) {
-  const torso=group(parent);
+function makeBody(torso,lit) {
   const a=new Geo();
   a.rings([
     [-.13,.2,.155],[-.052,.24,.171],[0,.248,.178],[.017,.256,.184],
@@ -102,11 +100,8 @@ function makeBody(parent, lit) {
       (j,i)=>j===0?red:j===2?sun:i>6?flare:jacket,14);
   a.rings([[.477,.137,.123],[.559,.151,.133],[.581,.131,.126]],black,12);
   a.mesh(lit,torso);
-  return torso;
 }
-function makeHelmet(parent,lit) {
-  const head = group(parent,0,.556,.02);
-  head.scale.set(.82,.86,.84);
+function makeHelmet(head,lit) {
   const a = new Geo();
   a.rings([[-.04,.121,.135,0,.034],[.028,.153,.164,0,.026],
     [.118,.17,.17,0,.01],[.17,.168,.175]],(j,i)=>i===0?dark:black,16);
@@ -140,7 +135,6 @@ function makeHelmet(parent,lit) {
   }
   a.mesh(lit,head);
   lens.mesh(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),head);
-  return head;
 }
 
 function limb(parent,lit,rows,colors) {
@@ -173,186 +167,82 @@ function armLeg(parent,lit,s) {
   gloveGeo.ball(-.06,.047,.043,.041,.065,.043,dark,7,4);
   gloveGeo.rings([[-.04,.081,.081],[.006,.087,.088],[.021,.077,.073]],(j)=>j?dark:blue,9);
   const glove = gloveGeo.mesh(lit,parent);
-  return { top,calf,upper,lower,glove,s,
-    hip:new THREE.Vector3(), knee:new THREE.Vector3(), ankle:new THREE.Vector3(s*.324,.203,-.023),
-    shoulder:new THREE.Vector3(), elbow:new THREE.Vector3(), wrist:new THREE.Vector3() };
+  return {top,calf,upper,lower,glove};
 }
 
-export class Rider {
-  constructor(scene) {
-    this.root = group(scene);
-    this.mount={side:new THREE.Vector3(),up:new THREE.Vector3(),back:new THREE.Vector3(),
-      work:new THREE.Vector3(),axes:new THREE.Matrix4()};
-    this.slope = group(this.root);
-    this.roll = group(this.slope);
-    this.center = group(this.roll,0,.84);
-    this.spin = group(this.center);
-    this.frame = group(this.spin,0,-.84);
-    const lit = new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,flatShading:false});
-    // Keep boots with the skeleton when a trick releases the board.
-    this.deck=group(this.frame);
-    this.rig=group(this.frame);
-    makeBoard(this.deck,lit,this.rig);
-    this.body = makeBody(this.rig,lit);
-    this.head = makeHelmet(this.body,lit);
-    this.limbs = [-1,1].map(side=>armLeg(this.rig,lit,side));
-    this.slide = this.tilt = this.lean = this.rise = 0;
+const deckOrigin=new THREE.Vector3(),torsoOrigin=new THREE.Vector3(),pivot=new THREE.Vector3();
+const normal=new THREE.Vector3(),deckLocal=new THREE.Quaternion(),surface=new THREE.Quaternion();
+const target=new THREE.Quaternion();
+
+// The same meshes take their transforms from the solver during a spill.
+// Work in binding space so the boots can't slide off a spinning deck.
+export function poseFall(pose,r) {
+  const {frame,spin,body,head,limbs}=pose;
+  const f=r.fall,points=f.p;
+  const weight=f.recovery?.weight??1;
+  board.position(points,f.deck,deckOrigin);
+  torsoShape.position(points,f.body,torsoOrigin);
+  spin.updateWorldMatrix(true,false);
+  pivot.setFromMatrixPosition(spin.matrixWorld);
+  pivot.x-=r.course.center(r.s)+r.x;
+  pivot.y-=r.course.slope(r.s)+r.h;
+  pivot.z+=r.s;
+  surface.setFromRotationMatrix(spin.matrixWorld).invert();
+  pivot.applyQuaternion(surface);
+  surface.multiply(f.surface);
+  frame.quaternion.multiplyQuaternions(surface,f.recovery?.deck || f.deck);
+  frame.position.lerp(vec.copy(deckOrigin).applyQuaternion(surface).sub(pivot),weight);
+  deckLocal.copy(f.deck).invert();
+  body.position.lerp(vec.subVectors(torsoOrigin,deckOrigin).applyQuaternion(deckLocal),weight);
+  if(f.recovery)body.quaternion.copy(f.recovery.body);
+  else body.quaternion.multiplyQuaternions(deckLocal,f.body);
+  vec.subVectors(points[helmet],torsoOrigin).applyQuaternion(target.copy(f.body).invert());
+  vec.sub(head.position).normalize();
+  target.setFromUnitVectors(axisY,vec);
+  target.multiply(deckLocal.setFromAxisAngle(axisY,.48));
+  head.quaternion.slerp(target,weight);
+  deckLocal.copy(f.deck).invert();
+  function joint(value,point) {
+    value.lerp(vec.subVectors(points[point],deckOrigin).applyQuaternion(deckLocal),weight);
   }
-  // Follow the board-contact frame through a complete inversion. Rebuild
-  // an orthonormal basis after interpolation so the rider stays rigid.
-  onTrack(r) {
-    const {side,up,back,work,axes}=this.mount;
-    const {lo,t}=trackPoint(r.rail,r.grind.distance);
-    const a=r.rail.path[lo],b=r.rail.path[lo+1];
-    side.fromArray(a.side).lerp(work.fromArray(b.side),t).normalize();
-    up.fromArray(a.up).lerp(work.fromArray(b.up),t);
-    back.crossVectors(side,up).normalize();
-    up.crossVectors(back,side);
-    this.root.quaternion.setFromRotationMatrix(axes.makeBasis(side,up,back));
-    this.root.position.set(r.x,r.course.slope(r.s)+r.h,-r.s).addScaledVector(up,.056);
+  for(let i=0;i<2;i++){
+    const b=limbs[i];
+    joint(b.hip,hips[i]);
+    joint(b.knee,knees[i]);
+    joint(b.shoulder,shoulders[i]);
+    joint(b.elbow,elbows[i]);
+    joint(b.wrist,wrists[i]);
+  }
+  // Brace against the snow as the board comes back underneath. Slerping
+  // an inverted board around its centre can otherwise bury the nose.
+  if(weight<1){
+    normal.copy(axisY).applyQuaternion(surface);
+    const height=pivot.add(frame.position).dot(normal);
+    const n=vec.copy(normal).applyQuaternion(target.copy(frame.quaternion).invert());
+    const top=torsoOrigin.set(0,.133,.02).applyQuaternion(head.quaternion).add(head.position)
+      .applyQuaternion(body.quaternion).add(body.position);
+    let low=Math.min(.104*n.y-.916*Math.abs(n.x)-.15*Math.abs(n.z)-.029,
+      .048*n.y-.73*Math.abs(n.x)-.15*Math.abs(n.z)-.03,body.position.dot(n)-.14,top.dot(n)-.18);
+    for(const b of limbs)low=Math.min(low,b.knee.dot(n)-.13,b.wrist.dot(n)-.1,b.elbow.dot(n)-.1,b.shoulder.dot(n)-.15);
+    if(height+low<0)frame.position.addScaledVector(normal,-height-low);
+  }
+}
+
+export class Rider extends Pose {
+  constructor(scene) {
+    super(scene);
+    const lit = new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,flatShading:false});
+    makeBoard(this.deck,lit,this.rig);
+    makeBody(this.body,lit);
+    makeHelmet(this.head,lit);
+    for(const b of this.limbs)Object.assign(b,armLeg(this.rig,lit,b.s));
   }
   update(r,dt) {
-    const c=r.course, a=r.air, grind=r.grind, half=r.pipe;
-    const heading=Math.atan((c.center(r.s+1)-c.center(r.s-1))/2);
-    const ramp = r.ramp ? c.objects[r.ramp.id] : null;
-    const up = (c.slope(r.s+1)-c.slope(r.s-1))*.5;
-    let lip=0;
-    if (ramp) lip=ramp.height*(1.75+1.5*(r.s-ramp.s)/ramp.len)/ramp.len;
-    if(r.rail && !half && !r.rail.stunt)lip=(railHeight(r.rail,r.s+.16)-railHeight(r.rail,r.s-.16))/.32;
-    const pitch = r.rail?.bridge ? grind.pitch : half ? Math.atan(up)+(a?Math.cos(half.angle)*clamp(r.vh*.013,-.1,.39):0) :
-      a ? clamp(r.vh*.023,-.24,.32) : Math.atan(up+lip);
-    this.slide = damp(this.slide, r.rail?1:0,19,dt);
-    this.rise = damp(this.rise, a ? 1:0,14,dt);
-    this.tilt = damp(this.tilt, pitch,18,dt);
-    const bankAngle = (c.bank(r.x+.1,r.s)-c.bank(r.x-.1,r.s))*5;
-    this.lean = half ? half.angle-.045*r.turn*Math.cos(half.angle) : damp(this.lean, a ? r.turn*.09 : Math.atan(bankAngle) - r.turn*.215,11,dt);
-    const feel = Math.sin(r.time*5.3);
-    const edge=Math.abs(r.turn);
-    const load=(1-this.rise)*(1-this.slide);
-    const carving=r.turn*load;
-    const balance=grind?.yaw?clamp(grind.yaw,-.68,.68):0;
-    const pose=specialPose(a||grind);
-    const id=pose?.id, u=pose?.weight||0, phase=pose?.theta||0;
-    const released = id && id!=='barrel' ? u : 0;
-    const grab = (a?.gripPose||grind?.gripPose||0)*(1-released);
-    const railPress=grind?.press || (a?.entryPress||0)*Math.exp(-13*(a?.t||0));
-    const press=half ? half.crouch : r.ramp?.pop ? .32 : 0;
-    const airKick=a?Math.max(0,1-(a.t-a.kickTime)*2.8):0;
-    const extended = id==='hand'||id==='super'||id==='rocket';
-    const squat = Number.isFinite(r.squat) ? r.squat : 0;
-    const crouch = clamp(.13+r.tuck*.41+edge*.21 + .42*this.rise + .37*grab +
-      .63*squat + press + Math.abs(railPress)*.22 + airKick*.18 - (extended?.49:.11)*u,0,1);
-    // The nose catches, the rider folds onto the snow and then braces
-    // to get up. Keep the board crosswise while sliding down the slope.
-    const elapsed=FALL-r.crash;
-    const crash=r.crash?ease(clamp(Math.min(elapsed/.22,r.crash/.46),0,1)):0;
-    const tumble=crash*(r.fallSide||1);
-    const caught=a?.edge||0;
-    const rail = this.slide;
-    const yaw = (half?1.78-r.turn*1.29:2.01-r.turn*.97) + .085*Math.sin(r.time*1.6) + r.brake*.78;
-    const tilt=half?.angle||0;
-    this.root.position.set(c.center(r.s)+r.x-.066*Math.sin(tilt),c.slope(r.s)+r.h+.056*Math.cos(tilt),-r.s);
-    // The gap rail curves across the slope. Turn the whole pose with it,
-    // including presses and handplants, then release the edge on pop.
-    if(r.rail?.stunt) {
-      this.onTrack(r);
-      this.slope.rotation.x=this.roll.rotation.z=0;
-    }else{
-      const bearing=-heading+(grind?.yaw || (a?.railYaw ? a.railYaw*Math.exp(-10*a.t) : 0));
-      this.root.rotation.set(0,bearing,0);
-      this.slope.rotation.x = this.tilt;
-      this.roll.rotation.z = this.lean;
-    }
-    const roll=id==='barrel' ? phase : id==='vortex'?phase*2:0;
-    const cork=a?.spin.duration && a?.flip.duration?Math.sin(a.flip.angle*.5)*.53:0;
-    this.center.rotation.set((a?.flip.angle||0)+crash*1.49+caught*.38+(id==='vortex'?.82*u:0),0,
-      grab*.34*(1-rail) + this.rise*.13*Math.sin((a?.t||0)*4) - tumble*.11 + roll+cork,'ZXY');
-    this.center.position.y=.84-crash*.52+.065*crash*Math.sin(elapsed*18);
-    // Pivot on the rail edge, keeping the low end of a pressed board in
-    // contact as the opposite end comes up. Let go gradually on a pop.
-    this.frame.rotation.z=railPress*.45;
-    this.frame.position.x=railPress*.26;
-    this.frame.position.y=-.84+Math.abs(Math.sin(railPress*.45))*.65;
-    const twist=mix(yaw,Math.PI-.08,r.rail?.loop?rail*.21:rail)+(a?.spin.angle||grind?.spin.angle||0)+
-      this.rise*(.35+grab*.31)+caught*.84 + (id==='vortex'?phase:0);
-    this.spin.rotation.y=mix(twist,Math.PI+.16*tumble,crash);
-    const {rig,deck}=this;
-    deck.position.set(0,0,0); deck.rotation.set(0,0,0,'YXZ');
-    rig.position.set(0,0,0); rig.rotation.set(0,0,0,'ZXY');
-    let plant=0;
-    if (id==='barrel') {
-      this.spin.rotation.y+=.42*u;
-    } else if (id==='kick') {
-      deck.position.y=-.32*u;
-      deck.rotation.x=phase*2;
-      deck.rotation.z=.19*u;
-      rig.position.y=.19*u;
-    } else if (id==='heli') {
-      deck.position.y=-.31*u;
-      deck.rotation.y=phase*3;
-      rig.position.y=.21*u;
-    } else if (id==='orbit') {
-      deck.position.set(Math.sin(phase)*1.17*u,(.63+.23*Math.sin(phase*2))*u,Math.cos(phase)*1.19*u);
-      deck.rotation.set(phase*2,phase,.59*Math.sin(phase),'YXZ');
-      rig.position.y=.17*u;
-    } else if (id==='super') {
-      rig.rotation.z=-1.49*u;
-      rig.position.set(-1.08*u,1.11*u,0);
-      deck.position.set(.99*u,.54*u,.1*u);
-      deck.rotation.z=.1*u;
-    } else if (id==='hand') {
-      const t=pose.t;
-      const inverted=ease(clamp(Math.min(t,1-t)*3.13,0,1));
-      const angle=t<.5?inverted*Math.PI:TAU-inverted*Math.PI;
-      rig.rotation.z=angle;
-      rig.position.set(.924*Math.sin(angle),.924*(1-Math.cos(angle))+.25*Math.sin(angle)**2,0);
-      plant=inverted;
-    } else if (id==='rocket') {
-      rig.position.set(-.26*u,.21*u,0);
-      rig.rotation.z=.15*u;
-      deck.position.set(.59*u,.76*u,.15*u);
-      deck.rotation.z=1.51*u;
-    } else if(id==='vortex') {
-      deck.position.y=-.26*u;
-      deck.rotation.y=-phase*2;
-      deck.rotation.x=phase*2;
-      rig.position.y=.18*u;
-    }
-    const hipY = .88-.31*crouch + .009*feel;
-    const hipZ = -.075 - .115*crouch + r.turn*.046;
-    const hipX = -.012 - carving*.079 - r.brake*.09;
-    this.body.position.set(hipX,hipY,hipZ);
-    this.body.rotation.set(.24+.46*crouch + r.turn*.073-.28*plant,.53-.22*grab-.46*plant+carving*.13,-.09-carving*.16+balance*.18,'YXZ');
-    this.head.rotation.set(-.19-.34*crouch,.74-r.turn*.29+balance*.34,.04-r.turn*.075,'YXZ');
-    this.body.updateMatrix();
-    for (const b of this.limbs) {
-      const s=b.s;
-      b.hip.set(hipX+.138*s,hipY-.015,hipZ-.061*s);
-      b.knee.set(.292*s + hipX*.44,hipY*.45+.164,.114+.168*crouch-.09*s);
-      setBone(b.top,b.hip,b.knee); setBone(b.calf,b.knee,b.ankle);
-      const heel = a?.grip==='Melon'||a?.grip==='Stalefish';
-      const nose = a?.grip==='Tail grab'||a?.grip==='Nose grab';
-      const hand = (a?.grip==='Tail grab'||a?.grip==='Melon' ? -1 : 1)===s ? grab:0;
-      const stabilize = .154*rail + .14*this.rise;
-      b.shoulder.set(.216*s,.377,0).applyMatrix4(this.body.matrix);
-      b.wrist.set(
-        mix(s*(.59+stabilize-r.tuck*.28)-.15*r.tuck-.105*edge, (nose?.8:.06)*s,hand),
-        mix(hipY+.017+.069*feel*s+.14*r.turn*s+stabilize*1.93+balance*s*.21+(s<0?.21*grab:0)-.09*r.tuck,.08,hand),
-        mix(s<0?.087:.25,heel?-.174:.185,hand));
-      if(plant) b.wrist.lerp(vec.set(.31*s,1.672,0),plant);
-      if(id==='super' && s===1)b.wrist.lerp(vec.set(.60,1.78,.16),u);
-      if(id==='rocket' && s===1)b.wrist.lerp(vec.set(.723,1.19,.16),u);
-      if(crash)b.wrist.lerp(vec.set(.55*s,hipY+.37,-.24),crash);
-      // Bend the elbow in a plane perpendicular to shoulder-to-glove.
-      // Keep the sleeves a consistent length as weight shifts or a
-      // hand reaches down for a grab, even at full extension.
-      vec.subVectors(b.wrist,b.shoulder);
-      const reach=vec.length();
-      vec.normalize();
-      b.elbow.set(s*(.47+.27*hand),-.61+r.tuck*.34+plant,.42*hand-.72);
-      b.elbow.addScaledVector(vec,-vec.dot(b.elbow)).normalize();
-      const bend=Math.sqrt(Math.max(.0004,.342**2-(reach*.5)**2));
-      b.elbow.multiplyScalar(bend).addScaledVector(b.shoulder,.49).addScaledVector(b.wrist,.51);
+    super.update(r,dt);
+    if(r.fall)poseFall(this,r);
+    for(const b of this.limbs){
+      setBone(b.top,b.hip,b.knee);
+      setBone(b.calf,b.knee,b.ankle);
       setBone(b.upper,b.shoulder,b.elbow);
       setBone(b.lower,b.elbow,b.wrist);
       b.glove.position.copy(b.wrist);

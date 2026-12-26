@@ -2,9 +2,10 @@ import { FIXED } from './ride.js';
 import { clamp } from './course.js';
 import { rotationName, summary, grindParts } from './tricks.js';
 import { failureText } from './landing.js';
+import { snapshot } from './rewind.js';
 
 // Record poses at the simulation rate so even a slow laptop can show every
-// rotation later. The two retained clips share their immutable samples.
+// rotation later. The retained clips share their immutable samples.
 // No video, audio, keystrokes or persistent storage are involved.
 function sample(r) {
   const {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air:a}=r;
@@ -18,13 +19,13 @@ function sample(r) {
   const grind=r.grind && {...r.grind,moves:[...r.grind.moves],spin:{...r.grind.spin}};
   const pipe=r.pipe && {angle:r.pipe.angle,crouch:r.pipe.crouch,height:r.pipe.height,direction:r.pipe.direction,lane:r.pipe.lane};
   return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,pipe,
-    preview:r.flow?.next,crash:r.crash,fallSide:r.fallSide};
+    preview:r.flow?.next,crash:r.crash,fall:r.fall};
 }
 export class Highlights {
   constructor() {
     this.start=[];
     this.flight=null;
-    this.last=this.best=null;
+    this.last=this.best=this.longest=null;
     this.remaining=0;
   }
   event(name,e) {
@@ -34,7 +35,7 @@ export class Highlights {
       this.remaining=0;
     } else if(name==='crash') {
       // Keep the deciding seconds, including the off-balance pose and
-      // the slide, without replacing the best successful trick.
+      // the tumble, without replacing the best successful trick.
       const frames=(this.flight||this.start).slice(-Math.round(1.85/FIXED));
       const last=frames.at(-1);
       if(last)this.last={frames,fall:e,wall:last.pipe?{side:last.pipe.direction,transfer:last.air?.transfer}:null};
@@ -48,9 +49,30 @@ export class Highlights {
       this.remaining=e.wall?85:34;
     }
   }
+  playable(r) {
+    if(!r.fall || !this.last?.fall)return this.last;
+    // Pressing replay on impact should include the whole tumble. Finish
+    // it on an isolated copy while the real run stays frozen in place.
+    const copy=snapshot(r);
+    copy.emit=()=>{};
+    const frames=this.last.frames.slice();
+    while(copy.fall) {
+      copy.step(FIXED);
+      if(copy.fall)frames.push(sample(copy));
+    }
+    return {...this.last,frames};
+  }
+  rememberFall(clip) {
+    if(!this.longest || clip.frames.at(-1).fall.distance>this.longest.frames.at(-1).fall.distance){
+      this.longest=clip;
+    }
+  }
   record(r) {
     if(r.crash) {
-      if(this.last?.fall)this.last.frames.push(sample(r));
+      if(this.last?.fall){
+        this.last.frames.push(sample(r));
+        if(this.longest!==this.last)this.rememberFall(this.last);
+      }
       return;
     }
     if(r.finished && !this.remaining)return;
@@ -77,11 +99,13 @@ const speedNames=['¼×','½×','1×'];
 const label=(element,text)=>{if(element.textContent!==text)element.textContent=text};
 
 export class Replay {
-  constructor(mountain,clip,best,exit) {
+  constructor(mountain,clip,best,exit,onImpact) {
     this.mountain=mountain;
     this.clip=clip;
     this.side=clip.stunt?.hand || (clip.wall?-clip.wall.side:clip.frames[0].x>0?-1:1);
+    this.fallSide=clip.fall && clip.frames.at(-1).pipe?.direction;
     this.exit=exit;
+    this.onImpact=onImpact;
     this.camera=mountain.settings.lowMotion?1:0;
     this.speed=1;
     this.time=0;
@@ -98,7 +122,9 @@ export class Replay {
       $('filmName').textContent=rail?'Rail wipeout':'Wipeout';
       $('filmStats').textContent=failureText[reason];
       $('filmPoints').textContent=bonus?'−'+bonus.toLocaleString('en-US')+' bonus':'Combo broken';
-      parts.textContent='Rewind five seconds to try again';
+      const fall=clip.frames.at(-1).fall;
+      parts.textContent=fall?Math.round(fall.distance)+' m tumble  ·  '+fall.contacts.length+
+        (fall.contacts.length===1?' impact':' impacts')+'  ·  '+fall.duration.toFixed(2)+' s':'Rewind five seconds to try again';
     }else{
       const t=clip.wall?.transfer;
       const rails=clip.wall?.rail?.rails;
@@ -147,7 +173,7 @@ export class Replay {
     }
     label($('filmMove'),frame.crash?'Wipeout!':text);
     label($('filmClock'),this.time.toFixed(2)+' s');
-    this.mountain.renderReplay(frame,this.time/this.duration,this.camera,this.side,this.clip.wall?.transfer,this.clip.stunt);
+    this.mountain.renderReplay(frame,this.time/this.duration,this.camera,this.side,this.clip.wall?.transfer,this.clip.stunt,this.fallSide);
   }
   view() {
     this.camera=(this.camera+1)%angles.length;
@@ -168,6 +194,15 @@ export class Replay {
       if(!this.playing)return;
       const t=this.time+clamp(now-then,0,100)*.001*speeds[this.speed];
       then=now;
+      // Only forward playback triggers sound. Scrubbing and switching
+      // angles can revisit the same frame many times without a thump.
+      if(this.clip.fall){
+        const fall=this.clip.frames.at(-1).fall;
+        for(const hit of fall.contacts){
+          const at=this.duration-fall.age+hit.time;
+          if(this.time<at && t>=at)this.onImpact?.(hit,speeds[this.speed]);
+        }
+      }
       this.seek(t);
       if(t>=this.duration)this.pause();
       else this.raf=requestAnimationFrame(loop);

@@ -57,10 +57,11 @@ export class Collectibles {
   update(r) {
     let n=0, ring=0;
     const c=r.course;
+    const near=r.fall?Math.min(6,r.crash*14,r.fall.age*14)-1.2:-1.2;
     for(let i=r.first; i<c.objects.length; i++){
       const o=c.objects[i];
       if(o.s-r.s>145)break;
-      if(o.s-r.s< -1.2 || (o.type!=='bolt' && o.type!=='hoop') || r.collected.has(o.key))continue;
+      if(o.s-r.s<near || (o.type!=='bolt' && o.type!=='hoop') || r.collected.has(o.key))continue;
       if(o.type==='bolt' && n<this.count){
         const t=r.time*4.5+o.key*.47,m=this.tmp;
         m.position.set(...point(c,o.x,o.s,o.h+Math.sin(t)*.104));
@@ -113,6 +114,10 @@ export class Spray {
     this.puffs.frustumCulled=false;
     this.puffs.renderOrder=2;
     scene.add(this.puffs);
+    this.impacts=new THREE.InstancedMesh(this.puffs.geometry,this.puffs.material,240);
+    this.impacts.frustumCulled=this.impacts.visible=false;
+    this.impacts.renderOrder=2;
+    scene.add(this.impacts);
     const ribbon=new THREE.BufferGeometry();
     this.trails = new Float32Array(6*3*108);
     ribbon.setAttribute('position',new THREE.BufferAttribute(this.trails,3).setUsage(THREE.DynamicDrawUsage));
@@ -124,6 +129,7 @@ export class Spray {
   }
   reset() {
     this.dust.length=0;this.at=0;this.freq=0;this.last=null;
+    this.impacts.visible=false;
     this.trails.fill(0); this.track.geometry.attributes.position.needsUpdate=true;
   }
   rebase({city,x,s}) {
@@ -173,15 +179,54 @@ export class Spray {
       this.at=(this.at+1)%this.max;
     }
   }
+  // Evaluate each burst from its contact time. A backwards scrub and
+  // a slow-motion replay produce exactly the same spray as the live hit.
+  drawImpacts(r,camera,lowMotion) {
+    const {impacts:mesh,tmp:m}=this,f=r.fall;
+    mesh.visible=false;
+    if(!f)return;
+    let n=0;
+    for(let k=f.contacts.length-1;k>=0;k--) {
+      const hit=f.contacts[k],age=f.age-hit.time;
+      if(age>.65)break;
+      const random=rng(273+k*73),power=hit.power;
+      const count=(36+68*power)*(lowMotion?.36:1);
+      for(let i=0;i<count && n<mesh.instanceMatrix.count;i++){
+        const spark=hit.rail && i%3!==0,flake=spark || i%4===0;
+        const life=.24+random()*.4;
+        const x=random()-.5,y=random(),z=random(),size=random(),turn=random()*TAU;
+        if(age>life)continue;
+        const force=.57+power*.82;
+        m.position.set(x*(.45+age*force*11),
+          .09+age*(.8+y*force*(flake?7:4)),-age*(1+z*10));
+        m.position.applyQuaternion(hit.surface).add(hit.position);
+        m.position.y-=GRAVITY*.5*age*age;
+        m.quaternion.copy(camera.quaternion);
+        m.rotateZ(turn+age*3);
+        const scale=(1-age/life)*force*(flake?.038+size*.06:.1+size**2*.25+age*.45);
+        m.scale.set(scale,spark?scale*4:scale,1);
+        m.updateMatrix();
+        mesh.setMatrixAt(n,m.matrix);
+        if(spark)mColor.set(i%2?'#ffae21':'#fff7b3');
+        else mColor.setRGB(.49+.51*size,.65+.35*size,1);
+        mesh.setColorAt(n++,mColor);
+      }
+    }
+    mesh.visible=n>0;
+    mesh.count=n;
+    mesh.instanceMatrix.needsUpdate=true;
+    if(n)mesh.instanceColor.needsUpdate=true;
+  }
   update(r,dt,lowMotion,camera) {
     const g=r.course;
-    const contact=!r.air&&!r.rail&&!r.ramp;
-    this.freq+= dt*(r.rail?67:contact?55+Math.abs(r.turn)*55+r.brake*64:r.rush?22:0)*(lowMotion?.48:1);
+    this.drawImpacts(r,camera,lowMotion);
+    const contact=!r.air&&!r.rail&&!r.ramp && (!r.fall || r.fall.centroid.y+r.fall.clearance<.5);
+    this.freq+= dt*(r.rail?67:contact?r.fall?120:55+Math.abs(r.turn)*55+r.brake*64:r.rush?22:0)*(lowMotion?.48:1);
     if(this.freq>1){
       this.spray(r,Math.floor(this.freq),r.rail?.69:.57+.3*Math.abs(r.turn),r.rail?'rail':r.rush?'rush':'snow');
       this.freq%=1;
     }
-    const half=.054+.067*Math.abs(r.turn);
+    const half=r.fall?.245:.054+.067*Math.abs(r.turn);
     if (!contact) this.last=null;
     else if (!this.last || this.last.s<r.s-.24) {
       const pair={s:r.s};

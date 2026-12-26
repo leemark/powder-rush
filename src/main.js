@@ -340,8 +340,10 @@ function options() {
   $('quality').onchange=()=>{settings.quality=$('quality').value;save();mountain?.resize()};
 }
 function watchReplay() {
+  playClip(state==='results'?highlights.best||highlights.longest:highlights.playable(ride));
+}
+function playClip(clip) {
   const best=state==='results';
-  const clip=best?highlights.best:highlights.last;
   if(!clip){announce('Land a trick to watch the replay');return}
   const from=state;
   if(from==='playing') {
@@ -359,7 +361,7 @@ function watchReplay() {
     if(from==='playing')resume();
     else if(best)results();
     else pauseMenu();
-  });
+  },(hit,rate)=>sound.play('tumble',{...hit,rate}));
 }
 function pauseMenu() {
   const endless=ride.endless;
@@ -389,6 +391,7 @@ function saveScore() {
 function endSession() {
   // Endless rides bank only the moves already landed.
   ride.settleBank('finish');
+  if(ride.fall && highlights.last?.fall)highlights.rememberFall(highlights.playable(ride));
   historyBuffer=null;
   ride.score=Math.round(ride.score);
   saveScore();
@@ -401,6 +404,8 @@ function results() {
   const records=scores();
   const best=endless?records[endlessKey(current)]:records.best[current];
   const top=highlights.best;
+  const tumble=highlights.longest?.frames.at(-1).fall;
+  const watchFall=tumble?`<button id="seeFall">${icon('film')} Replay ${fmt(tumble.distance)} m tumble</button>`:'';
   const topParts=summary(top?.parts||st.bestList).join(' + ');
   const rank=endless?'Endless ride':['Run complete','Bronze run','Silver run','Gold run'][rankFor(c,ride.score)];
   const tenths=Math.round(ride.time*10);
@@ -429,7 +434,7 @@ function results() {
     <span class="newBest">${levelName(ride.difficulty)} &nbsp; · &nbsp; ${record?'New personal best!':'Best  '+fmt(best)}</span>
     ${endless?'':medalList(c,ride.score)}
     <div class="stats">${stats.map(([n,t])=>`<span><b>${n}</b>${t}</span>`).join('')}</div>
-    <p class="landingStats">${ride.difficulty!=='chill'?count(st.perfectLandings,'perfect landing')+' &nbsp; · &nbsp; ':''}${count(st.crashes,'wipeout')}</p>
+    <p class="landingStats">${ride.difficulty!=='chill'?count(st.perfectLandings,'perfect landing')+' &nbsp; · &nbsp; ':''}${count(st.crashes,'wipeout')}${watchFall}</p>
     ${cityStats||parkStats?`<p class="cityStats">${cityStats||parkStats}</p>`:''}
     ${bank.total?`<p class="bankStats">Banked bonus &nbsp; <strong>+${fmt(bank.total)}</strong>${bank.count>1?' &nbsp; · &nbsp; Best bank '+fmt(bank.best):''}</p>`:''}
     ${st.bestMove?'<p class="bestMove">'+combo+'Best move &nbsp; +'+fmt(top?.pts||st.bestMove)+'<b>'+topParts+'</b></p>':''}
@@ -437,7 +442,8 @@ function results() {
       <div>${highlights.best?btn('seeBest','Replay best','dark','film'):''}${swap}</div>
     </div>
     <button id="homeResults" class="textBtn">Main menu</button>`,
-    {retry:restart,seeBest:highlights.best&&watchReplay,otherTrail:c.megaPark||p?(endless?()=>beginRun(false):startEndless):()=>{changeTrail(1);start()},homeResults:goHome},'retry');
+    {retry:restart,seeBest:highlights.best&&watchReplay,seeFall:tumble&&(()=>playClip(highlights.longest)),
+      otherTrail:c.megaPark||p?(endless?()=>beginRun(false):startEndless):()=>{changeTrail(1);start()},homeResults:goHome},'retry');
 }
 
 

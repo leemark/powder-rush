@@ -2,7 +2,7 @@ import { GOLD_START, LINE_LIMIT } from './gap-rails.js';
 import { GOLD, progress, SECTION } from './mega.js';
 import { PIPE } from './course.js';
 import { RUSH_TIME } from './ride.js';
-import { cue as landingCue, failed, failureText, WARNING, STOMP, SETTLE, RELEASE, GOLD as LAND_GOLD, BONUS, FALL } from './landing.js';
+import { cue as landingCue, failed, failureText, WARNING, STOMP, SETTLE, RELEASE, GOLD as LAND_GOLD, BONUS } from './landing.js';
 import { rotationName, specialMap, tour, grindParts } from './tricks.js';
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('en-US');
@@ -158,7 +158,7 @@ export class HUD {
     else if(name==='perfectCatch')this.pickup('Perfect rail +'+BONUS*100+'%!',now);
     else if(name==='crash'){
       this.pickupEnd=this.flashUntil=0;
-      this.holdUntil=this.fallUntil=now+1.6;
+      this.holdUntil=this.fallUntil=now+Math.max(1.6,e.duration+.1);
       const why=e.reason==='missed'?(this.touch?'Tap Land on green':'Tap ↓ on green'):failureText[e.reason];
       const lost=e.lost && (r.flow||r.pipe)?'  ·  '+fmt(e.lost)+(e.lost===1?' move':' moves')+' lost':'';
       if(e.bonus)put($('bankNote'),'Lost '+fmt(e.bonus)+' bonus');
@@ -358,8 +358,17 @@ export class HUD {
   landing(r) {
     const state=landingCue(r);
     const meter=$('landing'),button=$('stomp'),pro=r.difficulty==='pro';
-    show(meter,state);
+    show(meter,state || r.fall);
     show(button,this.touch && pro && state);
+    if(r.fall){
+      const {contacts,distance,age,duration}=r.fall;
+      if(meter.dataset.cue!=='tumble')meter.dataset.cue='tumble';
+      put($('landAction'),Math.round(distance)+' m tumble');
+      put($('landTime'),contacts.length+(contacts.length===1?' impact':' impacts'));
+      fill(meter,age/duration);
+      show($('pumpCue'),false);
+      return true;
+    }
     if(!state)return false;
     if(meter.dataset.cue!==state){
       meter.dataset.cue=state;
@@ -375,7 +384,12 @@ export class HUD {
   }
   update(r,k) {
     const time=r.time;
-    $('hud').classList.toggle('fallen',r.crash>FALL-.45);
+    if(r.fall){
+      // A rewind can resume partway through a crash after the HUD reset.
+      if(!this.fallUntil)this.event(r,'crash',r.fall.info);
+      this.fallUntil=this.holdUntil=time+r.crash+.1;
+    }
+    $('hud').classList.toggle('fallen',r.fall?.age<.45);
     $('trick').classList.toggle('wipeout',time<this.fallUntil && !r.air && !r.rail);
     put($('score'),fmt(r.score));
     this.bank(r);

@@ -66,8 +66,15 @@ export function rideStunt(r,k,dt) {
 // departure speed to the longest canyon, including a braked approach.
 // The rest of this flight uses the same gravity and drag as the park.
 export function launchGap(r,o,pop) {
-  if(r.air)r.land();
-  if(r.crash)return;
+  if(r.air){
+    // Resolve the landing at the lip. Even a substep of overshoot on
+    // a wipeout would put the recovery past the canyon's launch gate.
+    const s=r.s;
+    r.s=o.s;
+    r.land();
+    if(r.crash)return;
+    r.s=s;
+  }
   const slope=1.75*o.height/o.len;
   const exit=r.speed/Math.hypot(1,slope);
   r.speed=clamp(exit,24.6,28.3);

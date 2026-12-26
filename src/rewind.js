@@ -7,7 +7,7 @@ const capacity=3*SKIP+1;
 const instance=(source,fields)=>Object.assign(Object.create(Object.getPrototypeOf(source)),source,fields);
 const setCopy=(live,previous)=>previous?.size===live.size?previous:new Set(live);
 
-function snapshot(r,prev) {
+export function snapshot(r,prev) {
   const {air,grind,pipe}=r;
   // Course meshes, rail definitions and completed trick records never
   // change. Share those. Copy only the changing parts of the current line.
@@ -43,7 +43,8 @@ export class Rewind {
     // Replay poses are immutable, but their arrays keep growing between
     // takeoff and touchdown. Save cursors so an abandoned future disappears.
     this.buffer[this.head]={ride:state,start:h.start.slice(),flight:h.flight,flightEnd:h.flight?.length,
-      last:h.last,lastEnd:h.last?.frames.length,best:h.best,bestEnd:h.best?.frames.length,remaining:h.remaining};
+      last:h.last,lastEnd:h.last?.frames.length,best:h.best,bestEnd:h.best?.frames.length,
+      longest:h.longest,remaining:h.remaining};
   }
   restore(r,h) {
     const ticks=this.steps;
@@ -54,6 +55,7 @@ export class Rewind {
     h.flight=mark.flight;
     h.last=mark.last;
     h.best=mark.best;
+    h.longest=mark.longest;
     h.remaining=mark.remaining;
     if(h.flight)h.flight.length=mark.flightEnd;
     if(h.last)h.last.frames.length=mark.lastEnd;

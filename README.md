@@ -16,7 +16,13 @@ Choose a level on the title screen with **1**, **2** or **3**. The game remember
 
 The meter shows seconds to contact. In Sport, gold is 0.46 to 0.16 seconds before landing. In Pro, green starts with 0.46 seconds left and gold is the final 0.20 seconds. Tiny hops need no input. If you start a late flip in Pro, watch for **Boost**. Press **Space** to gain airtime and try for a clean landing.
 
-A wipeout ends your combo and Rush, costs you the unbanked bonus and slows you down. You get back up automatically. Press **Y** to see what happened in slow motion, **Esc** to return and **Q** to retry the last five seconds.
+### Wipeouts
+
+Catch an edge at speed and you can go head over heels down the mountain. A missed rail can send you tumbling back into the pipe. The rider keeps the momentum of the unfinished trick, with both boots strapped to the board. The meter counts impacts and metres travelled until you get up automatically. Reduced Motion keeps the usual chase camera.
+
+Try **Sport** in [Endless Mega Park](https://leemark.github.io/powder-rush/#mega-endless). Hold **B + Z** all the way through the landing after the loop. Press **Y** as soon as you crash to watch the whole tumble in slow motion. Press **Esc** to return to the same instant, then **Q** to rewind five seconds and try releasing on green.
+
+A wipeout ends your combo and Rush and costs you the unbanked bonus. You keep your score. Tumbling earns no points.
 
 ## Endless Mega Park
 
@@ -111,7 +117,7 @@ The height display measures air above the lip. The moving dot marks your positio
 | T | Open the animated Trick Book |
 | E | Bank the bonus, or queue or cancel a bank on landing |
 | Q | Rewind up to five seconds |
-| Y | Replay your last trick or wipeout, or your best trick from the results screen |
+| Y | Replay your last trick or wipeout. On the results screen, watch your best trick or, if none landed, your longest tumble. |
 | P or Esc | Pause or resume |
 | R | Restart the run |
 | F / M | Toggle full screen / sound |
@@ -143,7 +149,7 @@ Enter a rail to start sliding automatically. **X** presses the tail down, **V** 
 
 ### Replays and saved scores
 
-Use the replay timeline or the arrow keys to scrub. **Space** pauses playback, **C** changes camera, and **S** changes speed. The most recent trick or wipeout and the highest-scoring trick stay in memory for the current run. Each replay uses the original simulated positions and board angles. No video is recorded.
+Use the replay timeline or the arrow keys to scrub. **Space** pauses playback, **C** changes camera, and **S** changes speed. The results screen lets you replay both your highest-scoring trick and your longest wipeout. They stay in memory for the current run along with your most recent trick or fall. Rewinding removes anything you undid from the highlights. The game records joint positions and impacts for replay without saving video.
 
 Personal bests and preferences are stored in your browser when local storage is available. There is no sign-in, tracking or game server.
 
@@ -179,6 +185,7 @@ Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It repo
 - `src/gap-rails.js` defines the crossing profiles and the assisted paths between rails. It resolves grind speed along the 3D tangent and checks the launch arc against the next crest. `src/rail-park.js` draws the steel, support posts and illuminated route from the same curves the board follows.
 - `src/ride.js` runs the fixed 120 Hz simulation. The ramp tangent and approach speed determine launch velocity. Jumps follow gravity at 9.81 m/s², with assisted steering, air boosts and automatic alignment for pipe landings. `src/tricks.js` advances independent spin, flip, grab and special animations.
 - `src/landing.js` uses the same countdown for the on-screen meter and the landing rules. It checks trick release, rotation time and the first Pro landing tap. The clock updates on boosts and rail transfers.
+- `src/pose.js` supplies the rider's pose at impact. During a crash, `src/ragdoll.js` simulates 18 weighted points using position-based dynamics, rigid board and torso constraints, joint limits, gravity and snow friction. The fixed-step state drives the rider, camera, contact sounds and snow spray in both live play and replays.
 - `src/world.js`, `src/scenery.js`, `src/rider.js` and `src/effects.js` render the 3D course with alpine panoramas, batched foliage, groomed snow textures, smooth rider shading and instanced powder spray. `src/software.js` provides a CPU renderer for machines without accelerated WebGL.
 - `src/guide.js` reuses the rider in the Trick Book. `src/replay.js` records short pose sequences and controls playback.
 - `tools/build.mjs` bundles the game, local artwork, original soundtrack and typefaces. Three.js and the Fontsource packages have license notices in the built site’s `licenses.txt` and the standalone HTML.

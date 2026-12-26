@@ -279,10 +279,12 @@ test('rewind removes a wipeout film and restores a perfect landing, including th
   until(()=>!r.crash);
   assert.equal(clips.best,first);
   assert.equal(clips.last.fall.reason,'late');
+  assert.equal(clips.longest,clips.last);
   assert.ok(clips.last.frames.some(f=>f.air?.edge>.5));
   assert.ok(clips.last.frames.some(f=>f.crash>.9*FALL));
   assert.equal(rewind.restore(r,clips),5);
   assert.equal(clips.last,first);
+  assert.equal(clips.longest,null);
   assert.equal(r.stats.crashes,0);
   assert.equal(r.atStake,stake);
   until(()=>r.air && r.remainingAir<.32,combo);
