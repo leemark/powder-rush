@@ -186,8 +186,9 @@ export class Spray {
     mesh.visible=false;
     if(!f)return;
     let n=0;
-    for(let k=f.contacts.length-1;k>=0;k--) {
-      const hit=f.contacts[k],age=f.age-hit.time;
+    const hits=f.impacts;
+    for(let k=hits.length-1;k>=0;k--) {
+      const hit=hits[k],age=f.age-hit.time;
       if(age>.65)break;
       const random=rng(273+k*73),power=hit.power;
       const count=(36+68*power)*(lowMotion?.36:1);
@@ -220,8 +221,9 @@ export class Spray {
   update(r,dt,lowMotion,camera) {
     const g=r.course;
     this.drawImpacts(r,camera,lowMotion);
-    const contact=!r.air&&!r.rail&&!r.ramp && (!r.fall || r.fall.centroid.y+r.fall.clearance<.5);
-    this.freq+= dt*(r.rail?67:contact?r.fall?120:55+Math.abs(r.turn)*55+r.brake*64:r.rush?22:0)*(lowMotion?.48:1);
+    const contact=!r.air&&!r.rail&&!r.ramp && (!r.fall || !r.fall.stoppedAt && r.fall.centroid.y+r.fall.clearance<.5);
+    const skid=r.fall?Math.min(120,15*r.boardSpeed):55+Math.abs(r.turn)*55+r.brake*64;
+    this.freq+= dt*(r.rail?67:contact?skid:r.rush?22:0)*(lowMotion?.48:1);
     if(this.freq>1){
       this.spray(r,Math.floor(this.freq),r.rail?.69:.57+.3*Math.abs(r.turn),r.rail?'rail':r.rush?'rush':'snow');
       this.freq%=1;
@@ -317,7 +319,8 @@ export class TipTrails {
   }
   update(rider,r,dt,reduced) {
     const a=r.air;
-    const active=r.rail?.stunt || a && (a.special || a.spin.duration || a.flip.duration || a.boosted);
+    const loose=r.fall?.loose && r.fall.age<.85;
+    const active=loose || r.rail?.stunt || a && (a.special || a.spin.duration || a.flip.duration || a.boosted);
     if (reduced || !active && !r.rush) { this.reset(); return; }
     this.clock+=dt;
     rider.deck.updateWorldMatrix(true,false);
@@ -329,6 +332,7 @@ export class TipTrails {
       mesh.visible=dots.length>=2;
       if(!mesh.visible)continue;
       mat.color.set(side<0?'#00eaff':a?.special?.color || '#ffbd0c');
+      mat.opacity=.83*(loose?clamp((.85-r.fall.age)/.36,0,1):1);
       let index=0;
       for (let i=1;i<dots.length;i++) {
         const b=dots[i].p,prev=dots[i-1].p;

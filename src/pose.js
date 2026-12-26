@@ -25,7 +25,7 @@ export class Pose {
     this.head=group(this.body,0,.556,.02);
     this.head.scale.set(.82,.86,.84);
     this.limbs=[-1,1].map(s=>({s,
-      hip:new THREE.Vector3(), knee:new THREE.Vector3(), ankle:new THREE.Vector3(s*.324,.203,-.023),
+      hip:new THREE.Vector3(), knee:new THREE.Vector3(), ankle:new THREE.Vector3(), boot:group(this.rig),
       shoulder:new THREE.Vector3(), elbow:new THREE.Vector3(), wrist:new THREE.Vector3()
     }));
     this.slide = this.tilt = this.lean = this.rise = 0;
@@ -152,6 +152,9 @@ export class Pose {
     this.body.updateMatrix();
     for (const b of this.limbs) {
       const s=b.s;
+      b.ankle.set(s*.324,.203,-.023);
+      b.boot.position.copy(b.ankle);
+      b.boot.quaternion.identity();
       b.hip.set(hipX+.138*s,hipY-.015,hipZ-.061*s);
       b.knee.set(.292*s + hipX*.44,hipY*.45+.164,.114+.168*crouch-.09*s);
       const heel = a?.grip==='Melon'||a?.grip==='Stalefish';

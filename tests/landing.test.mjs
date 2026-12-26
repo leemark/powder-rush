@@ -283,7 +283,13 @@ test('rewind removes a wipeout film and restores a perfect landing, including th
   assert.ok(clips.last.frames.some(f=>f.air?.edge>.5));
   assert.ok(clips.last.frames.some(f=>f.crash>.9*FALL));
   assert.equal(rewind.restore(r,clips),5);
-  assert.equal(clips.last,first);
+  // A high-speed spill can outlast a five-second rewind. A second
+  // tap should then take us back to the approach with the bonus intact.
+  if(r.fall){
+    assert.equal(clips.last.frames.at(-1).fall,r.fall);
+    assert.equal(rewind.restore(r,clips),5);
+  }
+  assert.ok(clips.last===first);
   assert.equal(clips.longest,null);
   assert.equal(r.stats.crashes,0);
   assert.equal(r.atStake,stake);

@@ -762,6 +762,7 @@ async function landings() {
   await advance(1600);
   assert.equal(await text('trickName'),'Wipeout!');
   assert.match(await text('trickInfo'),/Release/);
+  assert.match(await text('trickInfo'),/Board off!/);
   const distance=parseInt(await text('landAction'));
   assert.ok(distance>10);
   assert.match(await text('landTime'),/impacts/);
@@ -770,8 +771,13 @@ async function landings() {
   await key('y');
   await advance(300);
   assert.equal(await text('filmName'),'Wipeout');
-  assert.match(await text('filmParts'),/m tumble.*impacts/);
+  assert.match(await text('filmParts'),/m tumble.*impacts.*s to stop/);
   assert.ok(parseInt(await text('filmParts'))>distance,'instant replay includes the rest of the fall');
+  await page.locator('#timeline').evaluate(el=>{
+    el.value=300;
+    el.dispatchEvent(new Event('input'));
+  });
+  assert.equal(await text('filmMove'),'Board off!');
   await key('End');
   assert.equal(await text('filmMove'),'Wipeout!');
   await key('c');
@@ -836,6 +842,13 @@ async function landings() {
   await advance(9900);
   await up('b');
   await up('z');
+  for(let i=0;i<65 && await text('landTime')!=='Stopped';i++)await advance(100);
+  assert.equal(await text('landTime'),'Stopped');
+  assert.equal(await text('speed'),'0');
+  const resting=await text('landAction');
+  await advance(150);
+  assert.equal(await text('landAction'),resting);
+  assert.equal(await text('speed'),'0');
   await key('Escape');
   await click('quit');
   assert.match(await text('seeFall'),/Replay \d+ m tumble/);

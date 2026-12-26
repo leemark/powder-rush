@@ -108,6 +108,12 @@ export class Sound {
     src.start(t, Math.random());src.stop(t+duration+.04);
   }
   play(name,info) {
+    if(info?.detached && (name==='crash'||name==='tumble')){
+      const stretch=1/Math.sqrt(info.rate||1);
+      this.beep(1430/stretch,208,.076*stretch,.18,.032,'triangle');
+      this.swish(6100/stretch,820,.147*stretch,.41,.055);
+      this.beep(971/stretch,165,.092*stretch,.13,.086,'triangle');
+    }
     switch(name) {
       case 'ui': this.beep(590,850,.09,.096,0,'triangle');break;
       case 'rewind': this.swish(6200,190,.4,.27);this.beep(1300,130,.35,.08,0,'triangle');break;

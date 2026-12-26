@@ -18,9 +18,11 @@ The meter shows seconds to contact. In Sport, gold is 0.46 to 0.16 seconds befor
 
 ### Wipeouts
 
-Catch an edge at speed and you can go head over heels down the mountain. A missed rail can send you tumbling back into the pipe. The rider keeps the momentum of the unfinished trick, with both boots strapped to the board. The meter counts impacts and metres travelled until you get up automatically. Reduced Motion keeps the usual chase camera.
+Catch an edge at speed and you can go head over heels down the mountain. A missed rail can send you tumbling back into the pipe. On smaller falls your boots stay strapped in. On a hard enough impact, **Board off!** means the bindings have let go. The snowboard can cartwheel over the lip and bounce down the slope while you keep rolling.
 
-Try **Sport** in [Endless Mega Park](https://leemark.github.io/powder-rush/#mega-endless). Hold **B + Z** all the way through the landing after the loop. Press **Y** as soon as you crash to watch the whole tumble in slow motion. Press **Esc** to return to the same instant, then **Q** to rewind five seconds and try releasing on green.
+The meter counts your impacts and distance. When you come to a complete stop on the snow, the board comes back under your boots as you get up automatically. Reduced Motion keeps the usual chase camera.
+
+Try **Sport** in [Endless Mega Park](https://leemark.github.io/powder-rush/#mega-endless). Hold **B + Z** through the landing after the first loop to send the board flying. Press **Y** as soon as you crash to watch the whole tumble in slow motion. Press **Esc** to return to the same instant, then **Q** to rewind five seconds and try releasing on green. If a long tumble takes more than five seconds, you can rewind again.
 
 A wipeout ends your combo and Rush and costs you the unbanked bonus. You keep your score. Tumbling earns no points.
 
@@ -185,7 +187,7 @@ Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It repo
 - `src/gap-rails.js` defines the crossing profiles and the assisted paths between rails. It resolves grind speed along the 3D tangent and checks the launch arc against the next crest. `src/rail-park.js` draws the steel, support posts and illuminated route from the same curves the board follows.
 - `src/ride.js` runs the fixed 120 Hz simulation. The ramp tangent and approach speed determine launch velocity. Jumps follow gravity at 9.81 m/s², with assisted steering, air boosts and automatic alignment for pipe landings. `src/tricks.js` advances independent spin, flip, grab and special animations.
 - `src/landing.js` uses the same countdown for the on-screen meter and the landing rules. It checks trick release, rotation time and the first Pro landing tap. The clock updates on boosts and rail transfers.
-- `src/pose.js` supplies the rider's pose at impact. During a crash, `src/ragdoll.js` simulates 18 weighted points using position-based dynamics, rigid board and torso constraints, joint limits, gravity and snow friction. The fixed-step state drives the rider, camera, contact sounds and snow spray in both live play and replays.
+- `src/pose.js` supplies the rider's pose at impact. During a crash, `src/ragdoll.js` simulates 14 body points and, while strapped in, four board points using position-based dynamics. A hard impact releases the ankles and passes the deck to `src/loose-board.js`, which models its flight, spin and collisions. Recovery waits for sustained ground contact and low speed across the whole body. The fixed-step state drives the rider, camera, contact sounds and snow spray in both live play and replays.
 - `src/world.js`, `src/scenery.js`, `src/rider.js` and `src/effects.js` render the 3D course with alpine panoramas, batched foliage, groomed snow textures, smooth rider shading and instanced powder spray. `src/software.js` provides a CPU renderer for machines without accelerated WebGL.
 - `src/guide.js` reuses the rider in the Trick Book. `src/replay.js` records short pose sequences and controls playback.
 - `tools/build.mjs` bundles the game, local artwork, original soundtrack and typefaces. Three.js and the Fontsource packages have license notices in the built site’s `licenses.txt` and the standalone HTML.

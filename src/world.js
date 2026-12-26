@@ -7,11 +7,13 @@ import { BAY, railPoint } from './gap-rails.js';
 import { guideRail } from './rail-park.js';
 import { SoftwareRenderer } from './software.js';
 import { Rider } from './rider.js';
+import { snow } from './loose-board.js';
 import { buildSection, finishSign, snowSurface, SECTION } from './scenery.js';
 import { Collectibles, Spray, contactShadow, TipTrails } from './effects.js';
 import { clamp, damp, mix, ease as smooth, rampHeight, PIPE } from './course.js';
 
 const focus=new THREE.Vector3();
+const separation=new THREE.Vector3();
 function fallFocus(r) {
   const f=r.fall;
   focus.copy(f.centroid).applyQuaternion(f.surface);
@@ -19,6 +21,19 @@ function fallFocus(r) {
   focus.y+=r.course.slope(r.s)+r.h;
   focus.z-=r.s;
   return focus;
+}
+
+// Give the flying board room for its first arc. Once it skips away,
+// ease back in on the rider, even if the deck is still moving.
+function frameBoard(r,aim) {
+  const f=r.fall;
+  if(!f.loose || f.age>=2.4)return 0;
+  const follow=smooth(clamp((2.4-f.age)/1.05,0,1))*smooth(clamp(f.age/.28,0,1));
+  separation.subVectors(f.loose.position,aim).clampLength(0,5.8);
+  // On a nearly vertical wall the rider can already be several metres
+  // below the rim while the deck is still rising above the rail.
+  aim.addScaledVector(separation,(r.pipe?.145:.34)*follow);
+  return separation.length()*.54*follow;
 }
 
 // Catch a ridge between the lens and the rider too. Checking only the
@@ -97,6 +112,10 @@ export class Mountain {
     this.backgrounds=new Map();
     this.rider=new Rider(this.scene);
     this.shadow=contactShadow(this.scene);
+    this.boardShadow=this.shadow.clone();
+    this.boardShadow.material=this.shadow.material.clone();
+    this.boardShadow.visible=false;
+    this.scene.add(this.boardShadow);
     this.collect=new Collectibles(this.scene,this.materials.static);
     this.spray=new Spray(this.scene);
     this.trails=new TipTrails(this.scene);
@@ -340,8 +359,9 @@ export class Mountain {
     // and keep the horizon independent of the board's rotation.
     const t=smooth(clamp(f.age/.42,0,1))*smooth(clamp(r.crash/.57,0,1));
     const angle=(r.pipe?r.pipe.direction:f.cameraSide)*(.7+.32*f.age/f.duration)-curve;
-    const d=(4.36+.32*f.severity)*Math.max(1,.86/aspect);
     const target=fallFocus(r);
+    const extra=frameBoard(r,target);
+    const d=(4.36+.32*f.severity+extra)*Math.max(1,.86/aspect);
     const pos=camera.position;
     const aim=camera.getWorldDirection(this.aim).multiplyScalar(6).add(pos);
     if(this.settings.lowMotion){
@@ -500,9 +520,31 @@ export class Mountain {
     sky.offset.set((1-width)*.5+clamp(camera.rotation.y*-.17,-(1-width)*.49,(1-width)*.49),1-height-.165-span*.081);
     this.placeShadow(r,0);
   }
+  looseShadow(r) {
+    const {boardShadow:shadow}=this;
+    shadow.visible=false;
+    const b=r.fall?.loose;
+    if(!b)return;
+    const {x,y,z}=b.position;
+    const floor=(x,z)=>snow(r.course,r.first||0,x,z);
+    const h=floor(x,z),gap=Math.max(0,y-h);
+    if(gap>7 || y<h-.22)return;
+    const pitch=Math.atan((floor(x,z-.1)-floor(x,z+.1))/.2);
+    const bank=Math.atan((floor(x+.1,z)-floor(x-.1,z))/.2);
+    if(!Number.isFinite(pitch+bank))return;
+    shadow.visible=true;
+    shadow.position.set(x,h+.065,z);
+    shadow.rotation.set(pitch,0,bank,'XYZ');
+    shadow.rotateX(-Math.PI/2);
+    const end=separation.set(1,0,0).applyQuaternion(b.orientation);
+    shadow.rotateZ(Math.atan2(end.x,end.z));
+    shadow.scale.set(.48+.08*gap,.4+.55*Math.hypot(end.x,end.z),1);
+    shadow.material.opacity=.47/(1+gap)*(r.fall.recovery?.weight??1);
+  }
   placeShadow(r,curve) {
     const {course:c,s}=r;
     const cx=c.center(s)+r.x;
+    this.looseShadow(r);
     if(r.rail?.stunt||c.inGap?.(s)){
       this.shadow.visible=false;
       return;
@@ -595,11 +637,16 @@ export class Mountain {
     // can be opposite to the intended catch after a crisscross hop.
     if(fallSide)spin=(angle===0?.54+2.03*t:angle===1?1.44:.58)*fallSide;
     const direction=spin-curve;
-    const d=(angle===2?5.5:5.1)*Math.max(1,.79/this.aspect);
     const lean=r.pipe?.angle||0;
     const aim=this.aim.set(c.center(s)+r.x-.78*Math.sin(lean),c.slope(s)+r.h+.85*Math.cos(lean),-s);
     const tumbling=r.fall?smooth(clamp(r.fall.age/.18,0,1))*smooth(clamp(r.crash/.52,0,1)):0;
-    if(tumbling)aim.lerp(fallFocus(r),tumbling);
+    let extra=0;
+    if(tumbling){
+      const target=fallFocus(r);
+      extra=frameBoard(r,target);
+      aim.lerp(target,tumbling);
+    }
+    const d=((angle===2?5.5:5.1)+extra)*Math.max(1,.79/this.aspect);
     const height=(angle===2?2.52:.7+.78*Math.cos(spin))+(r.pipe?1.15*r.pipe.height/(r.pipe.height+9):0);
     // Orbit above the rim through the dips. Keep the camera radius fixed
     // and derive the clearance from position, even if the clip is scrubbed.

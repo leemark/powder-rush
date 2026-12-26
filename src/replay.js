@@ -63,7 +63,10 @@ export class Highlights {
     return {...this.last,frames};
   }
   rememberFall(clip) {
-    if(!this.longest || clip.frames.at(-1).fall.distance>this.longest.frames.at(-1).fall.distance){
+    // Ending an endless run while the limbs are settling can finish a
+    // clip without adding any more distance. Keep the complete version.
+    if(!this.longest || clip.frames.at(-1).fall.distance>this.longest.frames.at(-1).fall.distance ||
+      (clip.fall===this.longest.fall && clip.frames.length>this.longest.frames.length)){
       this.longest=clip;
     }
   }
@@ -123,8 +126,9 @@ export class Replay {
       $('filmStats').textContent=failureText[reason];
       $('filmPoints').textContent=bonus?'−'+bonus.toLocaleString('en-US')+' bonus':'Combo broken';
       const fall=clip.frames.at(-1).fall;
+      const time=fall?.stoppedAt?'  ·  '+fall.stoppedAt.toFixed(2)+' s to stop':'';
       parts.textContent=fall?Math.round(fall.distance)+' m tumble  ·  '+fall.contacts.length+
-        (fall.contacts.length===1?' impact':' impacts')+'  ·  '+fall.duration.toFixed(2)+' s':'Rewind five seconds to try again';
+        (fall.contacts.length===1?' impact':' impacts')+time:'Rewind five seconds to try again';
     }else{
       const t=clip.wall?.transfer;
       const rails=clip.wall?.rail?.rails;
@@ -171,7 +175,8 @@ export class Replay {
       if(!text && a.transfer)text=a.transfer.steps===2?'Double transfer':'Transfer';
       if(!text)text=a.combo?'Landing':'Takeoff';
     }
-    label($('filmMove'),frame.crash?'Wipeout!':text);
+    if(frame.crash)text=frame.fall.loose && !frame.fall.stoppedAt?'Board off!':'Wipeout!';
+    label($('filmMove'),text);
     label($('filmClock'),this.time.toFixed(2)+' s');
     this.mountain.renderReplay(frame,this.time/this.duration,this.camera,this.side,this.clip.wall?.transfer,this.clip.stunt,this.fallSide);
   }
@@ -198,7 +203,7 @@ export class Replay {
       // angles can revisit the same frame many times without a thump.
       if(this.clip.fall){
         const fall=this.clip.frames.at(-1).fall;
-        for(const hit of fall.contacts){
+        for(const hit of fall.impacts){
           const at=this.duration-fall.age+hit.time;
           if(this.time<at && t>=at)this.onImpact?.(hit,speeds[this.speed]);
         }

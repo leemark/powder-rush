@@ -162,7 +162,8 @@ export class HUD {
       const why=e.reason==='missed'?(this.touch?'Tap Land on green':'Tap ↓ on green'):failureText[e.reason];
       const lost=e.lost && (r.flow||r.pipe)?'  ·  '+fmt(e.lost)+(e.lost===1?' move':' moves')+' lost':'';
       if(e.bonus)put($('bankNote'),'Lost '+fmt(e.bonus)+' bonus');
-      this.popup(e.rail?'Rail wipeout!':'Wipeout!',why+lost,this.touch?'Tap rewind to retry':'Q  Rewind   ·   Y  Replay');
+      const board=e.detached?'Board off!  ·  ':'';
+      this.popup(e.rail?'Rail wipeout!':'Wipeout!',board+why+lost,this.touch?'Tap rewind to retry':'Q  Rewind   ·   Y  Replay');
     } else if(name==='pump' && this.pickupEnd<=now) this.pickup('Pumped!',now);
     else if(name==='alley')this.pickup('Alley-oop!',now);
     else if(name==='railAim')this.pickup(e.name+'!',now);
@@ -361,11 +362,11 @@ export class HUD {
     show(meter,state || r.fall);
     show(button,this.touch && pro && state);
     if(r.fall){
-      const {contacts,distance,age,duration}=r.fall;
+      const {contacts,distance,entrySpeed,stoppedAt}=r.fall;
       if(meter.dataset.cue!=='tumble')meter.dataset.cue='tumble';
       put($('landAction'),Math.round(distance)+' m tumble');
-      put($('landTime'),contacts.length+(contacts.length===1?' impact':' impacts'));
-      fill(meter,age/duration);
+      put($('landTime'),stoppedAt?'Stopped':contacts.length+(contacts.length===1?' impact':' impacts'));
+      fill(meter,stoppedAt?1:Math.min(.97,Math.max(0,1-r.boardSpeed/entrySpeed)));
       show($('pumpCue'),false);
       return true;
     }

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Geo, group, paint, poly } from './geometry.js';
 import { Pose } from './pose.js';
-import { board, jacket as torsoShape, hips, shoulders, helmet, elbows, wrists, knees } from './ragdoll.js';
+import { board, jacket as torsoShape, hips, shoulders, helmet, elbows, wrists, knees, ankles } from './ragdoll.js';
+import { DECK_CENTER } from './loose-board.js';
 import { clamp } from './course.js';
 
 const black='#101722', dark='#171f34', pant='#25344a', blue='#374762', belt='#070e1a';
@@ -21,7 +22,7 @@ function deckTexture() {
   });
 }
 
-function makeBoard(root, lit, boots) {
+function makeBoard(root, lit, limbs) {
   const g = new Geo(), base = new Geo();
   const segment = (t, side, height) => {
     const u = clamp((Math.abs(t)-.755)/.245,0,1);
@@ -44,8 +45,14 @@ function makeBoard(root, lit, boots) {
   const deck = deckTexture();
   const material = new THREE.MeshBasicMaterial({ map:deck, side:THREE.DoubleSide });
   base.mesh(material,root);
-  for (const s of [-1,1]) {
-    const shoe = group(boots,s*.324,.071,0);
+  for (const {s,boot} of limbs) {
+    // The binding and highback travel with the deck. The boots stay
+    // on the shins, including during a kickflip and a blown landing.
+    const yaw=s*.235;
+    g.box(s*.324,.067,0,.232,.034,.333,belt,yaw);
+    g.box(s*.324-.14*Math.sin(yaw),.20,-.14*Math.cos(yaw),.177,.219,.054,black,yaw);
+    g.box(s*.324-.14*Math.sin(yaw),.318,-.14*Math.cos(yaw),.156,.046,.034,cyan,yaw);
+    const shoe = group(boot,0,-.132,.023);
     shoe.rotation.y=s*.235;
     const parts = new Geo();
     parts.box(0,.013,0,.219,.036,.394,cyan);
@@ -63,8 +70,6 @@ function makeBoard(root, lit, boots) {
       parts.box(side*.124,.19,.018,.012,.026,.057,black);
       parts.box(side*.091,.119,-.127,.024,.185,.063,dark);
     }
-    parts.box(0,.18,-.129,.177,.219,.054,black);
-    parts.box(0,.29,-.132,.156,.046,.034,cyan);
     parts.mesh(lit,shoe);
   }
   return g.mesh(lit,root);
@@ -174,13 +179,14 @@ const deckOrigin=new THREE.Vector3(),torsoOrigin=new THREE.Vector3(),pivot=new T
 const normal=new THREE.Vector3(),deckLocal=new THREE.Quaternion(),surface=new THREE.Quaternion();
 const target=new THREE.Quaternion();
 
-// The same meshes take their transforms from the solver during a spill.
-// Work in binding space so the boots can't slide off a spinning deck.
+// Reconstruct the skeleton in binding space while strapped in, and
+// around the centre of mass when the legs can move independently.
 export function poseFall(pose,r) {
   const {frame,spin,body,head,limbs}=pose;
   const f=r.fall,points=f.p;
   const weight=f.recovery?.weight??1;
-  board.position(points,f.deck,deckOrigin);
+  if(f.loose)deckOrigin.copy(f.centroid);
+  else board.position(points,f.deck,deckOrigin);
   torsoShape.position(points,f.body,torsoOrigin);
   spin.updateWorldMatrix(true,false);
   pivot.setFromMatrixPosition(spin.matrixWorld);
@@ -209,6 +215,12 @@ export function poseFall(pose,r) {
     const b=limbs[i];
     joint(b.hip,hips[i]);
     joint(b.knee,knees[i]);
+    if(f.loose){
+      joint(b.ankle,ankles[i]);
+      b.boot.position.copy(b.ankle);
+      target.setFromUnitVectors(axisY,vec.subVectors(b.knee,b.ankle).normalize());
+      b.boot.quaternion.slerp(target,weight);
+    }
     joint(b.shoulder,shoulders[i]);
     joint(b.elbow,elbows[i]);
     joint(b.wrist,wrists[i]);
@@ -221,10 +233,18 @@ export function poseFall(pose,r) {
     const n=vec.copy(normal).applyQuaternion(target.copy(frame.quaternion).invert());
     const top=torsoOrigin.set(0,.133,.02).applyQuaternion(head.quaternion).add(head.position)
       .applyQuaternion(body.quaternion).add(body.position);
-    let low=Math.min(.104*n.y-.916*Math.abs(n.x)-.15*Math.abs(n.z)-.029,
-      .048*n.y-.73*Math.abs(n.x)-.15*Math.abs(n.z)-.03,body.position.dot(n)-.14,top.dot(n)-.18);
-    for(const b of limbs)low=Math.min(low,b.knee.dot(n)-.13,b.wrist.dot(n)-.1,b.elbow.dot(n)-.1,b.shoulder.dot(n)-.15);
+    let low=Math.min(body.position.dot(n)-.14,top.dot(n)-.18);
+    if(!f.loose)low=Math.min(low,.104*n.y-.916*Math.abs(n.x)-.15*Math.abs(n.z)-.029,
+      .048*n.y-.73*Math.abs(n.x)-.15*Math.abs(n.z)-.03);
+    for(const b of limbs)low=Math.min(low,b.ankle.dot(n)-.15,b.knee.dot(n)-.13,b.wrist.dot(n)-.1,b.elbow.dot(n)-.1,b.shoulder.dot(n)-.15);
     if(height+low<0)frame.position.addScaledVector(normal,-height-low);
+  }
+  if(f.loose){
+    const {position,orientation}=f.loose;
+    const {deck}=pose;
+    deck.position.copy(position).sub(vec.set(0,DECK_CENTER,0).applyQuaternion(orientation));
+    frame.worldToLocal(deck.position);
+    deck.quaternion.copy(frame.getWorldQuaternion(target).invert()).multiply(orientation);
   }
 }
 
@@ -232,7 +252,7 @@ export class Rider extends Pose {
   constructor(scene) {
     super(scene);
     const lit = new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,flatShading:false});
-    makeBoard(this.deck,lit,this.rig);
+    makeBoard(this.deck,lit,this.limbs);
     makeBody(this.body,lit);
     makeHelmet(this.head,lit);
     for(const b of this.limbs)Object.assign(b,armLeg(this.rig,lit,b.s));

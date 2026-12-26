@@ -316,7 +316,7 @@ export class Ride {
     for(const key in this.taps)this.taps[key]=0;
     this.energy *= .6;
     this.stats.crashes++;
-    fall.info={reason,lost,rail,bonus,severity:fall.severity,duration:fall.duration};
+    fall.info={reason,lost,rail,bonus,severity:fall.severity,duration:fall.duration,detached:!!fall.loose};
     this.emit('crash',fall.info);
   }
   pickup(o) {
@@ -402,7 +402,7 @@ export class Ride {
     // Measure actual board travel, including carving, grade and vertical
     // speed. Brief smoothing removes single-step noise at the lip.
     const travel=Math.hypot(c.center(this.s)+this.x-prevX,c.slope(this.s)+this.h-prevY,this.s-prevS);
-    this.boardSpeed=damp(this.boardSpeed,travel/dt,16,dt);
+    this.boardSpeed=this.fall?.stoppedAt?0:damp(this.boardSpeed,travel/dt,16,dt);
     this.stats.topSpeed=Math.max(this.velocity,this.stats.topSpeed);
     for (const key in this.taps) this.taps[key] = Math.max(0, this.taps[key] - dt);
     if(this.flow) {
