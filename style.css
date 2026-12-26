@@ -939,6 +939,11 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 .difficultyChoice[aria-pressed=true]{border-color:var(--yellow);background:#122c55;color:var(--yellow)}
 .difficultyChoice:hover{background:#204985}
 .landingStats{font:italic 800 1.1em/1 Race,sans-serif;text-transform:uppercase;color:#e8f5ff;margin:-.18em 0 1em}
+#seeFall{display:inline-flex;gap:.37em;align-items:center;vertical-align:middle;white-space:nowrap;
+  font:inherit;font-size:.91em;color:#ffe7ee;background:#83213e;border-radius:.32em;border:1px solid #ff80a0;
+  margin:.2em .6em;padding:.45em .67em;text-transform:uppercase}
+#seeFall svg{width:1.12em;height:1.12em}
+#seeFall:is(:hover,:focus-visible){background:#bf2956;color:white}
 @media(orientation:landscape) and (max-height:600px){
   #difficulty{font-size:clamp(12px,min(1.76vw,2.79vh),18px);top:2.35vh}
   #difficulty button{padding:.4em .61em}
@@ -982,6 +987,11 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 #landing:is([data-cue=safe],[data-cue=good]) b{color:#7dffee}
 #landing[data-cue=perfect] b{color:var(--yellow)}
 #landing:is([data-cue=held],[data-cue=late],[data-cue=early],[data-cue=short],[data-cue=rescue]){border-color:#ff5486;color:#ff7093}
+#landing[data-cue=tumble]{width:11.85em;border-color:#ff7093;pointer-events:none}
+#landing[data-cue=tumble] #landTime{color:#ff85aa}
+#landing[data-cue=tumble] #landTrack{height:.28em;overflow:hidden;background:#385170}
+#landing[data-cue=tumble] i{left:0;width:calc(var(--fill)*100%);transform:none;top:0;background:#ff5383}
+#landing[data-cue=tumble] i:after{display:none}
 #hud.fallen:before{content:'';position:absolute;inset:0;box-shadow:inset 0 0 13vh 2vh #ed12438a;
   animation:edgeFlash .45s ease-out both}
 @keyframes edgeFlash{to{opacity:0}}
@@ -997,6 +1007,7 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 #stomp.now{background:#55ffbb;border-color:#bdffee;color:var(--ink)}
 @media(orientation:portrait){
   #landing{bottom:auto;top:35%;font-size:min(4.38vw,2.6vh)}
+  #landing[data-cue=tumble]{top:31%;font-size:min(4.2vw,2.3vh)}
   #stomp{width:min(30vw,188px);left:4vw;height:clamp(44px,8vh,64px)}
 }
 @media(orientation:landscape) and (max-height:600px){
