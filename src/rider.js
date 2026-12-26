@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Geo, group, paint, poly } from './geometry.js';
+import { trackPoint } from './mega.js';
 import { specialPose } from './tricks.js';
 import { damp, mix, clamp, ease, TAU, railHeight } from './course.js';
 
@@ -179,6 +180,8 @@ function armLeg(parent,lit,s) {
 export class Rider {
   constructor(scene) {
     this.root = group(scene);
+    this.mount={side:new THREE.Vector3(),up:new THREE.Vector3(),back:new THREE.Vector3(),
+      work:new THREE.Vector3(),axes:new THREE.Matrix4()};
     this.slope = group(this.root);
     this.roll = group(this.slope);
     this.center = group(this.roll,0,.84);
@@ -194,6 +197,19 @@ export class Rider {
     this.limbs = [-1,1].map(side=>armLeg(this.rig,lit,side));
     this.slide = this.tilt = this.lean = this.rise = 0;
   }
+  // Follow the board-contact frame through a complete inversion. Rebuild
+  // an orthonormal basis after interpolation so the rider stays rigid.
+  onTrack(r) {
+    const {side,up,back,work,axes}=this.mount;
+    const {lo,t}=trackPoint(r.rail,r.grind.distance);
+    const a=r.rail.path[lo],b=r.rail.path[lo+1];
+    side.fromArray(a.side).lerp(work.fromArray(b.side),t).normalize();
+    up.fromArray(a.up).lerp(work.fromArray(b.up),t);
+    back.crossVectors(side,up).normalize();
+    up.crossVectors(back,side);
+    this.root.quaternion.setFromRotationMatrix(axes.makeBasis(side,up,back));
+    this.root.position.set(r.x,r.course.slope(r.s)+r.h,-r.s).addScaledVector(up,.056);
+  }
   update(r,dt) {
     const c=r.course, a=r.air, grind=r.grind, half=r.pipe;
     const heading=Math.atan((c.center(r.s+1)-c.center(r.s-1))/2);
@@ -201,7 +217,7 @@ export class Rider {
     const up = (c.slope(r.s+1)-c.slope(r.s-1))*.5;
     let lip=0;
     if (ramp) lip=ramp.height*(1.75+1.5*(r.s-ramp.s)/ramp.len)/ramp.len;
-    if(r.rail && !half)lip=(railHeight(r.rail,r.s+.16)-railHeight(r.rail,r.s-.16))/.32;
+    if(r.rail && !half && !r.rail.stunt)lip=(railHeight(r.rail,r.s+.16)-railHeight(r.rail,r.s-.16))/.32;
     const pitch = r.rail?.bridge ? grind.pitch : half ? Math.atan(up)+(a?Math.cos(half.angle)*clamp(r.vh*.013,-.1,.39):0) :
       a ? clamp(r.vh*.023,-.24,.32) : Math.atan(up+lip);
     this.slide = damp(this.slide, r.rail?1:0,19,dt);
@@ -232,9 +248,15 @@ export class Rider {
     this.root.position.set(c.center(r.s)+r.x-.066*Math.sin(tilt),c.slope(r.s)+r.h+.056*Math.cos(tilt),-r.s);
     // The gap rail curves across the slope. Turn the whole pose with it,
     // including presses and handplants, then release the edge on pop.
-    this.root.rotation.y = -heading+(grind?.yaw || (a?.railYaw ? a.railYaw*Math.exp(-10*a.t) : 0));
-    this.slope.rotation.x = this.tilt;
-    this.roll.rotation.z = this.lean;
+    if(r.rail?.stunt) {
+      this.onTrack(r);
+      this.slope.rotation.x=this.roll.rotation.z=0;
+    }else{
+      const bearing=-heading+(grind?.yaw || (a?.railYaw ? a.railYaw*Math.exp(-10*a.t) : 0));
+      this.root.rotation.set(0,bearing,0);
+      this.slope.rotation.x = this.tilt;
+      this.roll.rotation.z = this.lean;
+    }
     const roll=id==='barrel' ? phase : id==='vortex'?phase*2:0;
     const cork=a?.spin.duration && a?.flip.duration?Math.sin(a.flip.angle*.5)*.53:0;
     this.center.rotation.set((a?.flip.angle||0)+crash*1.28+(id==='vortex'?.82*u:0),0,
@@ -245,7 +267,7 @@ export class Rider {
     this.frame.rotation.z=railPress*.45;
     this.frame.position.x=railPress*.26;
     this.frame.position.y=-.84+Math.abs(Math.sin(railPress*.45))*.65;
-    this.spin.rotation.y=mix(yaw,Math.PI-.08,rail)+(a?.spin.angle||grind?.spin.angle||0)+
+    this.spin.rotation.y=mix(yaw,Math.PI-.08,r.rail?.loop?rail*.21:rail)+(a?.spin.angle||grind?.spin.angle||0)+
       this.rise*(.35+grab*.31)+crash*1.4 + (id==='vortex'?phase:0);
     const {rig,deck}=this;
     deck.position.set(0,0,0); deck.rotation.set(0,0,0,'YXZ');

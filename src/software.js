@@ -145,14 +145,15 @@ export class SoftwareRenderer {
     this.opacity=mat.opacity;
     this.depthWrite=mat.depthWrite;
     this.alphaTest=mat.alphaTest*255;
-    this.snow=this.foliage=false;
+    this.snow=false;
+    this.mipScale=0;
     if(mat.map && uv) {
       const source=mat.map.image;
       this.snow=mat.map.wrapS===THREE.RepeatWrapping;
-      this.foliage=!!mat.userData.foliage;
+      this.mipScale=mat.userData.mipScale||0;
       const w=this.snow?512:source.width, h=this.snow?512:source.height;
       if (!this.cache.has(source)){
-        const data=this.snow || this.foliage?[512,256,128].map(n=>pixels(source,n,n)):pixels(source,w,h);
+        const data=this.snow || this.mipScale?[512,256,128].map(n=>pixels(source,n,n)):pixels(source,w,h);
         // Bake signed RGB offsets into each snow mip. A texel can then
         // shade a full packed pixel with one addition and no channel math.
         if(this.snow)for(const level of data)for(let i=0;i<level.length;i++){
@@ -161,8 +162,8 @@ export class SoftwareRenderer {
         }
         this.cache.set(source,data);
       }
-      if(this.snow || this.foliage)this.mips=this.cache.get(source);
-      this.texture=this.snow || this.foliage?this.mips[0]:this.cache.get(source);
+      if(this.snow || this.mipScale)this.mips=this.cache.get(source);
+      this.texture=this.snow || this.mipScale?this.mips[0]:this.cache.get(source);
       this.tw=w;this.th=h;
     }
     const cr=baseColor.r,cg=baseColor.g,cb=baseColor.b;
@@ -224,8 +225,9 @@ export class SoftwareRenderer {
         this.tw=512>>level;
         this.texture=this.mips[level];
       }
-      if(this.foliage) {
-        const level=dist>47?2:dist>24?1:0;
+      if(this.mipScale) {
+        const range=dist/this.mipScale;
+        const level=range>47?2:range>24?1:0;
         this.tw=512>>level;
         this.texture=this.mips[level];
       }
@@ -293,9 +295,9 @@ export class SoftwareRenderer {
     const snow=this.snow;
     const opacity=this.opacity,alphaTest=this.alphaTest,write=this.depthWrite;
     const r=this.red,g=this.green,b=this.blue;
-    const foliage=this.foliage;
-    // Precompute the channel weights once per triangle. Alpha-tested
-    // needles write opaque pixels, so they need no destination read.
+    const opaqueMap=this.mipScale;
+    // Trees and cliffs share square power-of-two textures. Their
+    // visible pixels are opaque, so they need no destination read.
     const red=r-fr|0,green=g-fg|0,blue=b-fb|0;
     const haze=packed(fr|0,fg|0,fb|0);
     for(let row=minY;row<maxY;row++) {
@@ -313,7 +315,7 @@ export class SoftwareRenderer {
         for(;i<last;i++,z+=dzx) {
           if(depth[i]<z){buf[i]=fill;depth[i]=z}
         }
-      } else if(tex && foliage) {
+      } else if(tex && opaqueMap) {
         let u=u0+offset*dux+dy*duy;
         let v=v0+offset*dvx+dy*dvy;
         const mask=tw-1;

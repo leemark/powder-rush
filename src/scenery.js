@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stuntTrack, ridge } from './mega-park.js';
 import { pipePark } from './pipe-park.js';
 import { clamp, rng, APRON, rampHeight, railHeight } from './course.js';
 import { Geo, tint, paint } from './geometry.js';
@@ -30,7 +31,7 @@ export function finishSign() {
 }
 
 function piste(g,c,from) {
-  const lanes = [-100,-60,-44,-32,-27,-22,-20,-19,-18,-17,-16,-15,-14,-13,-11,-8,-5,-2,1,4,7,10,12,13,14,15,16,17,18,19,20,22,27,32,44,60,100];
+  const lanes = c.megaPark?[-32,-27,-22,-20,-18,-17,-16,-15,-14,-13,-10,-5,0,5,10,13,14,15,16,17,18,20,22,27,32]:[-100,-60,-44,-32,-27,-22,-20,-19,-18,-17,-16,-15,-14,-13,-11,-8,-5,-2,1,4,7,10,12,13,14,15,16,17,18,19,20,22,27,32,44,60,100];
   let prev;
   for(let s=from;s<=from+SECTION;s+=2) {
     const row = lanes.map(x=>{
@@ -38,12 +39,13 @@ function piste(g,c,from) {
       const mound = clamp((side-19)/8,0,1);
       const rim = clamp((side-12)/6,0,1);
       const light = .052*Math.sin(x*.25+s*.09) + .04*Math.sin(x*.47-s*.26) + .036*Math.cos(s*.33+x*.06);
-      const extra = mound*(Math.sin(x*.33+s*.071)*.86 + .54*Math.cos(x*.36-s*.193));
+      const extra = c.megaPark?0:mound*(Math.sin(x*.33+s*.071)*.86 + .54*Math.cos(x*.36-s*.193));
       let shadow = .19 + light*1.47 + rim * (x>0?.53:.06) + mound * .17;
       if (c.index === 1) shadow += rim*(x<0?.54:-.4);
       const color = tint(c.snow,c.shade,clamp(shadow,0,1));
       return [ground(c,x,s,extra),color,[x/16,s/16]];
     });
+    if(c.megaPark && c.inGap(s-1))prev=null;
     for(let i=1;prev && i<lanes.length;i++) {
       for(const vertex of [prev[i-1],prev[i],row[i],row[i],row[i-1],prev[i-1]]) g.vertex(...vertex);
     }
@@ -143,7 +145,7 @@ function marker(g,at,x,s,w,len,col) {
 
 function kicker(g,c,o,terrain) {
   const {x,s,w,len,mega} = o, start=s-len;
-  const lipColor=o.xl?'#6521d1':mega?c.flags:c.second;
+  const lipColor=o.gap?'#ff2861':o.xl?'#6521d1':mega?c.flags:c.second;
   const p=(i,j,k=0)=>point(c,i,j,rampHeight(o,j)+k);
   // A thick edge of painted ice and a pair of bright takeoff boards.
   for(let i=0;i<12;i++){
@@ -274,7 +276,10 @@ export function buildSection(c,idx,materials) {
   const root=new THREE.Group();
   const g=new Geo(), terrain=new Geo(), signs=new Geo();
   piste(terrain,c,from);
-  for(const side of [-1,1]) {
+  const cliffs=c.megaPark?new Geo():null;
+  if(cliffs){
+    ridge(g,cliffs,c,from,SECTION,rngLocal,pine,boulder,pennant,stripe);
+  }else for(const side of [-1,1]) {
     for(let i=0;i<(c.index===3?5:13);i++) {
       const s=from+(i+rngLocal())*SECTION/13;
       const x=side*(19.8+rngLocal()*9.8);
@@ -303,9 +308,10 @@ export function buildSection(c,idx,materials) {
       }
     }
   }
-  if(c.index!==3 && idx>=0 && (idx===0 || idx%5===0) && from<c.length-130) gondolas(g,c,from+73);
+  if(!c.megaPark && c.index!==3 && idx>=0 && (idx===0 || idx%5===0) && from<c.length-130) gondolas(g,c,from+73);
   for(const o of c.objects) {
     if(o.s<from || o.s>=from+SECTION) continue;
+    if(o.type==='stunt') stuntTrack(g,terrain,o);
     if(o.type==='ramp') kicker(g,c,o,terrain);
     if(o.type==='rail') rail(g,c,o);
     if(o.type==='boost') boost(g,c,o);
@@ -327,5 +333,7 @@ export function buildSection(c,idx,materials) {
   g.forest?.mesh(materials.pines,root);
   g.details?.mesh(materials.details,root);
   if(signs.p.length) signs.mesh(materials.sign,root);
+  // Reject rock hidden by the slope before sampling its texture.
+  if(cliffs?.p.length)cliffs.mesh(materials.cliff,root);
   return root;
 }

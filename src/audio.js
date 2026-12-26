@@ -110,6 +110,11 @@ export class Sound {
   play(name,info) {
     switch(name) {
       case 'ui': this.beep(590,850,.09,.096,0,'triangle');break;
+      case 'rewind': this.swish(6200,190,.4,.27);this.beep(1300,130,.35,.08,0,'triangle');break;
+      case 'banked': this.beep(530,1740,.22,.083);this.beep(950,2020,.24,.063,.081);break;
+      case 'bankLost': this.beep(280,92,.27,.077,0,'triangle');break;
+      case 'stunt': this.swish(170,4100,.56,.31);break;
+      case 'stuntCharge': this.beep(340,info.sweet?1480:740,.23,.078);break;
       case 'go': this.swish(250,4900,.42,.29);this.beep(127,560,.32,.13,0,'triangle');break;
       case 'pump': this.swish(170,1400,.38,.23);this.beep(112,250,.24,.086,0,'triangle');break;
       case 'transfer':

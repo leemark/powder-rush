@@ -46,7 +46,9 @@ try {
       const times=[];
       let triangles=0;
       await mountain.prepare(c);
-      for(let frame=-12;frame<(hops?360:139);frame++){
+      // Include a full loop, canyon flight and corkscrew in the sample.
+      const frames=hops||c.megaPark?360:139;
+      for(let frame=-12;frame<frames;frame++){
         for(let sub=0;sub<8;sub++) {
           if(r.pipe) {
             keys.left=r.pipe.direction<0;

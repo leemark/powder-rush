@@ -1,3 +1,5 @@
+import { megaFeatures, MEGA_GRADE } from './mega.js';
+
 // Distances are metres along the fall line. x is measured from the centre
 // of the piste, so the skier's left and right always follow its bends.
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -96,6 +98,13 @@ export const trails = [
     tree:'#192c68', rock:'#3f528c', flags:'#ff3066', second:'#993eff',
     sky:'#3650bf', rail:'#4b4dcb', sun:'#ffe0bd',
     colors:['#963cff','#00cbcf','#ff6729','#0088ff','#ff266a']
+  },
+  {
+    name:'Mega Park', id:'mega-park', level:'Stunts', icon:'loop', megaPark:true,
+    seed:76476, speed:28.8, length:2290, medals:[195000,405000,680000],
+    snow:'#fffbff', shade:'#95b7ed', shadeDeep:'#535ea4', fog:'#d3c4e4',
+    tree:'#284675', rock:'#394977', flags:'#fc3067', second:'#0b9add',
+    sky:'#3167aa', rail:'#16357e', sun:'#ffdebd', lines:[]
   }
 ];
 
@@ -138,18 +147,22 @@ export function makeCourse(index = 0) {
   const add = (type, x, s, props) => objects.push({ type, x, s, ...props });
   const rand = rng(trail.seed);
   const half = 18;
-  const center = s => {
+  const center = trail.megaPark?()=>0:s=>{
     const bend = index===3 ? .73 : 1 + index * 0.24;
     return (14 * Math.sin(s * .0104) - 9.5 * Math.sin(s * .016 + .3) +
       7.1 * Math.sin(s * .025 - .6)) * bend;
   };
-  const slope = s => -.218 * s + 2.9 * Math.cos(s / 47) +
+  const slope = trail.megaPark?s=>MEGA_GRADE*s:s=>-.218 * s + 2.9 * Math.cos(s / 47) +
     1.1 * Math.sin((s - 20) / 19) + (index===3?.85:index) * 1.12 * Math.sin(s / 31);
+  const park=trail.megaPark?megaFeatures(add,objects):null;
   const bank = (x, s) => {
     const t = Math.max(0, Math.abs(x) - 13.5);
-    const rim = 1 + .23 * Math.sin(.017 * s);
+    if(!t)return 0;
+    let rim = 1 + .23 * Math.sin(.017 * s);
+    if(park)for(const g of park.gaps)rim*=ease(clamp(Math.max(g.s-s,s-g.end)/18,0,1));
     if (t < 5) return t * t * .132 * rim;
-    return 3.3 * rim + (t - 5) * (.036 + .095 * Math.sin(s * .034 + Math.sign(x) * .9));
+    const extra=(t-5)*(.036+.095*Math.sin(s*.034+Math.sign(x)*.9));
+    return 3.3*rim+extra*(park?rim:1);
   };
   const floor = (x,s) => slope(s) + bank(x,s);
 
@@ -184,7 +197,7 @@ export function makeCourse(index = 0) {
       for (let n = 0; n < 4; n++) add('bolt', x + offset * n / 3, s - lead - n * 6, { h: 1.15 });
     }
   }
-  for (let s = 115; s < trail.length - 80; s += 112) {
+  if(!park)for (let s = 115; s < trail.length - 80; s += 112) {
     const side = rand() > .5 ? 1 : -1;
     for (let n = 0; n < 5; n++) {
       const x = side * (14 + n * .7), z = s + n * 5;
@@ -194,7 +207,7 @@ export function makeCourse(index = 0) {
   add('finish', 0, trail.length, {});
   objects.sort((a, b) => a.s - b.s);
   objects.forEach((o,i) => o.key = i);
-  return { ...trail, index, half, center, slope, floor, bank, objects };
+  return { ...trail, ...park, index, half, center, slope, floor, bank, objects };
 }
 
 // The same beveled cross section drives both the collision surface and mesh.

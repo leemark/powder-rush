@@ -58,7 +58,7 @@ export function comboParts(a,live=false) {
   if(a.entry && !a.transfer?.rail)parts.push(...a.entry.parts);
   parts.push(...a.grabs,...a.tricks.map(t=>t.name));
   if (live && a.special) parts.push(a.special.name);
-  if(!parts.length && !a.approach)parts.push(({pipe:'Wall air',rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]);
+  if(!parts.length && !a.approach)parts.push(({canyon:'Canyon jump',stunt:'Kick out',pipe:'Wall air',rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]||'Air');
   return parts;
 }
 // Keep the main rotation visible on the short in-run label. The replay
@@ -68,7 +68,7 @@ export function summary(parts) {
   for(let i=0;i<parts.length;) {
     const name=parts[i];
     let count=1;
-    while(parts[i+count]===name)count++;
+    while(i+count<parts.length && parts[i+count]===name)count++;
     names.push((count===1?'':count+'× ')+name);
     i+=count;
   }

@@ -74,6 +74,7 @@ export class Collectibles {
         const m=this.hoops[ring++];
         m.position.set(...point(c,o.x,o.s,o.h));
         m.visible=true;
+        m.scale.setScalar(o.radius/2.85);
         m.rotation.set(-.18,-Math.atan((c.center(o.s+2)-c.center(o.s-2))*.25), r.time*.83,'YXZ');
       }
     }
@@ -262,7 +263,7 @@ export class TipTrails {
   }
   update(rider,r,dt,reduced) {
     const a=r.air;
-    const active=a && (a.special || a.spin.duration || a.flip.duration || a.boosted);
+    const active=r.rail?.stunt || a && (a.special || a.spin.duration || a.flip.duration || a.boosted);
     if (reduced || !active && !r.rush) { this.reset(); return; }
     this.clock+=dt;
     rider.deck.updateWorldMatrix(true,false);

@@ -26,7 +26,7 @@ export class Highlights {
     this.remaining=0;
   }
   event(name,e) {
-    if(name==='jump') {
+    if(name==='jump'||name==='stunt') {
       this.flight=this.start;
       this.start=[];
       this.remaining=0;
@@ -44,7 +44,7 @@ export class Highlights {
   record(r) {
     if (r.crash || (r.finished && !this.remaining))return;
     const frame=sample(r);
-    if((r.air || r.rail?.bridge) && this.flight) {
+    if((r.air || r.rail?.bridge || r.rail?.stunt) && this.flight) {
       this.flight.push(frame);
     } else {
       this.flight=null;
@@ -69,7 +69,7 @@ export class Replay {
   constructor(mountain,clip,best,exit) {
     this.mountain=mountain;
     this.clip=clip;
-    this.side=clip.wall?-clip.wall.side:clip.frames[0].x>0?-1:1;
+    this.side=clip.stunt?.hand || (clip.wall?-clip.wall.side:clip.frames[0].x>0?-1:1);
     this.exit=exit;
     this.camera=mountain.settings.lowMotion?1:0;
     this.speed=1;
@@ -83,7 +83,7 @@ export class Replay {
     };
     const t=clip.wall?.transfer;
     const rails=clip.wall?.rail?.rails;
-    $('filmName').textContent=t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+(rails>1?rails+' rails':t.rail?t.rail.name:t.distance+' m'):best?'Best trick':'Last trick';
+    $('filmName').textContent=clip.stunt?clip.stunt.name:clip.gap?clip.gap.name+' · '+clip.gap.width+' m':t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+(rails>1?rails+' rails':t.rail?t.rail.name:t.distance+' m'):best?'Best trick':'Last trick';
     $('filmPoints').textContent='+'+clip.pts.toLocaleString('en-US');
     const parts=$('filmParts');
     parts.textContent=summary(clip.parts).join(' + ');
@@ -117,6 +117,7 @@ export class Replay {
     const frame=this.clip.frames[i];
     const a=frame.air;
     let text=frame.grind?grindParts(frame.grind,true).join(' + ')||'Boardslide':'';
+    if(frame.rail?.stunt)text=frame.rail.name+' · '+Math.floor(frame.grind.distance)+' m'+(text==='Boardslide'?'':' · '+text);
     if(frame.rail?.bridge)text=frame.rail.name+' · '+Math.floor(frame.grind.distance)+' m · '+text;
     if(a) {
       const rotations=rotationName(a,true);
@@ -127,7 +128,7 @@ export class Replay {
     }
     label($('filmMove'),text);
     label($('filmClock'),this.time.toFixed(2)+' s');
-    this.mountain.renderReplay(frame,this.time/this.duration,this.camera,this.side,this.clip.wall?.transfer);
+    this.mountain.renderReplay(frame,this.time/this.duration,this.camera,this.side,this.clip.wall?.transfer,this.clip.stunt);
   }
   view() {
     this.camera=(this.camera+1)%angles.length;

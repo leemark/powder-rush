@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { trackPoint } from './mega.js';
 import { paint } from './geometry.js';
 import { bannerTexture } from './pipe-park.js';
 import { railPoint } from './gap-rails.js';
@@ -50,15 +51,20 @@ export class Mountain {
     if(this.software) this.renderer=new SoftwareRenderer(canvas);
     else this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     this.camera=new THREE.PerspectiveCamera(60,1,.06,265);
+    this.aim=new THREE.Vector3();
     this.scene=new THREE.Scene();
     this.materials={
       banner:new THREE.MeshBasicMaterial({map:bannerTexture(),side:THREE.DoubleSide}),
+      cliff:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),
       static:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),
       piste:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,map:snowSurface()}),
       pines:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,alphaTest:.39}),
       sign:new THREE.MeshBasicMaterial({map:finishSign(),side:THREE.DoubleSide}),
     };
-    this.materials.pines.userData.foliage=true;
+    // Software texture filtering accounts for how much ground each
+    // map covers. A single cliff spans several stands of trees.
+    this.materials.pines.userData.mipScale=1;
+    this.materials.cliff.userData.mipScale=4;
     this.materials.details=this.materials.pines.clone();
     this.ambient=new THREE.HemisphereLight('#fffaf1','#bccaf7',1.9);
     this.key=new THREE.DirectionalLight('#fff2d0',2.2);
@@ -139,19 +145,23 @@ export class Mountain {
         });
       });
     }
+    if(c.megaPark && !this.cliff){
+      this.cliff=texture('cliff').then(map=>{this.materials.cliff.map=map});
+    }
     if(!this.backgrounds.has(c.id))this.backgrounds.set(c.id,texture(c.id));
     try {
-      [this.sky]=await Promise.all([this.backgrounds.get(c.id),this.surfaces,this.details]);
+      [this.sky]=await Promise.all([this.backgrounds.get(c.id),this.surfaces,this.details,c.megaPark?this.cliff:null]);
     } catch(error) {
       // Let the existing Try Again action fetch assets after reconnecting.
       this.backgrounds.delete(c.id);
       this.surfaces=this.details=null;
+      if(c.megaPark)this.cliff=null;
       throw error;
     }
     this.scene.background=this.sky;
     this.scene.fog=new THREE.Fog(c.fog,47,190);
     this.key.color.set(c.sun);
-    const evening=c.id==='sunset'||c.id==='pipe-city';
+    const evening=c.id==='sunset'||c.id==='pipe-city'||c.megaPark;
     this.key.position.set(evening?-6:5,evening?4:7,-2);
     this.back.position.set(evening?3:-4,3,4);
     this.back.color.set(evening?'#f9e6ef':'#d5ecff');
@@ -183,7 +193,11 @@ export class Mountain {
   }
   track(c,s,replay=false) {
     const multi=c.pipes>1;
-    const first=Math.floor((s-(multi?182:replay||c.pipe?156:16))/SECTION);
+    // A stunt mesh lives in the section containing its entrance. Keep
+    // it until its exit is safely behind the chase camera.
+    const active=c.megaPark && c.tracks.find(o=>s>=o.s && s<=o.s+o.len+16);
+    const back=s-(multi?182:replay||c.pipe?156:16);
+    const first=Math.floor((active?Math.min(back,active.s):back)/SECTION);
     const end=Math.floor((s+(replay && !multi?150:182))/SECTION);
     for (const [idx] of this.sections) if (idx<first || idx>end) this.removeSection(idx);
     for (let idx=first;idx<=end;idx++)if(!this.sections.has(idx)){
@@ -215,13 +229,72 @@ export class Mountain {
     const vertical= ease('pitch',pitch,6);
     camera.rotation.set(vertical,-heading-turn*.066+clamp(r.x*.0045,-.07,.07),roll,'YXZ');
     camera.fov=60+Math.max(0,1-this.aspect)*9+motions*(boost*5.25+r.tuck*1.8+jump*1.75);
+    if(c.megaPark)this.parkCamera(r);
     camera.updateProjectionMatrix();
     const sky=this.sky;
     const width=clamp(.89*(this.aspect/1.68),.33,.92);
-    const height=1.99+Math.max(0,1.5-this.aspect)*.19;
+    const height=c.megaPark?.824:1.99+Math.max(0,1.5-this.aspect)*.19;
     sky.repeat.set(width,height);
-    sky.offset.set((1-width)*.5+clamp(heading*.105,-(1-width)*.48,(1-width)*.48),1-height-.131+(vertical+.397)*.63);
+    const pan=c.megaPark?-camera.rotation.y*.14:heading*.105;
+    // The canyon has no floor. Use a taller image and keep the lower
+    // cloud layer in frame even when looking down from a big jump.
+    const bottom=c.megaPark?clamp(.099+(camera.rotation.x+.39)*.36,.002,1-height):
+      1-height-.131+(vertical+.397)*.63;
+    sky.offset.set((1-width)*.5+clamp(pan,-(1-width)*.48,(1-width)*.48),bottom);
     this.placeShadow(r,curve);
+  }
+  parkCamera(r,view=null) {
+    const {camera,aspect}=this;
+    const {s,x,h,rail}=r;
+    if(view===null)camera.position.z+=.46;
+    if(view===null && !this.settings.lowMotion && r.time<2.2) {
+      const open=1-smooth(clamp((r.time-.2)/2,0,1));
+      camera.position.z+=open*3.4;
+      camera.position.y+=open*1.45;
+      camera.rotation.x+=open*.145;
+      camera.fov+=open*9;
+    }
+    if(r.air?.gap && view===null) {
+      const high=smooth(clamp(r.air.t/.85,0,1))*smooth(clamp(h/12,0,1));
+      camera.position.z+=high*3.5;
+      camera.position.y+=high*2.8;
+      camera.rotation.x-=high*.152;
+      camera.fov+=high*5;
+    }
+    if(!rail?.stunt)return;
+    // Hold the horizon still as the rider inverts. Approach the loop
+    // side-on, from outside the track. For spirals ride behind the rail.
+    const g=r.grind;
+    const blend=smooth(clamp(Math.min(g.progress,1-g.progress)/.175,0,1));
+    const {lo,t}=trackPoint(rail,g.distance);
+    const a=rail.path[lo].up,b=rail.path[lo+1].up;
+    const nx=mix(a[0],b[0],t),ny=mix(a[1],b[1],t),nz=mix(a[2],b[2],t);
+    const replay=view!==null;
+    const radius=(replay?.82:1)*Math.max(1,.79/aspect);
+    const y=r.course.slope(s)+h,hand=rail.hand;
+    const swing=replay?(view===0?Math.sin(g.progress*Math.PI*2)*.28:view===2?-.21:.1):0;
+    const angle=rail.loop?1.47+swing:.13+swing;
+    const distance=radius*(rail.loop?7.2:6.6);
+    const side=Math.sin(angle)*hand*distance,back=Math.cos(angle)*distance;
+    // Enforce a minimum clearance measured along the local surface
+    // normal. Otherwise the descending loop can obscure the rider.
+    const clearance=side*nx+.45*ny+back*nz;
+    const lift=rail.loop?2.68-clearance*.81:Math.max(2.53,2.28-clearance);
+    const dx=side+nx*lift,dy=.45+ny*lift,dz=back+nz*lift;
+    const pos=camera.position;
+    // Blend the point we're looking at, too. Interpolating raw yaw
+    // would push the rider out of frame on a narrow display.
+    const aim=replay?this.aim.set(x,y+.79,-s):camera.getWorldDirection(this.aim).multiplyScalar(6.1).add(pos);
+    const roll=camera.rotation.z;
+    pos.x=mix(pos.x,x+dx,blend);
+    pos.y=mix(pos.y,y+dy,blend);
+    pos.z=mix(pos.z,-s+dz,blend);
+    aim.x=mix(aim.x,x+nx*.78,blend);
+    aim.y=mix(aim.y,y+ny*.78+.45,blend);
+    aim.z=mix(aim.z,-s+nz*.78,blend);
+    camera.lookAt(aim);
+    camera.rotateZ(roll*(1-blend));
+    camera.fov=mix(camera.fov,(replay?49:62)+Math.max(0,1-aspect)*9,blend);
   }
   syncRail(r) {
     const rail=r.rail?.bridge?r.rail:r.air?.transfer?.rail;
@@ -307,6 +380,10 @@ export class Mountain {
   placeShadow(r,curve) {
     const {course:c,s}=r;
     const cx=c.center(s)+r.x;
+    if(r.rail?.stunt||c.inGap?.(s)){
+      this.shadow.visible=false;
+      return;
+    }
     if(r.pipe){
       this.shadow.visible=!r.air && !r.rail;
       if(!this.shadow.visible)return;
@@ -353,7 +430,7 @@ export class Mountain {
     Object.assign(this.rider,this.riderState);
     this.filmHidden=this.riderState=null;
   }
-  renderReplay(r,t,angle,side,transfer) {
+  renderReplay(r,t,angle,side,transfer,stunt) {
     const {course:c,s}=r;
     this.track(c,s,true);
     this.syncRail(r);
@@ -364,6 +441,9 @@ export class Mountain {
     this.rider.update(r,2);
     const camera=this.camera;
     let spin=angle===0?(.68+3.22*t)*side:angle===1?1.24*side:.12;
+    // Save the sweep around to the front for the jump out. During
+    // an inversion the track itself determines the safe camera side.
+    if(stunt && angle===0)spin=side*(.36+1.52*t+1.93*smooth(clamp((t-.74)/.26,0,1)));
     if(r.pipe)spin=angle===0?(.28+2.55*t)*side:angle===1?1.45*side:.52*side;
     if(transfer) {
       // The camera needs to be inside the departure wall at takeoff and
@@ -397,11 +477,12 @@ export class Mountain {
     camera.position.set(x+Math.sin(direction)*reach,y+lift,-s+Math.cos(direction)*reach);
     camera.lookAt(x,y-.06,-s);
     camera.fov=angle===2?51:47;
+    if(r.rail?.stunt)this.parkCamera(r,angle);
     camera.updateProjectionMatrix();
     const width=clamp(this.aspect*.42,.26,.87);
-    const h=angle===2?1.85:1.3;
+    const h=c.megaPark?.69:angle===2?1.85:1.3;
     this.sky.repeat.set(width,h);
-    this.sky.offset.set((1-width)*(.5-.43*Math.sin(direction)),1-h-.095);
+    this.sky.offset.set((1-width)*(.5-.43*Math.sin(direction)),c.megaPark?.25:1-h-.095);
     this.renderer.render(this.scene,camera);
   }
   event(r,name,e) {
@@ -419,6 +500,16 @@ export class Mountain {
     if(name==='hoop') fx.spray(r,37,1.69,'gold');
     if(name==='bolt') fx.spray(r,14,.75,'gold');
     if(name==='rush') fx.spray(r,40,1.33,'rush');
+  }
+  scrub(r) {
+    this.cameraState={};
+    this.track(r.course,r.s);
+    this.syncRail(r);
+    this.pose(r,2);
+    this.rider.update(r,2);
+    this.collect.update(r);
+    this.spray.puffs.count=0;
+    this.renderer.render(this.scene,this.camera);
   }
   render(r,dt) {
     this.track(r.course,r.s);

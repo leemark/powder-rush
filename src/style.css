@@ -571,7 +571,8 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 #panel[data-mode="trails"] .choice{min-height:clamp(54px,8.7vh,101px);padding:.56em .95em}
 #panel[data-mode="trails"] .medals{margin:.72em auto}
 #panel[data-mode="trails"] .courses{margin:1.12em 0;gap:.5em}
-#panel[data-mode="trails"] .choice:nth-last-child(-n+2) img{object-position:center 43%}
+#panel[data-mode="trails"] :is(#course4,#course5) img{object-position:center 43%}
+#panel[data-mode="trails"] #course6 img{object-position:center 19%}
 @media(min-width:570px){
   #panel[data-mode="trails"] .courses{grid-template-columns:1fr 1fr;gap:.75em}
   #panel[data-mode="trails"] .choice{min-height:clamp(85px,13.5vh,140px);align-items:flex-end}
@@ -745,3 +746,139 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 #replay #filmParts{overscroll-behavior:contain}
 #replay #filmParts.long{font-size:max(14px,.87em);max-height:4.76em}
 .bestMove b{max-height:5.56em;overflow:auto;scrollbar-width:thin;touch-action:pan-y}
+
+/* Mega Park */
+#quickPipes #quickMega{--fill:#ff4081;--color:white;text-shadow:0 1.5px #8b124b}
+#quickPipes #quickMega:hover{--color:var(--ink);text-shadow:none}
+#quickPipes .slab{gap:.25em;white-space:nowrap}
+#quickPipes svg{width:1.06em}
+[data-trail="6"] .trailmeta i{background:#ff4081;box-shadow:0 0 0 .15em #fff}
+[data-trail="6"] #trailIcon{color:#ff75aa}
+@media(min-aspect-ratio:1/1) and (min-height:551px) {
+  #quickPipes,#trails{width:clamp(366px,31.5vw,608px);max-width:46vw}
+  #quickPipes{font-size:clamp(14px,min(2.54vh,1.46vw),30px)}
+}
+@media(max-width:660px),(max-height:550px) {
+  #quickPipes{font-size:min(3.21vh,1.99vw)}
+  #quickPipes svg{display:none}
+}
+@media(max-aspect-ratio:1/1) {
+  #quickPipes{font-size:min(3.97vw,2.45vh)}
+  #quickPipes svg{display:none}
+}
+@media(min-width:570px) {
+  #panel[data-mode="trails"] .choice{min-height:clamp(57px,10.45vh,122px)}
+  #panel[data-mode="trails"] #course6{grid-column:1/-1;align-items:center}
+  #panel[data-mode="trails"] #course6 svg{align-self:center}
+}
+@media(min-width:570px) and (max-height:550px) {
+  #panel[data-mode="trails"] .choice{min-height:clamp(38px,10.2vh,57px);padding:.36em .83em}
+}
+@media(max-width:569px) {
+  #panel[data-mode="trails"] .choice{min-height:clamp(39px,7.19vh,82px);padding:.37em .73em}
+}
+#hud.mega #pumpCue[data-cue="grinding"]>kbd{background:var(--yellow);box-shadow:0 2px 0 #bc810c}
+#hud.mega #trick strong{max-width:72vw;white-space:normal;text-wrap:balance}
+
+/* The regular score is always safe. The mint chip is the optional bonus. */
+#bank,#bankNote{width:max-content;font:italic 900 clamp(15px,2.62vh,33px)/1 Race,sans-serif;letter-spacing:.015em;
+  display:flex;align-items:center;justify-content:center;gap:.36em;transform:skewX(-7deg);white-space:nowrap;
+  margin-top:.64em;padding:.39em .59em .43em;border-radius:.27em;background:var(--glass);color:#63ffdb;
+  box-shadow:0 2px 0 #071735;text-shadow:none}
+#bank{pointer-events:auto;border:1px solid #50ffffaa;touch-action:manipulation}
+#bank kbd,#rewind kbd{font-size:.7em;border-width:1px;box-shadow:0 1px 0 currentColor;min-width:1.6em;height:1.55em;border-radius:.19em}
+#bank b{color:white;font-weight:900}
+#factor{color:var(--ink);background:#63ffdb;padding:.08em .22em .13em;border-radius:.14em}
+#bank:active,#bank[aria-pressed=true]{background:#116459;border-color:#76ffde}
+#bank[aria-pressed=true] #bankLabel:before{content:"✓ ";font-family:Body,sans-serif}
+#bankNote{font-size:clamp(14px,2.36vh,26px);color:var(--ink);background:#6effd5}
+#bankNote.lost{background:#ff456f;color:white}
+#bankNote.pop{animation:saved .24s ease-out}
+@keyframes saved{from{opacity:0;transform:translateX(-20%) skewX(-7deg)}}
+.bankStats{font:italic 800 1.04em/1.2 Race;text-transform:uppercase;letter-spacing:.018em;margin:0 auto .96em;color:#d9edff}
+.bankStats strong{font-weight:900;color:#62ffdc;font-size:1.1em}
+#rewind{width:auto;display:flex;align-items:center;justify-content:center;font-family:Race,sans-serif;font-weight:700;
+  border-radius:1.1em;gap:.31em;padding:0 .66em}
+#rewind kbd{margin:0 0 .1em .14em}
+#rewind svg{width:.81em}
+#rewindFx{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
+  background:radial-gradient(ellipse at center,#1158f30f 40%,#0e98ff6b 90%,#cafbffb8)}
+#rewindFx span{display:flex;align-items:center;gap:.39em;transform:skew(-9deg);font:italic 900 clamp(20px,4.2vh,46px)/1 Race;
+  letter-spacing:.02em;text-transform:uppercase;color:white;background:var(--glass);padding:.4em .71em .51em;border-radius:.21em;
+  box-shadow:0 3px 0 #53fff3}
+#rewindTime{font-weight:900;color:#53fff3;min-width:2.55em}
+@media(pointer:coarse),(max-width:800px) {
+  #bank kbd,#rewind kbd{display:none}
+  #bank{min-height:35px}
+}
+@media(max-width:720px),(max-height:520px) {
+  #bank,#bankNote{font-size:clamp(11px,min(3.65vw,3.42vh),16px);margin-top:.48em;gap:.29em;padding:.46em}
+  #rewind{padding:0 .46em}
+}
+@media(max-width:540px) {
+  #rewind span{display:none}
+  #rewind{width:2.08em}
+  #rewind svg{width:1.04em}
+  #bank,#bankNote{max-width:36vw}
+  #bank[aria-pressed=true] #bankLabel{font-size:0}
+  #bank[aria-pressed=true] #bankLabel:before{font-size:14px}
+  #hud.mega #trick strong{max-width:90vw}
+}
+
+
+#bank em:empty{display:none}
+@media(orientation:portrait) {
+  .scoreBlock{display:grid;grid-template-columns:max-content max-content;align-items:center;
+    column-gap:.22em;font-size:clamp(26px,8vw,44px)}
+  .scoreBlock .label,#bank,#bankNote{grid-column:1/-1}
+  #bank,#bankNote{font-size:min(3.86vw,2.25vh);min-height:min(35px,5vh);margin-top:min(.71em,1.02vh)}
+  #chain{margin-top:0;position:relative}
+  #chain em{width:100%;height:.17em;position:absolute;top:131%}
+  #distance{left:73%;top:calc(var(--top) + min(13.8vw,67px) + 6px);font-size:clamp(12px,3.4vw,21px);gap:.31em}
+  .progress{width:29vw}
+  #distanceText{font-size:1em}
+  #panel[data-mode=help] h2{font-size:min(9.3vw,5.8vh)}
+}
+@media(max-height:500px) and (orientation:landscape) {
+  #panel[data-mode=pause]{max-height:99dvh;padding:5px}
+  #panel[data-mode=pause] .paper{--pad:14px}
+  #panel[data-mode=pause] h2{font-size:8.15vh}
+  #panel[data-mode=pause] .slab{height:11vh;min-height:31px}
+  #panel[data-mode=pause] .menuButtons{gap:2.49vh}
+  #panel[data-mode=pause] .runInfo{margin:2vh auto 3.5vh}
+  #panel[data-mode=pause] .textBtn{margin-top:2.3vh}
+  #panel[data-mode=pause] #panelBody{font-size:clamp(12px,3.45vh,16px)}
+}
+@media(orientation:landscape) and (pointer:fine) {
+  #hud.mega #tip{top:auto;bottom:calc(var(--top) + clamp(54px,9.5vh,105px));left:auto;right:var(--edge);
+    transform:none;font-size:clamp(14px,min(2.66vh,1.76vw),30px);max-width:38vw;white-space:normal}
+}
+@media(orientation:portrait) {
+  #hud.mega #tip{top:34%}
+}
+/* Fit a complete run, including a long combo and its bank, on a laptop. */
+@media(max-height:1080px) {
+  #panel[data-mode=results]{padding:9px;max-height:98dvh}
+  #panel[data-mode=results] .paper{--pad:clamp(17px,3vh,26px)}
+  #panel[data-mode=results] #panelBody{font-size:clamp(13px,2.13vh,16px)}
+  #panel[data-mode=results] .runInfo{margin:.61em auto .83em}
+  #panel[data-mode=results] .bigScore{font-size:min(16vw,9.41vh)}
+  #panel[data-mode=results] .medals{margin:.75em auto}
+  #panel[data-mode=results] .stats{margin:.9em 0;padding:.73em 0}
+  #panel[data-mode=results] .cityStats,#panel[data-mode=results] .bankStats{margin-bottom:.65em}
+  #panel[data-mode=results] .bestMove b{max-height:3.37em}
+  #panel[data-mode=results] .menuButtons{gap:1.9vh}
+  #panel[data-mode=results] .slab{height:6.9vh;min-height:38px}
+  #panel[data-mode=results] .textBtn{margin-top:1em}
+}
+@media(max-height:550px) and (min-aspect-ratio:4/3) {
+  #panel[data-mode=results]{width:min(770px,99vw);padding:5px}
+  #panel[data-mode=results] h2{font-size:clamp(25px,7.66vh,40px)}
+  #panel[data-mode=results] .paper{--pad:15px}
+  #panel[data-mode=results] #panelBody{columns:2;column-gap:3vw;margin-top:1.7vh}
+  #panel[data-mode=results] .menuButtons{break-before:column;gap:3.24vh;padding-top:7.7vh}
+  #panel[data-mode=results] .menuButtons .slab{height:clamp(35px,12.45vh,64px)}
+  #panel[data-mode=results] .runInfo{margin-top:0}
+  #panel[data-mode=results] .stats{font-size:.79em}
+  #panel[data-mode=results] .bestMove{margin:0;break-inside:avoid}
+}

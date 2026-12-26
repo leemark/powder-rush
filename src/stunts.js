@@ -1,0 +1,78 @@
+import { GOLD, trackPoint } from './mega.js';
+import { GRAVITY, clamp, damp } from './course.js';
+import { grindState, updateGrind, transferGrind } from './tricks.js';
+
+export function catchStunt(r,track) {
+  if(r.air)r.land();
+  r.ramp=null;
+  r.rail=track;
+  const g=r.grind=grindState();
+  g.distance=g.progress=0;
+  g.offset=r.x;
+  // A short accelerator at the gate supplies enough energy to crest
+  // the tallest loop. Climbing uses that speed, and descending returns it.
+  g.startSpeed=Math.max(track.loop?36:29,r.speed+3.5);
+  r.vh=r.vx=0;
+  r.h=0;
+  r.s=track.s;
+  r.collected.add(track.key);
+  r.taps.jump=0;
+  r.emit('stunt',track);
+}
+
+export function rideStunt(r,k,dt) {
+  const rail=r.rail,g=r.grind;
+  const drop=r.course.slope(rail.s)-r.course.slope(r.s)-r.h;
+  r.speed=Math.sqrt(Math.max(1,g.startSpeed**2+2*GRAVITY*(drop-.038*g.distance)));
+  const step=Math.min(rail.length-g.distance,r.speed*dt);
+  g.distance+=step;
+  g.progress=g.distance/rail.length;
+  r.score+=step*1.5;
+  const p=trackPoint(rail,g.distance,g.offset);
+  r.vx=(p.x-r.x)/dt;
+  r.vh=(p.h-r.h)/dt;
+  r.s=p.s;
+  r.x=p.x;
+  r.h=p.h;
+  r.turn=damp(r.turn,r.steer*.32,8,dt);
+  if(k.front || r.taps.front)g.outFlip='front';
+  else if(k.flip || r.taps.flip)g.outFlip='flip';
+  updateGrind(r,k,dt);
+  if(r.taps.jump) {
+    const sweet=g.progress>=GOLD;
+    if(!g.pop || sweet&&!g.sweet)r.emit('stuntCharge',{sweet});
+    g.pop=true;
+    g.sweet=sweet;
+    r.taps.jump=0;
+  }
+  if(g.distance<rail.length)return;
+  r.speed=clamp(r.speed*.89,25,31);
+  r.vx=0;
+  r.stats.jumps++;
+  r.launch('stunt',g.sweet?14.2:g.pop?12.2:10.1,true,{sweet:g.sweet,stunt:rail});
+  const a=r.air;
+  transferGrind(a,g);
+  a.entry.stunt=rail;
+  a.entry.sweet=!!g.sweet;
+  a.entry.parts.unshift(rail.name);
+  a.entry.count+=rail.turns;
+  a.entry.points+=Math.round(g.distance*5)+(g.sweet?1150:g.pop?380:0);
+  a.combo=a.entry.count;
+  r.taps[g.outFlip||'flip']=.32;
+}
+
+// The whole width of a cliff lip is a launch pad. Match the minimum
+// departure speed to the longest canyon, including a braked approach.
+// The rest of this flight uses the same gravity and drag as the park.
+export function launchGap(r,o,pop) {
+  if(r.air)r.land();
+  const slope=1.75*o.height/o.len;
+  const exit=r.speed/Math.hypot(1,slope);
+  r.speed=clamp(exit,24.6,28.3);
+  const lift=22+(pop?1.65:0)+clamp((exit-25)*.125,0,.65);
+  r.h=Math.max(r.h,o.height);
+  r.launch('canyon',lift,pop);
+  r.air.gap=o.gap;
+  r.air.rings=0;
+  r.emit('gap',o.gap);
+}

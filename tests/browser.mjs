@@ -38,6 +38,9 @@ async function laptop() {
   await is('home');
   assert.equal(await text('best'),'12,345');
   await key('ArrowLeft');
+  assert.equal(await text('trailName'),'Mega Park');
+  assert.equal(await text('length'),'2.29 km');
+  await key('ArrowLeft');
   assert.equal(await text('trailName'),'Pipe City');
   assert.equal(await text('length'),'20 walls');
   await key('ArrowLeft');
@@ -47,7 +50,7 @@ async function laptop() {
   assert.equal(await text('trailName'),'Big Air');
   assert.equal(await text('best'),'0');
   await click('trailInfo');
-  assert.equal(await page.locator('.choice').count(),6);
+  assert.equal(await page.locator('.choice').count(),7);
   await click('course1');
   await key('Escape');
   assert.equal(await text('trailName'),'Ember Pass');
@@ -117,7 +120,7 @@ async function laptop() {
   await is('home');
   assert.equal(await text('trailName'),'Big Air');
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')));
-  assert.deepEqual(saved.best,[12345,87,25,0,0,0]);
+  assert.deepEqual(saved.best,[12345,87,25,0,0,0,0]);
   assert.equal(saved.quality,'Low');
   await page.close();
   console.log('✓ Laptop controls, old scores, course picker, trick previews, big combo, replay, pause and restart');
@@ -168,13 +171,22 @@ async function halfpipe() {
   await key('r');
   await is('playing');
   await label('distanceText','Endless  ·  Wall 1');
+  // Wait for an actual scored landing. The playing flag can be visible
+  // before the first scored frame, particularly right after a restart.
+  await down('x');
+  await page.waitForFunction(()=>!document.getElementById('bank').hidden &&
+    document.getElementById('stake').textContent.startsWith('+'));
+  await up('x');
   await key('Escape');
+  const pending=Number((await text('stake')).replaceAll(',',''));
+  const earned=Number((await text('score')).replaceAll(',',''));
+  assert.ok(pending>0 && earned>0);
   await click('quit');
   await is('results');
   await label('panelTitle','Endless ride');
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')));
   assert.equal(saved.best[4],0);
-  assert.ok(saved.endlessBest>0);
+  assert.equal(saved.endlessBest,earned+pending);
   await click('otherTrail');
   await is('playing');
   await label('distanceText','Wall 1 / 18');
@@ -182,6 +194,8 @@ async function halfpipe() {
   await click('quit');
   await click('next');
   await click('next');
+  await click('next');
+  await label('trailName','Bluebird Peak');
   await click('play');
   await is('playing');
   assert.equal(await page.locator('#pipeHud').isVisible(),false);
@@ -253,7 +267,7 @@ async function pipeCity() {
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')));
   assert.ok(saved.cityBest>0);
   assert.equal(saved.endlessBest,123456);
-  assert.deepEqual(saved.best,[150,0,0,0,87654,0]);
+  assert.deepEqual(saved.best,[150,0,0,0,87654,0,0]);
   await click('homeResults');
   await click('quickPipe');
   await is('playing');
@@ -425,8 +439,21 @@ async function phone() {
   await page.tap('[data-hold=jump]');
   await page.waitForFunction(()=>document.getElementById('linkCount').textContent==='2 walls');
   assert.equal(await page.locator('#cityRoute').textContent(),'Pipe 1 · 3/5 visited');
+  await page.tap('#pause');
+  await page.tap('#quit');
+  await page.tap('#quickMega');
+  await page.waitForSelector('#railTrack');
+  await page.tap('#bank');
+  assert.equal(await text('bankLabel'),'On landing');
+  const right=await page.locator('#bank').evaluate(b=>b.getBoundingClientRect().right);
+  const left=await page.locator('#distance').evaluate(b=>b.getBoundingClientRect().left);
+  assert.ok(right<left,'touch bank leaves the distance indicator clear');
+  await page.tap('#rewind');
+  await is('rewinding');
+  await is('playing');
+  assert.equal(await page.isVisible('#bank'),false);
   await page.close();
-  console.log('✓ Touch transfer, rail catch, pop, frontflip, jump, wild trick, boost, pause, rotate and resume');
+  console.log('✓ Touch controls, rail transfers, flips, boost, rotation, Mega Park, banking and rewind');
 }
 
 async function firstRide() {
@@ -502,13 +529,21 @@ async function offline() {
   await label('heightLabel','Grind');
   await label('linkCount','1 wall');
   await label('trickName','Sky arch + Backflip');
+  await key('Escape');
+  await click('quit');
+  await click('quickMega');
+  await label('trickName','Sky loop');
+  await key('q');
+  await label('spaceLabel','Jump');
+  await label('tip','Go straight for the loop');
   assert.deepEqual(requests,[]);
   await page.close();
-  console.log('✓ Standalone HTML, no network requests, reduced motion, endless frontflip and automatic rail backflip');
+  console.log('✓ Offline HTML, no network requests, reduced motion, halfpipes, automatic flips and Mega Park rewind');
 }
 
 try {
   await laptop();
+  await megaPark();
   await halfpipe();
   await pipeCity();
   await railTransfer();
@@ -520,4 +555,65 @@ try {
 } finally {
   site.close();
   await browser.close();
+}
+
+async function megaPark() {
+  const page=await browser.newPage({viewport:{width:1366,height:768}});
+  const {key,down,up,click,is,label,text}=details(page);
+  await page.goto(url+'#mega-park');
+  await label('trailName','Mega Park');
+  await key('h');
+  await label('panelTitle','Ride Mega Park');
+  assert.match(await text('panelBody'),/five seconds/);
+  await key('Escape');
+  await key('t');
+  await label('bookPlay','Ride Mega Park');
+  await key('Escape');
+  await click('quickMega');
+  await is('playing');
+  await label('trickName','Sky loop');
+  await down('z');
+  await down('b');
+  await label('cueText','Pop now!');
+  await key('Space');
+  await label('cueText','Gold exit!');
+  await label('spaceLabel','Air boost');
+  await up('z');
+  await up('b');
+  await page.waitForFunction(()=>document.getElementById('stake').textContent.startsWith('+'));
+  const stake=await text('stake');
+  const before=Number((await text('score')).replaceAll(',',''));
+  await key('e');
+  await label('bankNote','Banked '+stake);
+  assert.ok(Number((await text('score')).replaceAll(',',''))>before);
+  await key('q');
+  await is('rewinding');
+  await is('playing');
+  await page.waitForSelector('#railTrack');
+  assert.ok(Number((await text('score')).replaceAll(',',''))<before);
+  await label('bankLabel','Bank on landing');
+  await label('stake','');
+  await key('Escape');
+  assert.equal(await page.locator('#seeLast').count(),0);
+  await key('Escape');
+  await key('e');
+  await label('bankLabel','On landing');
+  await key('v');
+  await label('points','Frontflip ready');
+  await page.waitForSelector('#bankNote');
+  assert.match(await text('bankNote'),/^Banked \+/);
+  await key('y');
+  await is('replay');
+  await label('filmName','Sky loop');
+  assert.match(await text('filmParts'),/Frontflip|Misty/);
+  await key('c');
+  await key('Home');
+  await key('End');
+  await key('Escape');
+  await key('Escape');
+  await click('rewindPaused');
+  await is('playing');
+  await label('spaceLabel','Pop');
+  await page.close();
+  console.log('✓ Mega Park gate, gold exit, bonus, rewind, alternate trick, replay and rewind from pause');
 }

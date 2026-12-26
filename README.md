@@ -1,8 +1,24 @@
 # Powder Rush
 
-[Play in a browser](https://leemark.github.io/powder-rush/) · [Play Pipe City](https://leemark.github.io/powder-rush/#pipe-city) · [Ride the Halfpipe](https://leemark.github.io/powder-rush/#halfpipe) · [Start on Big Air](https://leemark.github.io/powder-rush/#big-air)
+[Play in a browser](https://leemark.github.io/powder-rush/) · [Ride Mega Park](https://leemark.github.io/powder-rush/#mega-park) · [Play Pipe City](https://leemark.github.io/powder-rush/#pipe-city) · [Ride the Halfpipe](https://leemark.github.io/powder-rush/#halfpipe) · [Start on Big Air](https://leemark.github.io/powder-rush/#big-air)
 
-Powder Rush is a downhill snowboarding game with forgiving landings, rails, wall hits and midair tricks. Choose from six trails, including a mellow daytime park, a moonlit halfpipe and five parallel pipes linked by grind rails over a city at sunset. Big Air has 16 oversize jumps down the middle, so you can work on tricks without steering between obstacles.
+Powder Rush is a downhill snowboarding game with forgiving landings, rails, wall hits and midair tricks. Choose from seven trails, including a mellow daytime park, a moonlit halfpipe and five parallel pipes linked by grind rails over a city at sunset. Big Air has 16 oversize jumps down the middle, so you can work on tricks without steering between obstacles.
+
+## Mega Park
+
+[Open Mega Park](https://leemark.github.io/powder-rush/#mega-park) and press **Enter**, or choose the pink **Mega Park** shortcut from the menu. Leave the steering keys alone for the center route. You’ll ride three giant loops and three corkscrew rails, two of which turn you upside down twice. Carve around a gate for a side jump or a grind instead.
+
+- Hold **B + Z** to combine handplants, spins and wild tricks. Hold **V** on a track to leave with a frontflip. Otherwise the board starts a backflip on exit.
+- Watch the bar below the rider. Tap **Space** when the track turns gold for extra airtime and points. An early tap loads a smaller jump. You can still tap again on gold.
+- Four kickers launch you across 76 to 100 metres of open air. Stay centered for all three rings, then tap **Space** after the last ring to fit in another trick.
+
+## Banking and rewind
+
+A successful trick landing adds points to your score and puts an extra bonus up for grabs. Each new trick landing increases the multiplier on the whole bonus, up to **8×**. The green button shows what it’s worth now.
+
+- Press **E** or tap **Bank** on the snow to collect the bonus. In the air or on a rail, the same action schedules it for the next successful landing. Press again before touchdown to cancel.
+- A wipeout or landing without a trick costs the pending bonus. The points already on the scoreboard stay safe. The game banks the bonus at the finish, when you end an endless ride, or when your downhill chain timer runs out.
+- Press **Q** or tap the rewind button to retry the last five seconds. Rewind again to reach up to 15 seconds back in total. Your trick, score, bonus, pickups and replay return to that moment too. **Reduce motion** skips the reverse animation.
 
 ## Pipe City
 
@@ -67,18 +83,20 @@ The height display measures air above the lip. The moving dot marks your positio
 | B or O | Cycle through wild tricks |
 | 1–8 | Do a specific wild trick. Tap several to queue them |
 | T | Open the animated Trick Book |
+| E | Bank the bonus, or queue or cancel a bank on landing |
+| Q | Rewind up to five seconds |
 | Y | Replay the last trick, or the best trick from the results screen |
 | P or Esc | Pause or resume |
 | R | Restart the run |
 | F / M | Toggle full screen / sound |
 
-Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City adds **Grind**. Tap **Charge** on the approach, then choose **Hop** or **Drop** on the rail. Tap for one move or hold to repeat. On downhill trails, release a trick key after landing to use it again on the next jump. On both halfpipe trails, you can hold it across walls or tap it above the blue line to start the move at takeoff.
+Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City adds **Grind**. Tap **Charge** on the approach, then choose **Hop** or **Drop** on the rail. Tap for one move or hold to repeat. In Mega Park and both halfpipe trails you can hold trick keys across landings. On other trails, release a trick key after landing to use it again on the next jump. In the halfpipes you can also tap it above the blue line to start the move at takeoff.
 
 ### Graphics on a laptop
 
 The default graphics setting is **Auto**. It adjusts the render resolution to keep turns responsive. Choose **High** for a sharper picture or **Low** for a smaller rendering workload. **Reduce motion** softens camera movement and particle effects.
 
-Once the menu loads, the game can use idle time to download and decode the selected trail’s snow, trees and scenery. It skips this step if the browser reports Data Saver or a 2G connection. The offline edition includes all six trails in one file.
+Once the menu loads, the game can use idle time to download and decode the selected trail’s snow, trees and scenery. It skips this step if the browser reports Data Saver or a 2G connection. The offline edition includes all seven trails in one file.
 
 ### Tricks
 
@@ -121,13 +139,15 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, endless records, texture loading and offline play.
+The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, Mega Park exits, banking, rewind, endless records, texture loading and offline play.
 
 Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It reports average, median and 95th-percentile frame times and triangle counts on each course, plus a longer run with rail hops. Compare builds on the same machine, with the same renderer. WebGL timings include a pixel readback to wait for the GPU. These figures exclude menus, audio and the browser's frame limiter.
 
 ## How it works
 
-- `src/course.js` defines the six courses and the shared collision surfaces.
+- `src/course.js` defines the seven courses and the shared collision surfaces.
+- `src/mega.js` defines the loop and corkscrew paths by distance traveled. `src/stunts.js` trades speed for height along those paths and launches the board across the gaps. `src/mega-park.js` draws the tracks and mountain faces.
+- `src/rewind.js` keeps the last 15 seconds of simulation state in a circular buffer and restores the replay to the same step.
 - `src/pipe.js` handles wall transitions, pumps, launch energy, airborne transfers and wall streaks. `src/pipe-park.js` uses the same circular profile to draw the halfpipe and streams new sections as you ride.
 - `src/gap-rails.js` defines the crossing profiles and the assisted paths between rails. It resolves grind speed along the 3D tangent and checks the launch arc against the next crest. `src/rail-park.js` draws the steel, support posts and illuminated route from the same curves the board follows.
 - `src/ride.js` runs the fixed 120 Hz simulation. The ramp tangent and approach speed determine launch velocity. Jumps follow gravity at 9.81 m/s², with assisted steering, air boosts and automatic alignment for pipe landings. `src/tricks.js` advances independent spin, flip, grab and special animations.
