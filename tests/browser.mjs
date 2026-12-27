@@ -582,6 +582,7 @@ try {
   await webgl();
   await landings();
   await laptop();
+  await carveLine();
   await megaPark();
   await endlessMega();
   await halfpipe();
@@ -686,6 +687,50 @@ async function clockControls(page) {
   const ready=()=>page.waitForFunction(()=>document.getElementById('app').dataset.state==='playing',
     null,{polling:50});
   return {advance,click,ready};
+}
+
+async function carveLine() {
+  const page=await browser.newPage({viewport:{width:1152,height:648}});
+  const {key,down,up,text}=details(page);
+  const {advance,ready}=await clockControls(page);
+  await page.goto(url+'#bluebird-peak');
+  assert.equal(await text('trailName'),'Bluebird Peak');
+  await key('Enter');
+  await ready();
+  let at=0;
+  const to=async t=>{await advance(t-at);at=t};
+  // Carve a shallow S into the first jump and steer just long enough
+  // in midair to land on the line of the rail on the right.
+  await to(200);await down('ArrowRight');
+  await to(733);await up('ArrowRight');await down('ArrowLeft');
+  await to(1733);await up('ArrowLeft');await down('ArrowRight');
+  await to(2433);await up('ArrowRight');
+  await to(3360);
+  assert.equal(await text('spaceLabel'),'Pop');
+  assert.ok(await page.locator('#spaceLabel').evaluate(el=>el.parentElement.classList.contains('ready')));
+  await key('Space');
+  await to(3560);
+  assert.equal(await text('pickup'),'Perfect pop!');
+  assert.equal(await text('spaceLabel'),'Air boost');
+  await down('b');await down('z');
+  await to(3967);await down('ArrowRight');
+  await to(4200);await up('ArrowRight');
+  await to(5520);
+  assert.equal(await text('landAction'),'Release tricks!');
+  await up('b');await up('z');
+  await to(6060);
+  assert.match(await text('trickInfo'),/Perfect \+25%/);
+  await to(7000);
+  assert.equal(await text('trickName'),'Boardslide');
+  await key('Space');
+  await to(7130);await key('v');await key('z');
+  await to(7950);
+  assert.match(await text('trickName'),/Misty/);
+  await to(8900);
+  assert.ok(!await page.locator('#rushLabel').evaluate(el=>el.hidden));
+  assert.equal(await text('combo'),'×6','the third link is doubled by Rush');
+  await page.close();
+  console.log('✓ Keyboard S-turn, timed pop, diagonal Sport landing, boardslide and Misty');
 }
 
 async function endlessMega() {

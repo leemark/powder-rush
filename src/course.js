@@ -111,6 +111,7 @@ export const trails = [
 // q measures distance along the snow from the centre of the pipe.
 // The mesh, board, contact shadow and tracks share these quarter circles.
 const radius=18, flat=8;
+export const FIXED = 1 / 120;
 export const GRAVITY = 9.81;
 export const PIPE = {
   radius, flat, rim:flat+radius, arc:flat+Math.PI*radius/2,
@@ -166,7 +167,13 @@ export function makeCourse(index=0,{lap=0,tail=null}={}) {
     if(!t)return 0;
     let rim = 1 + .23 * Math.sin(.017 * s);
     if(park)for(const g of park.gaps)rim*=ease(clamp(Math.max(g.s-s,s-g.end)/18,0,1));
-    if (t < 5) return t * t * .132 * rim;
+    // A mellow entry tightens to a vertical tangent at the side hit.
+    // Match the height and slope of the parabola at the join.
+    if(t<=3)return t*t*.132*rim;
+    if(t<5){
+      const u=Math.min(1,(t-3)/1.5);
+      return (1.188*(1+u)+.924*(1-Math.sqrt(1-u*u)))*rim;
+    }
     const extra=(t-5)*(.036+.095*Math.sin(s*.034+Math.sign(x)*.9));
     return 3.3*rim+extra*(park?rim:1);
   };
@@ -192,9 +199,14 @@ export function makeCourse(index=0,{lap=0,tail=null}={}) {
         const len = xl ? 18.5 : mega ? 14.5 : 11;
         add('ramp', x, s, { xl, mega, w, height, len });
         if (mega || i === 0 || (i + j + index) % 4 === 0) {
-          // Center each hoop on the arc of an ordinary, unboosted takeoff.
-          add('hoop', x, s + (xl ? 25 : mega ? 22 : 16) * (trail.speed / 21),
-            { h: xl ? 15.1 : mega ? 9.55 : 6.9, radius: 2.85 });
+          // Place each hoop on the straight chord of a typical jump.
+          // The centre of the piste can bend several metres underneath it.
+          const at=(xl?25:mega?22:16)*trail.speed/21;
+          const run=(xl?3.18:mega?2.46:1.95)*trail.speed;
+          const line=mix(center(s),center(s+run),at/run);
+          const arc=slope(s)+at*(slope(s+1)-slope(s-1))/2-slope(s+at);
+          add('hoop',x+line-center(s+at),s+at,
+            {h:(xl?16.15:mega?10.72:7.63)+arc,radius:2.85});
         }
       }
       if (type === 'R') add('rail', x, s - 6, { len: 18 + rand() * 7, curve: i % 3 === 0 });
@@ -228,15 +240,38 @@ export function makeCourse(index=0,{lap=0,tail=null}={}) {
 
 // The same beveled cross section drives both the collision surface and mesh.
 export const APRON = 1.65;
-export function rampHeight(o, s, x = o.x) {
-  const u = clamp(1 + (s-o.s) / o.len, 0, 1);
-  const edge = clamp((Math.abs(x-o.x) - o.w*.5) / APRON, 0, 1);
-  return o.height * u * (.25 + .75 * u) * (1-edge);
+export function rampHeight(o,s,x=o.x,normal=null) {
+  const u=clamp(1+(s-o.s)/o.len,0,1);
+  const edge=clamp((Math.abs(x-o.x)-o.w*.5)/APRON,0,1);
+  const top=o.height*u*(.25+.75*u), shoulder=1-ease(edge);
+  if(normal){
+    normal.along=o.height*(.25+1.5*u)*shoulder/o.len;
+    normal.across=-Math.sign(x-o.x)*top*6*edge*(1-edge)/APRON;
+  }
+  return top*shoulder;
 }
+// At a junction two shoulders can overlap. Both the flight prediction
+// and the board take the higher one, ignoring tiny steps off the lip.
+export function rampContact(o,s,x,snow) {
+  if(s<o.s-o.len || Math.abs(x-o.x)>o.w*.5+APRON)return 0;
+  const height=rampHeight(o,s,x);
+  return height>snow+(s>=o.s?.2:0)?height:0;
+}
+
 export function railHeight(o, s) {
   if(s<o.s) return 1.06 * clamp(1+(s-o.s)/3.6,0,1);
   return 1.06 + (o.curve ? Math.sin(clamp((s - o.s)/o.len,0,1) * Math.PI) * 1.24 : 0);
 }
+// The live collision and the projected landing clock use exactly the
+// same lead-in, contact band and usable length of each downhill rail.
+export function railContact(o,s,x,h,vh) {
+  const ahead=o.s-s;
+  if(vh>0 || ahead>=3.6 || ahead<=2-o.len || Math.abs(o.x-x)>=1.5)return null;
+  const height=railHeight(o,s);
+  if(h>height+.18 || ahead<=-.68 && h<height-.23)return null;
+  return height;
+}
+
 export function rankFor(course, points) {
   return course.medals.reduce((rank, cutoff) => rank + (points >= cutoff ? 1 : 0), 0);
 }

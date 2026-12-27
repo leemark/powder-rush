@@ -1,3 +1,4 @@
+import { clearEdges } from './board.js';
 import { PIPE, clamp, damp, makeCourse } from './course.js';
 import { Halfpipe } from './pipe.js';
 import { BAY } from './gap-rails.js';
@@ -27,6 +28,7 @@ export function linkLanding(r,a) {
 }
 
 function enterPipes(r,k) {
+  clearEdges(r);
   const c=r.course,p=r.pipe=new Halfpipe(c.city);
   // Invert the same circular cross-section as pipeProfile. A rider who
   // carved wide, or boosted late over the canyon, keeps their contact point.

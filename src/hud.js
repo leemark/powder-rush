@@ -48,7 +48,7 @@ function hint(r,held,touch) {
   if(r.course.index!==0) return '';
   if(r.s<39 && !touch) return key('←') + key('→') + ' Carve  ·  ' + key('Space') + ' Jump';
   if(r.s<39 && touch) return 'Steer with the arrows';
-  if(r.s<56) return 'Ramps launch you automatically';
+  if(r.s<56) return touch?'Tap Pop near the lip for more air':key('Space')+' Pop near the lip for more air';
   if(r.s>92 && r.s<132 && !r.rail) return 'Line up with the rail to slide';
   if(r.s>158 && r.s<195) return touch ? 'Tap Jump anywhere' : key('Space') + ' Jump anywhere';
   if(r.s>250 && r.s<287) return 'Ride up either bank for a wall air';
@@ -172,7 +172,7 @@ export class HUD {
     else if(name==='railPop')this.pickup(e.hop?e.sweet?'Gold hop!':'Rail hop!':e.sweet?'Perfect pop!':'Kick out!',now);
     else if(name==='transfer')this.pickup(e.steps===2?'Double transfer!':e.distance+' m transfer!',now);
     else if(name==='linked' && !e.complete && (!r.flow || this.pickupEnd<=now))this.pickup(e.count+' walls linked!',now);
-    else if(name==='pipePop' && e.perfect)this.pickup('Perfect pop!',now);
+    else if(name==='perfectPop' || name==='pipePop' && e.perfect)this.pickup('Perfect pop!',now);
     else if(name==='bolt')this.pickup('+'+e.pts,now);
     else if(name==='airBoost')this.pickup('Air boost!',now);
     else if(name==='boost')this.pickup('Boost!',now);
@@ -500,8 +500,9 @@ export class HUD {
         this.railButtons[i].textContent=labels[i];
       });
     }
-    const pop=grinding || !!r.pipe;
-    const now=ready || (r.rail?.stunt?r.grind.progress>=GOLD:r.rail?.bridge ? r.grind.progress>=GOLD_START : !a && r.pipe?.sweetSpot && r.pipe.pop!==2);
+    const ramp=r.ramp && !r.course.objects[r.ramp.id].gap;
+    const pop=grinding || !!r.pipe || ramp;
+    const now=ready || ramp && r.ramp.ready && r.ramp.power<1 || (r.rail?.stunt?r.grind.progress>=GOLD:r.rail?.bridge ? r.grind.progress>=GOLD_START : !a && r.pipe?.sweetSpot && r.pipe.pop!==2);
     const space=r.rail?.bridge?r.grind.next && k.grind?'Hop':'Drop':charging?(ready?'Charge':'Ready'):ready?(this.touch?'Boost':'Air boost'):a?'Used':pop?'Pop':'Jump';
     if(this.touch) {
       put(jump,space);

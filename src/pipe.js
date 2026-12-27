@@ -197,8 +197,12 @@ export class Halfpipe {
     r.vx=dir*this.speed*Math.cos(angle);
     r.vh=dir*this.speed*Math.sin(angle);
     r.turn=damp(r.turn,dir*clamp(this.speed/34,.53,.95),9,dt);
-    const squat=this.pop ? .55 : this.pumped ? .34 : .12;
-    this.crouch=damp(this.crouch,squat*(1-.55*Math.abs(angle)/top),12,dt);
+    // The transition pushes hardest at the bottom, where the board is
+    // moving fastest and the wall starts bending the path upward.
+    const load=angle?clamp(this.speed**2/(g*radius*6),0,1):0;
+    const squat=this.pop ? .49 : this.pumped ? .28 : .075;
+    const brace=(squat+.29*load)*(1-.68*Math.abs(angle)/top);
+    this.crouch=damp(this.crouch,brace,12,dt);
     if(this.q*dir<arc || this.ending)return;
 
     // The tangent at the lip is vertical. The assisted return lands on

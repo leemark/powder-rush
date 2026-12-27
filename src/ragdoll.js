@@ -249,7 +249,7 @@ function impact(r,f,i,power,rail=false) {
 // angular impulse. Unfinished flips retain their own direction and spin.
 export function startFall(r,obstacle) {
   const a=r.air, pipe=r.pipe, rail=a?.approach?.rail;
-  const drop=Math.max(0,-r.vh),speed=r.speed;
+  const drop=a?.normal??Math.max(0,-r.vh),speed=r.speed;
   const flip=a?.flip.duration?a.flip.sign:0;
   const twist=a?.spin.duration?a.spin.sign:0;
   const side=Math.sign(obstacle?r.x-obstacle.x:rail?-rail.dir:r.vx||r.turn||a?.spin.sign||1)||1;

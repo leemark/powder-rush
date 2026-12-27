@@ -1,17 +1,19 @@
 import { takeoff, trickScore, trickKeys, specialMap, updateTricks, comboParts, moveName, grindState, updateGrind, transferGrind } from './tricks.js';
 import { catchStunt, rideStunt, launchGap } from './stunts.js';
+import { absorb, bankAir, carve, clearEdges, contact, loadPop, ollie, recover, rideSurface, takeRamp } from './board.js';
+import { fly, startFlight } from './flight.js';
 import { Halfpipe } from './pipe.js';
 import { newRun, linkLanding, advancePark } from './endless.js';
 import { levels, timed, stomp, trickInput, resetApproach, verdict, failed, BONUS } from './landing.js';
 import { startFall, stepFall } from './ragdoll.js';
 import { progress } from './mega.js';
 import { coastToRail } from './gap-rails.js';
-import { clamp, damp, APRON, rampHeight, railHeight, PIPE, GRAVITY } from './course.js';
+import { clamp, damp, rampContact, railHeight, railContact, PIPE, GRAVITY } from './course.js';
 
 const CHAIN_TIME = 5.8;
 export const RUSH_TIME = 6;
 export const BANK_MAX = 8;
-export const FIXED = 1 / 120;
+export { FIXED } from './course.js';
 // The simulation owns no DOM, graphics, audio or timer state. It accepts held
 // inputs and buffered taps, and publishes events exactly once per action.
 export class Ride {
@@ -26,6 +28,7 @@ export class Ride {
     this.speed = this.boardSpeed = 11;
     this.steer = this.tuck = this.brake = this.turn = this.pump = 0;
     this.tour=0;
+    clearEdges(this);
     this.squat=0;
     this.rebound=0;
     this.air = this.grind = this.rail = this.ramp = null;
@@ -113,13 +116,11 @@ export class Ride {
   get timer() { return this.chain / CHAIN_TIME; }
   get multiplier() { return Math.max(1, this.combo) * (this.rush ? 2 : 1); }
   get remainingAir() {
-    // Every pipe landing is on a lip, even while flying above a gap or
-    // skipping a whole pipe. The snow directly below can be 18 m lower.
-    const floor=this.pipe?PIPE.radius:this.air?.surface??this.course.bank(this.x,this.s);
-    const vertical=this.vh-(this.air?.rise||0);
-    // A low rail pop can start below the lip. Use the descending root.
-    const dist=this.pipe?this.h-floor:Math.max(0,this.h-floor);
-    return (vertical+Math.sqrt(Math.max(0,vertical*vertical+2*GRAVITY*dist)))/GRAVITY;
+    if(!this.pipe)return this.h<=0 && this.vh<=0?0:this.air?.remaining??0;
+    // A transfer and a rail approach return to the lip, even when the
+    // snow is far below. A low rail pop can start below that lip.
+    const d=this.h-PIPE.radius;
+    return (this.vh+Math.sqrt(Math.max(0,this.vh*this.vh+2*GRAVITY*d)))/GRAVITY;
   }
   gain(amount) {
     if (this.rush > 0 || this.finished) return;
@@ -158,14 +159,12 @@ export class Ride {
     this.rail = this.grind = this.ramp = null;
     this.air = takeoff(kind,pop);
     resetApproach(this.air);
-    // Downhill height is relative to the changing piste. Carry the actual
-    // vertical speed of the takeoff surface into the world-space arc.
-    if(!this.pipe) {
-      this.air.s=this.s;
-      this.air.gradeSpeed=this.speed*this.gradeAt(this.s);
-    }
     this.air.velocity=impulse;
     this.vh = impulse;
+    if(!this.pipe){
+      this.across=this.along=0;
+      startFlight(this);
+    }
     this.taps.jump = 0;
     this.impact = 0;
     if(railPop)this.emit('railPop',railPop);
@@ -187,7 +186,10 @@ export class Ride {
     const cap=Math.sqrt(Math.max(0,2*GRAVITY*(ceiling-this.h)));
     const before=this.vh;
     this.vh=Math.max(this.vh,Math.min(cap,Math.max(7.35,this.vh+4.25)));
-    if(this.vh>before)resetApproach(a);
+    if(this.vh>before){
+      resetApproach(a);
+      if(!this.pipe)startFlight(this);
+    }
     this.stats.boosts++;
     this.emit('airBoost');
   }
@@ -197,7 +199,7 @@ export class Ride {
     this.stats.grabs+=a.grabs.length;
     this.stats.specials+=a.tricks.length;
   }
-  land() {
+  land(feature=null) {
     const a = this.air;
     const spin = a.spin.count, flip = a.flip.count;
     const n=a.combo;
@@ -208,6 +210,8 @@ export class Ride {
       this.vh=0;
       return;
     }
+    const hit=contact(this,feature);
+    if(!this.pipe)a.normal=hit.normal;
     const result=verdict(this);
     if(failed(result)){
       this.wipeout(result);
@@ -222,7 +226,7 @@ export class Ride {
     this.stats.railTricks+=a.entry?.railMoves??a.entry?.count??0;
     this.stats.tricks+=n;
     this.stats.combo=Math.max(this.stats.combo,n);
-    const clean = Math.abs(this.vx)<4.5 && !a.flip.duration && !a.spin.duration && !a.special;
+    const clean = Math.abs(hit.slip)<.24 && !a.flip.duration && !a.spin.duration && !a.special;
     const style = n>0 && fullName!==this.lastName;
     if(a.entry?.stunt){
       this.stats.rails++;
@@ -252,17 +256,11 @@ export class Ride {
     const base = Math.round(scale *
       (a.t*62 + (wall?wall.bonus:a.pop?140:0) + ringBonus + trickScore(a)) *
       (style?1.28:1-this.stale*.17) * (clean?1.13:1) * (perfect?1+BONUS:1));
-    // Only speed into the surface compresses the legs. A pipe landing
-    // runs along the vertical tangent and carries its speed into the carve.
-    const contact=wall?0:Math.max(0,-this.vh);
-    this.rebound=wall?.18:clamp(contact*.096,.12,1.24);
-    if(!wall && !clean)this.speed*=1-clamp(contact*.006,.018,.12);
-    this.vx*=clean?.82:.66;
+    absorb(this,hit,clean,perfect);
     if(clean && n>0) this.pump=Math.min(3.1,1.2+n*.31);
-    this.impact = wall?.21:clamp(contact*.083,.18,1);
     this.vh = 0;
     this.air = null;
-    this.emit('land', { clean, big: a.t > 1.4, perfect });
+    this.emit('land', { clean, perfect, impact:this.impact, normal:hit.normal });
     if (wall || n || a.pop || a.kind === 'ramp' || a.kind === 'mega' || a.kind === 'xl' || a.hoop) {
       this.award(name, base, { parts, moves:n, style, clean, perfect, wall, plain:!n && (!!this.flow||!!wall||(!a.hoop && !a.pop)), ring: a.hoop, gap:a.gap, rings:a.rings, stunt:a.entry?.stunt, gold:a.entry?.sweet, time: a.t+(a.entry?.airTime||0), pop: a.pop });
       this.gain(scale * (.035 + Math.min(4,n) * .043 + (style ? .04 : 0) + (a.hoop ? .05 : 0)));
@@ -296,6 +294,7 @@ export class Ride {
     const rail=!!this.air?.approach;
     const bonus=this.atStake;
     const fall=startFall(this,obstacle);
+    clearEdges(this);
     this.settleBank('miss');
     if(this.flow){
       this.flow.moves=0;
@@ -367,8 +366,7 @@ export class Ride {
     for(const key of trickKeys)if(!k[key])this.spent[key]=false;
     if(this.air && this.taps.jump)this.airBoost();
     this.pump*=Math.exp(-dt*1.42);
-    this.rebound-= (this.squat*12+this.rebound*8)*dt;
-    this.squat+=this.rebound*dt*11;
+    recover(this,dt);
     // A big pipe air can be longer than the entire Rush timer. A player
     // who takes off in Rush locks in double points all the way to landing.
     const locked=(this.pipe || this.parkStats) && (this.air||this.rail) && this.rush>0;
@@ -382,11 +380,11 @@ export class Ride {
       }
     }
     const raw = this.crash ? 0 : Number(!!k.right) - Number(!!k.left);
-    const direction = this.bankLock > 0 ? -Math.sign(this.x) * .78 : raw;
+    const direction = this.bankLock > 0 ? -Math.sign(this.x) : raw;
     this.steer = damp(this.steer, direction, 16, dt);
     this.tuck = damp(this.tuck, k.up && !this.crash ? 1 : 0, 10, dt);
     this.brake = damp(this.brake, k.down && !this.crash ? 1 : 0, 10, dt);
-    if(!this.fall)this.advanceSpeed(k,dt);
+    if(!this.fall)this.advanceSpeed(k,dt,direction);
     const start=this.flow?progress(this):0;
     const prevS=this.s, prevX=c.center(this.s)+this.x, prevY=c.slope(this.s)+this.h;
     if(this.fall)stepFall(this,dt);
@@ -394,10 +392,11 @@ export class Ride {
     else {
       if(this.air?.approach)coastToRail(this,this.air.approach,dt);
       else if(this.rail?.bridge)this.s=Math.min(this.rail.s+this.rail.len,this.s+this.speed*dt);
+      else if(this.air && !this.pipe)fly(this,direction,dt);
       else this.s+=this.speed*dt;
       this.score += (this.s-prevS)*1.5;
       if(this.pipe)this.pipe.step(this,k,dt);
-      else this.park(k,dt,prevS,direction,raw);
+      else this.park(k,dt,prevS);
     }
     // Measure actual board travel, including carving, grade and vertical
     // speed. Brief smoothing removes single-step noise at the lip.
@@ -415,28 +414,20 @@ export class Ride {
       this.emit('finish');
     }
   }
-  advanceSpeed(k,dt) {
+  advanceSpeed(k,dt,direction) {
     // The gap-rail and approach solvers supply their own speed.
     if(this.rail?.bridge || this.rail?.stunt || this.air?.approach)return;
     const c=this.course;
     if(this.pipe && !(this.flow&&this.pipe.ending)){
       const aim=(c.city?.speed??c.speed)+this.tuck*2.5-this.brake*4+(this.rush?2:0);
       this.speed=damp(this.speed,aim,this.air?.24:1.3,dt);
-    } else if(this.air) {
-      // Flight retains takeoff speed with a little aerodynamic drag.
-      this.speed/=1+dt*.00046*this.speed;
-    } else {
-      // The automatic run-in keeps laptop controls simple. Steeper grades
-      // and tucking add speed. Cutting a hard edge or skidding scrubs it.
-      const grade=-this.gradeAt(this.s);
-      const carve=this.turn*this.turn*(1.5+this.speed*.05);
-      const aim=c.speed+this.tuck*4-this.brake*10+(this.rush?6:this.boost?5:0)+
-        (grade-.218)*21+this.pump-carve;
-      const response=this.rush||this.boost||k.down?3.3:1.18;
-      this.speed+=clamp((aim-this.speed)*response,-18,12)*dt;
-    }
+    } else if(this.air)return;
+    else if(this.rail || this.pipe) {
+      const aim=c.speed+this.tuck*4-this.brake*10+(this.rush?6:this.boost?5:0)+this.pump;
+      this.speed+=clamp((aim-this.speed)*(this.rush||this.boost||k.down?3.3:1.18),-18,12)*dt;
+    } else carve(this,direction,dt);
   }
-  park(k,dt,prevS,direction,raw) {
+  park(k,dt,prevS) {
     const c=this.course;
     if (this.rail) {
       this.x = damp(this.x, this.rail.x, 23, dt);
@@ -444,33 +435,17 @@ export class Ride {
       this.h = Math.min(this.h + 17*dt, railHeight(this.rail, this.s));
       updateGrind(this,k,dt);
       if (this.taps.jump || this.s > this.rail.s + this.rail.len) this.exitRail(!!this.taps.jump);
-    } else {
-      if(this.air) {
-        // Keep lateral momentum. Small corrections in flight are assisted
-        // so a player can still line up a landing with the arrow keys.
-        const rate=direction?1.46:.32;
-        this.vx=damp(this.vx,direction*8.3,rate,dt);
-      } else {
-        const strafe=clamp(this.speed*.58,7.5,13.4)*(1-.24*this.brake);
-        // A released steering key lets the gate guide the board. Apply
-        // the same acceleration limit as a carve, including at the edge
-        // of the assist zone so it never teleports a rider sideways.
-        const guide=c.megaPark && !direction && Math.abs(this.x)<7 &&
-          c.tracks.some(track=>track.s>=prevS && track.s-this.s<23);
-        const aim=guide?clamp(-this.x*6.5,-strafe,strafe):direction*strafe;
-        const grip=guide?12:raw?8.8:7.6;
-        const accel=clamp((aim-this.vx)*grip,-46,46);
-        this.vx+=accel*dt;
-      }
+    } else if(!this.air) {
       this.x = clamp(this.x + this.vx * dt, -c.half, c.half);
     }
-    const edge=clamp(this.vx/13,-1,1);
-    this.turn=damp(this.turn,this.air?edge:edge*.68+this.steer*.32,10,dt);
+    const turn=clamp(this.vx/13,-1,1);
+    this.turn=damp(this.turn,this.air?turn:.73*turn+.27*this.edge,12,dt);
 
     // Test only the nearby, longitudinally sorted features.
     const objects = c.objects;
     while (objects[this.first]?.s < this.s - 32) this.first++;
-    let ramp = null, ground = c.bank(this.x,this.s), railTarget=0;
+    const snow=c.bank(this.x,this.s);
+    let ramp=null, ground=snow;
     for (let i = this.first; i < objects.length; i++) {
       const o = objects[i];
       const ds = o.s - this.s, dx = Math.abs(o.x - this.x);
@@ -481,39 +456,22 @@ export class Ride {
           catchStunt(this,o);
           return;
         }
-      } else if(o.gap && o.type==='ramp' && ds<=0 && prevS<=o.s) {
+      } else if(o.gap && o.type==='ramp' && ds<=0 && prevS<=o.s && this.air?.gap!==o.gap) {
         launchGap(this,o,this.ramp?.pop || this.taps.jump>0);
         if(this.fall)return;
         ramp=null;
-      } else if (o.type === 'ramp' && !this.rail && dx <= o.w / 2 + APRON && ds <= o.len && prevS <= o.s) {
-        ramp = o;
-        const height = rampHeight(o,this.s,this.x);
-        if (ds <= 0 && height>(c.city?ground+.2:.2) && (!this.air || this.h <= height + .16)) {
-          if (this.air) this.land();
-          if(this.crash)return;
-          this.h = height;
-          const pop = this.ramp?.pop || this.taps.jump > 0;
-          // The derivative of rampHeight at the lip is 1.75 h / length.
-          // Redirect the approach speed along that tangent. The rider
-          // extends their legs at takeoff, with extra spring on XL ramps.
-          const tangent=1.75*height/o.len;
-          const spring=(o.xl?3.4:o.mega?1.28:1.06)+(pop?1.38:0);
-          this.speed/=Math.hypot(1,tangent);
-          const lift=this.speed*tangent+spring;
-          this.launch(o.xl ? 'xl' : o.mega ? 'mega' : 'ramp',lift,pop);
-          ramp = null;
-        } else if(ds>0) {
-          ground = Math.max(ground, height);
+      } else if (o.type==='ramp' && !this.rail && prevS<=o.s) {
+        const height=rampContact(o,this.s,this.x,snow);
+        if(height>ground) {
+          ground=height;
+          ramp=o;
         }
-      } else if (o.type === 'rail' && !this.rail && this.vh<=0 && dx < 1.5 && ds < 3.6 && ds > -o.len + 2) {
-        const height=railHeight(o,this.s);
-        if(ds<=-.68 && (!this.air || this.h<height-.23))continue;
-        if(this.h>height+.18){
-          railTarget=height+.18;
-          continue;
-        }
-        if (this.air) this.land();
+      } else if (o.type === 'rail' && !this.rail) {
+        const height=railContact(o,this.s,this.x,this.h,this.vh);
+        if(height===null)continue;
+        if (this.air) this.land(o);
         if(this.crash)return;
+        clearEdges(this);
         this.rail = o;
         this.grind = grindState();
         this.ramp = null;
@@ -533,29 +491,21 @@ export class Ride {
         return;
       }
     }
+    // Resolve once, after checking every ramp that shares this lip.
+    if(ramp && ramp.s<=this.s && !this.rail) {
+      if(!this.air || this.h<=ground) {
+        if(this.air)this.land(ramp);
+        if(this.crash)return;
+        takeRamp(this,ramp,ground);
+      }
+      ground=snow;
+      ramp=null;
+    }
     if (this.air) {
-      const a=this.air;
-      if(a.s!==this.s) {
-        const vy=this.vh+a.gradeSpeed;
-        this.h+=vy*dt-.5*GRAVITY*dt*dt+c.slope(a.s)-c.slope(this.s);
-        a.s=this.s;
-        a.gradeSpeed=this.speed*this.gradeAt(this.s);
-        this.vh=vy-GRAVITY*dt-a.gradeSpeed;
-      }
-      // Reuse the collision height, including ramps and rails, for the
-      // landing countdown. Chill keeps the original trick assist.
-      if(timed(this)){
-        const surface=Math.max(ground,railTarget);
-        // On descent, close the gap at the board's speed relative to
-        // rising snow. Crossing the side of a rail is a step, not a slope.
-        const rise=(surface-(a.surface??surface))/dt;
-        a.rise=rise>0 && rise<12?rise*clamp(-this.vh/2,0,1):0;
-        a.surface=surface;
-      }
       updateTricks(this,k,dt);
       if (this.h <= ground) {
         this.h = ground;
-        this.land();
+        this.land(ramp);
         if(this.fall)return;
       }
     }
@@ -573,20 +523,13 @@ export class Ride {
       if (this.h > ground + .28) {
         this.launch('bank', 3.7);
       } else {
-        this.h = ground;
+        rideSurface(this,ground,ramp);
         if (ramp) {
-          if (this.ramp?.id !== ramp.key) this.ramp = { id: ramp.key, pop: false };
-          if (this.taps.jump) this.ramp.pop = true;
-          this.taps.jump = 0;
+          loadPop(this,ramp);
         } else {
           this.ramp = null;
-          if (Math.abs(this.x) >= c.half - .05) {
-            this.vx = -Math.sign(this.x) * 10.8;
-            this.bankLock = .77;
-            this.launch('bank', 7.45);
-          } else if (this.taps.jump) {
-            this.launch('ollie', 6.1);
-          }
+          if(!this.bankLock && this.x*this.vx>0 && Math.abs(this.x)>=c.half-.012)bankAir(this);
+          else if (this.taps.jump)ollie(this);
         }
       }
     }

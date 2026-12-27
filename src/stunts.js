@@ -1,3 +1,4 @@
+import { clearEdges, rideSurface } from './board.js';
 import { GOLD, trackPoint } from './mega.js';
 import { GRAVITY, clamp, damp } from './course.js';
 import { grindState, updateGrind, transferGrind } from './tricks.js';
@@ -5,6 +6,7 @@ import { grindState, updateGrind, transferGrind } from './tricks.js';
 export function catchStunt(r,track) {
   if(r.air)r.land();
   if(r.crash)return;
+  clearEdges(r);
   r.ramp=null;
   r.rail=track;
   const g=r.grind=grindState();
@@ -75,8 +77,8 @@ export function launchGap(r,o,pop) {
     if(r.crash)return;
     r.s=s;
   }
-  const slope=1.75*o.height/o.len;
-  const exit=r.speed/Math.hypot(1,slope);
+  if(r.ramp)rideSurface(r,o.height,o);
+  const exit=r.speed;
   r.speed=clamp(exit,24.6,28.3);
   const lift=22+(pop?1.65:0)+clamp((exit-25)*.125,0,.65);
   r.h=Math.max(r.h,o.height);

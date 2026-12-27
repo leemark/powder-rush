@@ -390,7 +390,7 @@ export class Mountain {
     const d=4.87+jump*.48+Math.max(0,(1.2-this.aspect))*1.4;
     const pitch = -.398 + ((c.slope(s+9)-c.slope(s-7))/16+.218)*.5 - .025*jump;
     const roll = ease('roll',.05*turn*motions,6);
-    const camY=c.slope(s) + 4.46 + ease('y',r.h*.885+Math.max(0,r.h-6)*.099,22) - .25*boost*motions;
+    const camY=c.slope(s) + 4.46 + ease('y',r.h*.885+Math.max(0,r.h-6)*.099,22) - (.25*boost+.15*(r.squat||0))*motions;
     const cx=c.center(s)+r.x;
     const lead=ease('lead',turn*.53,10);
     camera.position.set(cx-d*Math.sin(heading)-lead,camY,-s+d*Math.cos(heading));
@@ -647,7 +647,7 @@ export class Mountain {
     gradient-=lateral*Math.tan(curve);
     const normal=new THREE.Vector3(-lateral,1,gradient).normalize();
     this.shadow.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);
-    this.shadow.rotateZ(curve+.39-r.turn*.85);
+    this.shadow.rotateZ(curve+.22-(r.yaw??r.turn*.85));
     this.shadow.material.opacity=.42-clamp(gap*.054,0,.39);
     this.shadow.visible=true;
   }
@@ -680,6 +680,11 @@ export class Mountain {
     // Save the sweep around to the front for the jump out. During
     // an inversion the track itself determines the safe camera side.
     if(stunt && angle===0)spin=side*(.36+1.52*t+1.93*smooth(clamp((t-.74)/.26,0,1)));
+    if(stunt && r.rail?.stunt && r.grind.distance<21){
+      // On wide or tall displays the orbit can look through an entry
+      // pylon. Follow the rider between them before swinging to the side.
+      spin=mix(-Math.atan2(r.x,5),spin,smooth(clamp((r.grind.distance-8)/13,0,1)));
+    }
     if(r.pipe)spin=angle===0?(.28+2.55*t)*side:angle===1?1.45*side:.52*side;
     if(transfer) {
       // The camera needs to be inside the departure wall at takeoff and
@@ -742,7 +747,7 @@ export class Mountain {
     }
     if(name==='rail' && r.rail?.bridge)fx.spray(r,43,1.26,'rail');
     if(name==='railPop')fx.spray(r,e.sweet?69:33,1.25,'rail');
-    if(name==='land') fx.spray(r,e.big?89:55,e.big?1.42:1.04);
+    if(name==='land') fx.spray(r,Math.round(14+82*e.impact),.55+.96*e.impact);
     if(name==='jump') fx.spray(r,29,.97);
     if(name==='airBoost') fx.spray(r,68,1.22,'rush');
     if(name==='linked' && !this.settings.lowMotion) fx.spray(r,62,1.92,'gold');

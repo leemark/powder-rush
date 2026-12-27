@@ -33,7 +33,7 @@ export function finishSign() {
 }
 
 function piste(g,c,from) {
-  const lanes = c.megaPark?[-32,-27,-22,-20,-18,-17,-16,-15,-14,-13,-10,-5,0,5,10,13,14,15,16,17,18,20,22,27,32]:[-100,-60,-44,-32,-27,-22,-20,-19,-18,-17,-16,-15,-14,-13,-11,-8,-5,-2,1,4,7,10,12,13,14,15,16,17,18,19,20,22,27,32,44,60,100];
+  const lanes = c.megaPark?[-32,-27,-22,-20,-18,-17.9,-17.6,-17,-16,-15,-14,-13,-10,-5,0,5,10,13,14,15,16,17,17.6,17.9,18,20,22,27,32]:[-100,-60,-44,-32,-27,-22,-20,-19,-18,-17.9,-17.6,-17,-16,-15,-14,-13,-11,-8,-5,-2,1,4,7,10,12,13,14,15,16,17,17.6,17.9,18,19,20,22,27,32,44,60,100];
   let prev;
   for(let s=from;s<=from+SECTION;s+=2) {
     const row = lanes.map(x=>{
@@ -174,6 +174,9 @@ function kicker(g,c,o,terrain) {
   const {x,s,w,len,mega} = o, start=s-len;
   const lipColor=o.gap?'#ff2861':o.xl?'#6521d1':mega?c.flags:c.second;
   const p=(i,j,k=0)=>point(c,i,j,rampHeight(o,j)+k);
+  // Round off the shoulders where riders cut across onto the kicker.
+  const apron=(i,j)=>point(c,i,j,rampHeight(o,j,i)+.043);
+  const steps=[0,.23,.77,1];
   // A thick edge of painted ice and a pair of bright takeoff boards.
   for(let i=0;i<12;i++){
     const a=start+len*i/12, b=start+len*(i+1)/12, l=x-w*.5,r=x+w*.5;
@@ -183,8 +186,12 @@ function kicker(g,c,o,terrain) {
     if(i===11)g.quad(p(l,b-.32,.058),p(r,b-.32,.058),p(r,b,.058),p(l,b,.058),lipColor);
     for(const u of [-1,1]){
       const k=x+u*w*.5;
-      g.quad(p(k,a,.055),p(k,b,.055),point(c,k+u*APRON,b,.005),point(c,k+u*APRON,a,.005),
-        i===11?lipColor:c.shadeDeep);
+      for(let j=1;j<steps.length;j++){
+        const x0=k+u*APRON*steps[j-1],x1=k+u*APRON*steps[j];
+        g.quad(apron(x0,a),apron(x0,b),apron(x1,b),apron(x1,a),
+          i===11?lipColor:j===2?c.shadeDeep:c.shade);
+        if(i===11)g.quad(point(c,x0,s),apron(x0,s),apron(x1,s),point(c,x1,s),c.shadeDeep);
+      }
       g.quad(p(k,a,.064),p(k-u*.27,a,.064),p(k-u*.27,b,.064),p(k,b,.064),lipColor);
       g.quad(p(k-u*.31,a,.065),p(k-u*.43,a,.065),p(k-u*.43,b,.065),p(k-u*.31,b,.065),white);
       if(i===2 || i===6||i===9) {
@@ -195,10 +202,6 @@ function kicker(g,c,o,terrain) {
   const at=(a,b)=>p(a,b,.093);
   for(let i=0;i<(o.xl?4:mega?3:2);i++) marker(g,at,x,s-5.56-2.52*i,w*.4,2.63,tint(lipColor,c.shade,.15));
   for (const side of [-1,1]) pennant(g,c,x+side*(w/2+.28),s-.35,side,lipColor,true);
-  for(const side of [-1,1]){
-    const k=x+side*w*.5;
-    g.tri(point(c,k,s),p(k,s,.055),point(c,k+side*APRON,s),c.shadeDeep);
-  }
   g.quad(p(x-w/2,s,.04),p(x+w/2,s,.04),point(c,x+w/2,s),point(c,x-w/2,s),c.shadeDeep);
 }
 function rail(g,c,o) {

@@ -210,9 +210,10 @@ export class Spray {
   }
   spray(r,amount,force,type='snow') {
     const random=this.seed;
-    const side=Math.sign(-r.vx||1);
+    const pressure=r.pipe?r.turn:r.edge??r.turn;
+    const side=-Math.sign(Math.abs(pressure)>.12?pressure:r.vx||1);
     const cr=r.course, x=cr.center(r.s)+r.x, y=cr.slope(r.s)+r.h, z=-r.s;
-    const angle=r.pipe?.angle||0;
+    const angle=r.pipe?.angle??Math.atan(r.across||0);
     const nx=-Math.sin(angle),ny=Math.cos(angle);
     for(let i=0;i<amount;i++){
       const edge=type==='edge',snow=type==='snow'||edge;
@@ -228,7 +229,7 @@ export class Spray {
         x:x+scatter*.5-r.turn*.48-.1,
         y:y+fy+.09+random()*.16,
         z:z+.32+random()*.43,
-        dx:(scatter*7+(snow?side*Math.abs(r.turn)*3.1:0))*force,
+        dx:(scatter*7+(snow?side*Math.abs(pressure)*3.1:0))*force,
         dy:(.62+random()*(rail?2.62:4.1))*force, dz:-random()*2.6-(snow?r.speed*.12:0),
         rot:random()*6.2,life,left:life,initial,
         color:snow ? tint(cr.snow,cr.shade,random()*.75) : random()>.6?'#fffad0':type==='rush'?'#08edff':'#ffcb00',
@@ -237,14 +238,14 @@ export class Spray {
       if(edge){
         // Close to the board the snow retains downhill momentum.
         // Flick the denser grains out beyond the softer powder mist.
-        const dir=Math.abs(r.turn)>.08?-Math.sign(r.turn):Math.sign(scatter);
+        const dir=Math.abs(pressure)>.08?side:Math.sign(scatter);
         obj.dx+=dir*(.9+random()*3.78)*force;
         obj.dz=-r.speed*(.42+random()*.33);
         obj.dx+=r.vx*.57;
         obj.dy=(.72+random()*(flake?4.9:2.9))*force;
         obj.color=tint('#fbfdff',cr.shade,random()*(flake?.4:.36));
       }
-      if(r.pipe){
+      if(angle){
         // Spray leaves the edge along the wall's normal as the board
         // rolls through vertical, including both sides of a lip landing.
         const lift=obj.y-y, sideways=scatter*.44;
@@ -300,14 +301,16 @@ export class Spray {
     const g=r.course;
     this.drawImpacts(r,camera,lowMotion);
     const contact=!r.air&&!r.rail&&!r.ramp && (!r.fall || !r.fall.stoppedAt && r.fall.centroid.y+r.fall.clearance<.5);
-    const cut=clamp(Math.abs(r.turn)+r.brake*.9+(r.pipe?Math.abs(Math.sin(r.pipe.angle))*.35:0),0,1);
-    const skid=r.fall?Math.min(120,15*r.boardSpeed):(92+cut*130)*clamp(r.speed/11,0,1);
+    const slide=r.skid||0;
+    const cut=r.pipe?clamp(Math.abs(r.turn)+r.brake*.9+Math.abs(Math.sin(r.pipe.angle))*.35,0,1):
+      clamp(Math.abs(r.edge)*.7+slide,0,1);
+    const skid=r.fall?Math.min(120,15*r.boardSpeed):(66+cut*156)*clamp(r.speed/11,0,1);
     this.freq+= dt*(r.rail?67:contact?skid:r.rush?22:0)*(lowMotion?.48:1);
     if(this.freq>1){
       this.spray(r,Math.floor(this.freq),r.rail?.65:.79+cut*.79,r.rail?'rail':r.rush?'rush':'edge');
       this.freq%=1;
     }
-    const half=r.fall?.44:.206+.18*cut;
+    const half=r.fall?.44:r.pipe?.206+.18*cut:.154+.05*cut+.34*slide;
     if (!contact) this.last=null;
     else if (!this.last || this.last.s<r.s-.24) {
       const pair={s:r.s};
@@ -319,8 +322,17 @@ export class Spray {
         };
         pair.a=edge(-half);pair.b=edge(half);
       } else {
-        pair.a=point(g,r.x-half,r.s,r.h+.045);
-        pair.b=point(g,r.x+half,r.s,r.h+.045);
+        // Cut the ribbon perpendicular to the path in world space.
+        // On a skid the tail sweeps wider than the engaged edge.
+        const bend=(g.center(r.s+1)-g.center(r.s-1))*.5;
+        const across=r.vx+bend*r.speed;
+        const inv=1/(Math.hypot(r.speed,across)||1);
+        const edge=offset=>{
+          const s=r.s-offset*across*inv;
+          const x=r.x+offset*r.speed*inv+g.center(r.s)-g.center(s);
+          return point(g,x,s,g.bank(x,s)+.045);
+        };
+        pair.a=edge(-half);pair.b=edge(half);
       }
       if(this.last) {
         this.trails.set([...this.last.a,...this.last.b,...pair.a,...pair.a,...this.last.b,...pair.b],this.pos);

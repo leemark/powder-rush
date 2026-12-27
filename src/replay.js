@@ -8,17 +8,18 @@ import { snapshot } from './rewind.js';
 // rotation later. The retained clips share their immutable samples.
 // No video, audio, keystrokes or persistent storage are involved.
 function sample(r) {
-  const {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air:a}=r;
+  const {course,s,x,h,vh,time,turn,squat,brake,tuck,edge,yaw,skid,along,across,rail,air:a}=r;
   const ramp=r.ramp?{...r.ramp}:null;
   const air=a && {
-    t:a.t,hop:a.approach?.hop,railYaw:a.railYaw,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
+    t:a.t,remaining:a.remaining,line:a.line,landingGrade:a.landingGrade,landingCross:a.landingCross,
+    hop:a.approach?.hop,railYaw:a.railYaw,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
     spin:{...a.spin},flip:{...a.flip},
     special:a.special,specialTime:a.specialTime,specialLength:a.specialLength,
     boosted:a.boosted,transfer:a.transfer,alley:a.alley,combo:a.combo,move:a.move,entryPress:a.entryPress,edge:a.edge
   };
   const grind=r.grind && {...r.grind,moves:[...r.grind.moves],spin:{...r.grind.spin}};
   const pipe=r.pipe && {angle:r.pipe.angle,crouch:r.pipe.crouch,height:r.pipe.height,direction:r.pipe.direction,lane:r.pipe.lane};
-  return {course,first:r.first,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,pipe,
+  return {course,first:r.first,s,x,h,vh,time,turn,squat,brake,tuck,edge,yaw,skid,along,across,rail,air,grind,ramp,pipe,
     preview:r.flow?.next,crash:r.crash,fall:r.fall};
 }
 export class Highlights {

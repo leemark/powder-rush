@@ -46,7 +46,8 @@ const mega=trails.findIndex(c=>c.id==='mega-park');
 const endlessKey=index=>index===mega?'megaBest':index===city?'cityBest':'endlessBest';
 const endlessHash=['#mega-endless','#endless-mega-park','#mega-park-endless'].includes(location.hash);
 let endlessMega=endlessHash || (!location.hash && settings.trail===mega && !!settings.endlessMega);
-let state='home', current=location.hash==='#big-air'?freestyle:location.hash==='#halfpipe'?halfpipe:location.hash==='#pipe-city'?city:endlessMega||location.hash==='#mega-park'?mega:settings.trail;
+const linkedTrail=trails.findIndex(t=>'#'+t.name.toLowerCase().replaceAll(' ','-')===location.hash);
+let state='home',current=endlessMega?mega:linkedTrail<0?settings.trail:linkedTrail;
 const lengthText=c=>c.pipe?c.walls+' walls':c.length.toLocaleString('en-US')+' m';
 const save = () => { try { localStorage.setItem('powder.rush.v1', JSON.stringify(settings)); } catch {} };
 function drawSelection() {
@@ -262,7 +263,7 @@ function how() {
   const park=current===mega;
   const pro=settings.difficulty==='pro';
   const playTricks=pro?'Tap':'Hold';
-  const intro=endlessMega?`${playTricks} ${hasTouch?'Wild + Spin':'B + Z'} in the air. Link tricks over canyons, on rails and across five giant halfpipes.`:park?'Ride straight through the pink gates for giant loops and the blue gates for corkscrews. Steer wide for side jumps and rails.':multi?`Start in pipe 3. Tap ${hasTouch?'Grind':'G'} to catch a rail. On the rail, aim with ← → and tap ${hasTouch?'Hop':'G again'} to flip onto the pink line. Chain up to five rails in one jump.`:pipe?'Pick a wall with an arrow. The board carries you across after each landing. Press the arrow toward the next wall to pump for more height.':'You ride downhill automatically. Steer onto a ramp to take off or jump anywhere.';
+  const intro=endlessMega?`${playTricks} ${hasTouch?'Wild + Spin':'B + Z'} in the air. Link tricks over canyons, on rails and across five giant halfpipes.`:park?'Ride straight through the pink gates for giant loops and the blue gates for corkscrews. Steer wide for side jumps and rails.':multi?`Start in pipe 3. Tap ${hasTouch?'Grind':'G'} to catch a rail. On the rail, aim with ← → and tap ${hasTouch?'Hop':'G again'} to flip onto the pink line. Chain up to five rails in one jump.`:pipe?'Pick a wall with an arrow. The board carries you across after each landing. Press the arrow toward the next wall to pump for more height.':`Carve with the arrows. Ease off to straighten out. Ramps launch you automatically. Tap ${hasTouch?'Pop':'Space'} near the lip for extra air.`;
   const advice=endlessMega?`<p>${icon('loop')}<span><b>Stay centered.</b> The gates lead into loops and corkscrews. ${hasTouch?'Tap Pop':'Press Space'} on gold for a bigger exit.</span></p>
       <p>${icon('city')}<span><b>Chain the rails.</b> Ride straight for the first grind. ${hasTouch?'Tap Hop':'Tap G'} on a rail to flip to the next one. ${hasTouch?'Hold Grind':'Hold G'} to catch more as you cross the pipes.</span></p>
       <p>${icon('pipe')}<span><b>Pick a line.</b> Hold an arrow off the lip to transfer. The last wall sends you into the next lap.</span></p>`:park?`<p>${icon('loop')}<span><b>Time your exit.</b> Tap ${hasTouch?'Pop':'Space'} when the track turns gold for extra air. Hold ${hasTouch?'Nose press':'V'} to exit with a frontflip.</span></p>

@@ -47,37 +47,46 @@ export class Pose {
     const approach=dt>=2?immediate:damp;
     const c=r.course, a=r.air, grind=r.grind, half=r.pipe;
     const heading=Math.atan((c.center(r.s+1)-c.center(r.s-1))/2);
-    const ramp = r.ramp ? c.objects[r.ramp.id] : null;
     const up = (c.slope(r.s+1)-c.slope(r.s-1))*.5;
-    let lip=0;
-    if (ramp) lip=ramp.height*(1.75+1.5*(r.s-ramp.s)/ramp.len)/ramp.len;
-    if(r.rail && !half && !r.rail.stunt)lip=(railHeight(r.rail,r.s+.16)-railHeight(r.rail,r.s-.16))/.32;
+    const lip=r.rail && !half && !r.rail.stunt ?
+      (railHeight(r.rail,r.s+.16)-railHeight(r.rail,r.s-.16))/.32 : r.along||0;
+    // Rotate the terrain normal into the frame of the curving piste.
+    // Set the deck on the snow first, then tip it about its long axis.
+    const cross=a?.landingCross??r.across??0;
+    const along=a?.landingGrade??up+lip;
+    const grade=along*Math.cos(heading);
+    const bank=(cross/Math.cos(heading)-along*Math.sin(heading))/Math.hypot(1,grade);
+    const airborne=a && !half ? ease(clamp((a.remaining??1)/.28,0,1)) : 0;
     const pitch = r.rail?.bridge ? grind.pitch : half ? Math.atan(up)+(a?Math.cos(half.angle)*clamp(r.vh*.013,-.1,.39):0) :
-      a ? clamp(r.vh*.023,-.24,.32) : Math.atan(up+lip);
+      mix(Math.atan(grade),clamp(r.vh*.023,-.24,.32),airborne);
     this.slide = approach(this.slide, r.rail?1:0,19,dt);
-    this.rise = approach(this.rise, a ? 1:0,14,dt);
-    this.tilt = approach(this.tilt, pitch,18,dt);
-    const bankAngle = (c.bank(r.x+.1,r.s)-c.bank(r.x-.1,r.s))*5;
-    this.lean = half ? half.angle-.045*r.turn*Math.cos(half.angle) : approach(this.lean, a ? r.turn*.09 : Math.atan(bankAngle) - r.turn*.215,11,dt);
+    this.rise = approach(this.rise, a ? half?1:airborne:0,14,dt);
+    this.tilt = approach(this.tilt, pitch,22,dt);
+    this.lean = half ? half.angle-.045*r.turn*Math.cos(half.angle) :
+      approach(this.lean,mix(clamp(Math.atan(bank),-.98,.98),r.turn*.09,airborne),22,dt);
     const feel = Math.sin(r.time*5.3);
-    const edge=Math.abs(r.turn);
+    const pressure=half?r.turn:r.edge??r.turn;
+    const edge=Math.abs(pressure);
     const load=(1-this.rise)*(1-this.slide);
-    const carving=r.turn*load;
+    const carving=pressure*load;
     const balance=grind?.yaw?clamp(grind.yaw,-.68,.68):0;
     const pose=specialPose(a||grind);
     const id=pose?.id, u=pose?.weight||0, phase=pose?.theta||0;
     const released = id && id!=='barrel' ? u : 0;
     const grab = (a?.gripPose||grind?.gripPose||0)*(1-released);
     const railPress=grind?.press || (a?.entryPress||0)*Math.exp(-13*(a?.t||0));
-    const press=half ? half.crouch : r.ramp?.pop ? .32 : 0;
+    const press=half ? half.crouch : r.ramp ? (r.ramp.pop?.38:.14)*(r.ramp.ready?.64:1) : 0;
     const airKick=a?Math.max(0,1-(a.t-a.kickTime)*2.8):0;
     const extended = id==='hand'||id==='super'||id==='rocket';
     const squat = Number.isFinite(r.squat) ? r.squat : 0;
     const crouch = clamp(.13+r.tuck*.41+edge*.21 + .42*this.rise + .37*grab +
-      .63*squat + press + Math.abs(railPress)*.22 + airKick*.18 - (extended?.49:.11)*u,0,1);
+      .85*squat + press + Math.abs(railPress)*.22 + airKick*.18 - (extended?.49:.11)*u,0,1);
     const caught=a?.edge||0;
     const rail = this.slide;
-    const yaw = (half?1.78-r.turn*1.29:2.01-r.turn*.97) + .085*Math.sin(r.time*1.6) + r.brake*.78;
+    const nose=r.yaw??r.turn*.72;
+    const stance=.22*(1-Math.min(1,Math.abs(nose)*1.65));
+    const free=2.01-r.turn*.97+.085*Math.sin(r.time*1.6);
+    const yaw=(half?1.78-r.turn*1.29:mix(Math.PI/2+stance-nose,free,this.rise))+r.brake*.78;
     const tilt=half?.angle||0;
     this.root.position.set(c.center(r.s)+r.x-.066*Math.sin(tilt),c.slope(r.s)+r.h+.056*Math.cos(tilt),-r.s);
     // The gap rail curves across the slope. Turn the whole pose with it,
@@ -86,7 +95,8 @@ export class Pose {
       this.onTrack(r);
       this.slope.rotation.x=this.roll.rotation.z=0;
     }else{
-      const bearing=-heading+(grind?.yaw || (a?.railYaw ? a.railYaw*Math.exp(-10*a.t) : 0));
+      const path=a?.line===undefined?heading:mix(heading,Math.atan(a.line),airborne);
+      const bearing=-path+(grind?.yaw || (a?.railYaw ? a.railYaw*Math.exp(-10*a.t) : 0));
       this.root.rotation.set(0,bearing,0);
       this.slope.rotation.x = this.tilt;
       this.roll.rotation.z = this.lean;
@@ -97,8 +107,9 @@ export class Pose {
       grab*.34*(1-rail) + this.rise*.13*Math.sin((a?.t||0)*4) + roll+cork,'ZXY');
     // Pivot on the rail edge, keeping the low end of a pressed board in
     // contact as the opposite end comes up. Let go gradually on a pop.
-    this.frame.rotation.set(0,0,railPress*.45);
-    this.frame.position.set(railPress*.26,-.84+Math.abs(Math.sin(railPress*.45))*.65,0);
+    const bite=half?0:carving*.49*(1-.42*(r.skid||0));
+    this.frame.rotation.set(bite,0,railPress*.45);
+    this.frame.position.set(railPress*.26,-.84+Math.abs(Math.sin(railPress*.45))*.65+.14*Math.abs(Math.sin(bite)),0);
     this.spin.rotation.y=mix(yaw,Math.PI-.08,r.rail?.loop?rail*.21:rail)+(a?.spin.angle||grind?.spin.angle||0)+
       this.rise*(.35+grab*.31)+caught*.84 + (id==='vortex'?phase:0);
     const {rig,deck}=this;
