@@ -130,7 +130,9 @@ Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directi
 
 The default graphics setting is **Auto**. It adjusts the render resolution to keep turns responsive. Choose **High** for a sharper picture or **Low** for a smaller rendering workload. **Reduce motion** softens camera movement and particle effects.
 
-Once the menu loads, the game can use idle time to download and decode the selected trail’s snow, trees and scenery. It skips this step if the browser reports Data Saver or a 2G connection. The offline edition includes all seven trails in one file.
+Look for the mountain reflected in the rider’s goggles during a replay. On the snow, the rider casts a moving shadow that bends around the halfpipe. The light changes with the trail, from long evening shadows on Ember Pass to floodlit walls in the Halfpipe. Metal rails catch the light on turns, and the canyon walls fade into the clouds on Mega Park.
+
+Once the menu loads, the game can use idle time to download and decode the selected trail’s snow, trees, clothing and scenery. It skips this step if the browser reports Data Saver or a 2G connection. The offline edition includes all seven trails in one file.
 
 ### Tricks
 
@@ -188,7 +190,9 @@ Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It repo
 - `src/ride.js` runs the fixed 120 Hz simulation. The ramp tangent and approach speed determine launch velocity. Jumps follow gravity at 9.81 m/s², with assisted steering, air boosts and automatic alignment for pipe landings. `src/tricks.js` advances independent spin, flip, grab and special animations.
 - `src/landing.js` uses the same countdown for the on-screen meter and the landing rules. It checks trick release, rotation time and the first Pro landing tap. The clock updates on boosts and rail transfers.
 - `src/pose.js` supplies the rider's pose at impact. During a crash, `src/ragdoll.js` simulates 14 body points and, while strapped in, four board points using position-based dynamics. A hard impact releases the ankles and passes the deck to `src/loose-board.js`, which models its flight, spin and collisions. Recovery waits for sustained ground contact and low speed across the whole body. The fixed-step state drives the rider, camera, contact sounds and snow spray in both live play and replays.
-- `src/world.js`, `src/scenery.js`, `src/rider.js` and `src/effects.js` render the 3D course with alpine panoramas, batched foliage, groomed snow textures, smooth rider shading and instanced powder spray. `src/software.js` provides a CPU renderer for machines without accelerated WebGL.
+- `src/world.js` streams the mountain. `src/scenery.js` and `src/pipe-park.js` batch scenery and skip hidden lanes. `src/light.js` lights each trail and shades the snow and park surfaces. `src/software.js` renders the same geometry on machines without accelerated WebGL.
+- `src/rider.js` and `src/outerwear.js` fit the board, boots and clothing to the rider. `src/shadow.js` projects the pose onto the snow using a small, reusable mask. `src/effects.js` handles tracks, powder and sparks.
+- The packed snow texture is included in `assets/`. To regenerate it with ImageMagick installed, run `node tools/snow.mjs` from the repository root.
 - `src/guide.js` reuses the rider in the Trick Book. `src/replay.js` records short pose sequences and controls playback.
 - `tools/build.mjs` bundles the game, local artwork, original soundtrack and typefaces. Three.js and the Fontsource packages have license notices in the built site’s `licenses.txt` and the standalone HTML.
 

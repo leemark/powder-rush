@@ -111,7 +111,8 @@ window.addEventListener('load',()=>{
   const warm=()=>{
     if(state!=='home' || document.hidden || mountain)return;
     const trail=trails[current];
-    const names=['snow','pines',trail.id];
+    const names=['snow','pines','shell','surfaces',trail.id];
+    if(trail.pipe||endlessMega)names.push('crowd');
     if(!trail.pipe)names.push('rocks');
     if(trail.megaPark)names.push('cliff');
     firstTrail=new Map(names.map(name=>{

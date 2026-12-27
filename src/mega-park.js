@@ -1,4 +1,4 @@
-import { tint } from './geometry.js';
+import { Geo, panelUV, tint } from './geometry.js';
 import { GOLD, MEGA_GRADE, entryBlend } from './mega.js';
 
 const ink='#132450',steel='#425f8c',white='#f8fcff',gold='#ffbc08',acid='#fff25a';
@@ -16,24 +16,35 @@ export function stuntTrack(g,snow,o) {
   const w=loop?2.54:.69,d=loop?.63:.43;
   const last=path.length-1;
   const flare=p=>(4.5-w)*entryBlend(p.at);
+  const umbra=g.shadows??=new Geo();
+  // Project onto the flat run-in. Limit the reach to its edge, where
+  // rising banks and trees take over from the groomed snow.
+  const shadow=(p,sign)=>{
+    const u=sign*(w+flare(p)+.32);
+    const h=Math.max(0,p.h+u*(p.side[1]+MEGA_GRADE*p.side[2]));
+    const x=p.x+u*p.side[0]+h*1.19;
+    return onSnow(Math.min(13.5,x),p.s-u*p.side[2]-h*.715,.068);
+  };
   const deck=(p,u,h)=>vertex(p,u+Math.sign(u)*Math.min(Math.abs(u)/w,1)*flare(p),h);
   for(let i=0;i<last;i++) {
     const a=path[i],b=path[i+1];
     const pa=(u,h=0)=>deck(a,u,h),pb=(u,h=0)=>deck(b,u,h);
-    const strip=(u,h,v,y,col)=>g.quad(pa(u,h),pa(v,y),pb(v,y),pb(u,h),col);
+    const strip=(u,h,v,y,col,metal)=>metal?
+      g.finish(metal,pa(u,h),pa(v,y),pb(v,y),pb(u,h),col,panelUV(i),panelUV(i+1)):
+      g.quad(pa(u,h),pa(v,y),pb(v,y),pb(u,h),col);
     const end=a.at/o.length>=GOLD,signal=end?gold:bright;
-    const sun=Math.min(1,Math.max(0,.46+.46*a.up[1]-.22*a.up[0]));
-    const fill=end?'#ffc417':loop?tint('#839bcb','#fbffff',sun):tint('#122058','#3b78af',sun);
+    const sun=Math.min(1,Math.max(0,.39+.48*a.up[1]-.38*a.up[0]-.26*a.up[2]));
+    const fill=end?'#ffc417':loop?tint('#647faf','#fff2df',sun):tint('#122058','#3b78af',sun);
     if(loop&&!end) {
       const v=a.at/12,y=b.at/12;
       snow.panel(pa(-w),pa(w),pb(w),pb(-w),fill,[0,v],[.44,v],[.44,y],[0,y]);
-    }else strip(-w,0,w,0,fill);
-    strip(w,-d,-w,-d,i%9===0?steel:ink);
+    }else strip(-w,0,w,0,fill,'steel');
+    strip(w,-d,-w,-d,i%9===0?'#4a5872':'#293958','steel');
     for(const sign of [-1,1]){
       const r=sign*w,k=r+sign*(loop?.38:.165);
-      strip(r,0,k,.045,signal);
+      strip(r,0,k,.045,signal,'paint');
       strip(k,.045,k,-.095,i%7===0?white:end?acid:rim);
-      strip(k,-.095,k,-d,end?'#ff8209':i%9===0?signal:deep);
+      strip(k,-.095,k,-d,end?'#ff8209':i%9===0?signal:deep,'paint');
       strip(k,-d,r,-d,ink);
       if(loop)strip(r,-.64,sign*(w-.47),-.99,i%9===0?bright:'#213970');
       if(i%8<3)strip(r-sign*.15,.014,r-sign*.28,.014,end?ink:bright);
@@ -53,12 +64,11 @@ export function stuntTrack(g,snow,o) {
       const pc=(u,h)=>deck(path[i+2],u,h);
       for(const sign of [-1,1]){
         const v=sign*w*.51;
-        g.quad(pa(v,.041),pb(v,.041),pc(0,.041),pb(0,.041),col);
+        g.finish('paint',pa(v,.041),pb(v,.041),pc(0,.041),pb(0,.041),col);
       }
     }
-    // Ground shadow is a cheap projection of the track silhouette.
-    const shadow=(p,sign)=>onSnow(p.x+p.h*.29+sign*(w+flare(p)),p.s-p.h*.12,.067);
-    g.quad(shadow(a,-1),shadow(a,1),shadow(b,1),shadow(b,-1),'#94b4e4');
+    if(a.h<17 || b.h<17)
+      umbra.band(shadow(a,-1),shadow(a,1),shadow(b,1),shadow(b,-1),'#384478');
   }
   // Trestles carry the run-in and exit. Keep open air inside the loop.
   const supports=loop?[.082,.123,.88,.92]:o.turns===2?[.115,.5,.885]:[.154,.846];
@@ -77,7 +87,7 @@ export function stuntTrack(g,snow,o) {
     const at=(u,v,z=0)=>onSnow(x+side*u,o.s+z,v);
     g.pipe(at(0,0),at(.58,6.5),.17,ink,5);
     g.pipe(at(.08,.3),at(.58,6.1),.117,bright,5);
-    g.quad(at(.12,1.1),at(1.35,1.76),at(1.76,6.4),at(.53,5.9),deep);
+    g.finish('paint',at(.12,1.1),at(1.35,1.76),at(1.76,6.4),at(.53,5.9),deep);
     for(let j=0;j<4;j++){
       const h=1.68+j*.95,dx=.2+j*.077;
       g.quad(at(dx,h,-.05),at(dx+1,.5+h,-.05),at(dx+1,.85+h,-.05),at(dx,.35+h,-.05),j===3?acid:white);
@@ -93,9 +103,10 @@ const layers=[1,.956,.86,.715,.51,.27,0];
 function flank(s,side,j) {
   const depth=levels[j],seed=s+side*351;
   const block=Math.sin(seed*.177)+.7*Math.sin(seed*.097)+.45*Math.sin(seed*.438);
-  const ridge=1.6+Math.max(0,block+.7)**2*2.4;
-  const h=ridge*(1-j/levels.length)**3-depth;
-  const x=41+block*3.8+depth*(.56+.13*block);
+  const spur=.88*Math.sin(seed*.82)+.53*Math.sin(seed*2.33)+.94*Math.cos(seed*.29);
+  const ridge=3.1+Math.max(0,block+.74)**1.56*1.5+spur;
+  const h=ridge*(1-j/levels.length)**2-depth;
+  const x=43+block*3.1+spur+depth*(.53+.071*block);
   return onSnow(side*x,s,h);
 }
 export function cliffEdge(g,cliffs,gap,receiving) {
@@ -106,13 +117,14 @@ export function cliffEdge(g,cliffs,gap,receiving) {
   function wall(i,j) {
     if(i<0||i>20)return flank(s,Math.sign(i),j);
     const f=(i-10)/10;
-    const ledge=Math.cos(i*.78)*.67+Math.sin(i*1.7+.6);
+    const ledge=Math.cos(i*.78)*.67+Math.sin(i*1.7+.6+s*.37);
     const rock=Math.sin(s*.12+i*2+j)*.6+ledge;
     const d=levels[j],scale=Math.sqrt(d);
     // The foot of each crag fans out below the cloud deck. The lip
     // itself lines up with the exact collision boundary of the gap.
-    const x=f*(32+.33*d)+.52*scale*rock;
-    const z=scale*(1.25+.86*rock)+d*.12;
+    const x=f*(32+.33*d)+.39*scale*rock;
+    const apron=f**6;
+    const z=scale*(1+.82*rock)+d*.12+apron*(1.44+ledge)*Math.min(1,d);
     return point(x,-d+scale*ledge*.43,z);
   }
   for(let i=-1;i<=20;i++) {
@@ -165,6 +177,12 @@ export function ridge(g,cliffs,c,from,length,rand,pine,boulder,pennant,stripe) {
         cliffs.panel(flank(s,side,j),flank(s+2,side,j),flank(s+2,side,j+1),flank(s,side,j+1),
           side>0?'#dbe4ff':'#a9bce8',[u,layers[j]],[v,layers[j]],[v,layers[j+1]],[u,layers[j+1]]);
       }
+    }
+    // Broken rock shoulders soften the edge of the groomed run.
+    for(let i=0;i<6;i++){
+      const s=from+7+i*13.1+3.6*Math.sin(i*13+side*3+from);
+      if(clear(s,5))boulder(g,c,()=>.5+.5*Math.cos(s*.9),side*(31+3.2*Math.cos(s)),s,
+        3.1+1.5*Math.sin(s*.38),6.4+3.1*Math.cos(s*.47));
     }
     for(let i=0;i<17;i++) {
       const s=from+(i+rand())*length/17,x=side*(20.5+rand()*9);

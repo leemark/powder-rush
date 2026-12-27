@@ -483,13 +483,13 @@ async function firstRide() {
     await page.goto(url+'#pipe-city');
     await page.evaluate(()=>new Promise(resolve=>requestIdleCallback(()=>resolve())));
     if(!saveData)await page.waitForFunction(()=>performance.getEntriesByType('resource')
-      .filter(r=>/\/(pines|snow|pipe-city)\.webp/.test(r.name)).length===3);
-    for(const name of ['snow','pines','pipe-city'])assert.equal(loads[name]||0,saveData?0:1);
+      .filter(r=>/\/(pines|snow|shell|surfaces|crowd|pipe-city)\.webp/.test(r.name)).length===6);
+    for(const name of ['snow','pines','shell','surfaces','crowd','pipe-city'])assert.equal(loads[name]||0,saveData?0:1);
     await key('Enter');
     await is('playing');
     assert.equal(loads.snow,saveData?1:2);
     assert.equal(loads['pipe-city'],1);
-    assert.equal(loads.pines,1);
+    for(const name of ['pines','shell','surfaces','crowd'])assert.equal(loads[name],1);
     assert.equal(loads.rocks,undefined);
     await page.close();
   }
@@ -548,7 +548,38 @@ async function offline() {
   console.log('✓ Offline HTML, no network requests, reduced motion, halfpipes, automatic flips and Mega Park rewind');
 }
 
+// CPU-only Chromium normally takes the software path. Hide the optional
+// vendor query on the temporary probe to also compile and draw with GL
+// when an emulated WebGL2 context is available.
+async function webgl(){
+  const page=await browser.newPage({viewport:{width:880,height:495}});
+  const {key,is}=details(page);
+  await page.addInitScript(()=>{
+    if(!window.WebGL2RenderingContext)return;
+    const gl=WebGL2RenderingContext.prototype,extension=gl.getExtension;
+    gl.getExtension=function(name){
+      if(!this.canvas.id && name==='WEBGL_debug_renderer_info')return null;
+      return extension.call(this,name);
+    };
+  });
+  await page.goto(url+'#mega-endless');
+  if(!await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2'))){
+    console.log('WebGL2 unavailable, skipping accelerated rendering smoke test');
+    await page.close();
+    return;
+  }
+  await key('Enter');
+  await is('playing');
+  assert.ok(await page.locator('#world').evaluate(el=>{
+    const gl=el.getContext('webgl2');
+    return !!gl && !gl.isContextLost() && gl.getError()===gl.NO_ERROR;
+  }));
+  await page.close();
+  console.log('✓ WebGL2 snow, cliff, forest, rider and stunt track shaders');
+}
+
 try {
+  await webgl();
   await landings();
   await laptop();
   await megaPark();

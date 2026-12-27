@@ -76,7 +76,7 @@ const turn=u=>TAU*(u*.55+ease(u)*.45);
 // Reuse the game skeleton, board animations and lighting, with a camera
 // facing the rider. Sampling by phase also lets the player freeze a pose.
 class Preview {
-  constructor(url) {
+  constructor(media) {
     this.canvas=document.createElement('canvas');
     this.canvas.setAttribute('aria-hidden','true');
     this.draw=new SoftwareRenderer(this.canvas);
@@ -87,7 +87,7 @@ class Preview {
     sun.position.set(5,8,-4);
     this.scene.add(sun);
     this.sky=new Image();
-    this.sky.src=url;
+    this.sky.src=media('clouds.webp');
     const map=new THREE.Texture(this.sky);
     map.repeat.set(.69,.93);
     map.offset.set(.14,.055);
@@ -96,6 +96,11 @@ class Preview {
     this.camera.position.set(.5,1.22,-4.91);
     this.camera.lookAt(0,.81,0);
     this.rider=new Rider(this.scene);
+    new THREE.TextureLoader().load(media('shell.webp'),map=>{
+      map.colorSpace=THREE.SRGBColorSpace;
+      this.rider.dress(map);
+      this.refresh?.();
+    });
     this.ride=new Ride(flat);
     this.flight=takeoff('xl',false);
     this.grind=grindState();
@@ -159,13 +164,14 @@ class Preview {
     a.t=pop?u:t*TAU/4;
     r.time=t*TAU/4;
     this.rider.update(this.ride,1/30);
+    this.rider.reflect(this.scene.background);
     this.draw.render(this.scene,this.camera);
   }
 }
 let preview;
 export function trickBook(media,settings,city=false) {
   const groups=city?cityGroups:standardGroups;
-  preview??=new Preview(media('clouds.webp'));
+  preview??=new Preview(media);
   const el=id=>document.getElementById(id);
   const tabs=el('bookTabs'), list=el('bookList');
   const screen=el('screen');
@@ -218,12 +224,12 @@ export function trickBook(media,settings,city=false) {
   toggle.onclick=()=>{playing=!playing;motion()};
   tabs.innerHTML=groups.map(([name])=>'<button>'+name+'</button>').join('');
   [...tabs.children].forEach((b,i)=>b.onclick=()=>change(i));
-  preview.sky.onload=render;
+  preview.refresh=preview.sky.onload=render;
   if(city)change(3);
   else change(1,3);
   motion();
   return {
-    stop(){cancelAnimationFrame(raf);preview.sky.onload=null},
+    stop(){cancelAnimationFrame(raf);preview.refresh=preview.sky.onload=null},
     key(code) {
       const num=Number(code.match(/^(?:Digit|Numpad)([1-8])$/)?.[1]);
       const base=['KeyZ','KeyX','KeyV','KeyC'].indexOf(code);

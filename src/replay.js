@@ -18,7 +18,7 @@ function sample(r) {
   };
   const grind=r.grind && {...r.grind,moves:[...r.grind.moves],spin:{...r.grind.spin}};
   const pipe=r.pipe && {angle:r.pipe.angle,crouch:r.pipe.crouch,height:r.pipe.height,direction:r.pipe.direction,lane:r.pipe.lane};
-  return {course,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,pipe,
+  return {course,first:r.first,s,x,h,vh,time,turn,squat,brake,tuck,rail,air,grind,ramp,pipe,
     preview:r.flow?.next,crash:r.crash,fall:r.fall};
 }
 export class Highlights {

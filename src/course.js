@@ -18,7 +18,7 @@ export const trails = [
   {
     name: 'Bluebird Peak', id: 'peak', level: 'Easy', icon: 'sun',
     seed: 176, speed: 21, length: 1600, medals: [15000, 45000, 95000],
-    snow: '#fbfdff', shade: '#a6c8f5', shadeDeep: '#6284c8', fog: '#accff4',
+    snow: '#fffef8', shade: '#82a8d4', shadeDeep: '#587bac', fog: '#93b9db',
     tree: '#13486a', rock: '#4d7198', flags: '#ff4d19', second: '#0071ed',
     sky: '#0060ce', rail: '#0758cf', sun: '#fff5dd',
     // Each string of features is a line through one section of the park.
@@ -36,7 +36,7 @@ export const trails = [
   {
     name: 'Ember Pass', id: 'sunset', level: 'Medium', icon: 'sunset',
     seed: 214, speed: 23, length: 1950, medals: [25000, 65000, 140000],
-    snow: '#fff1e4', shade: '#c3b5e8', shadeDeep: '#806cb6', fog: '#efbdc7',
+    snow: '#ffe6c4', shade: '#8078a6', shadeDeep: '#5c528e', fog: '#d89da7',
     tree: '#382d67', rock: '#644f77', flags: '#fc3075', second: '#5435bf',
     sky: '#6350b2', rail: '#602392', sun: '#ffce88',
     lines: [
@@ -53,7 +53,7 @@ export const trails = [
   {
     name: 'Aurora Ridge', id: 'aurora', level: 'Expert', icon: 'moon',
     seed: 537, speed: 25, length: 2300, medals: [40000, 90000, 180000],
-    snow: '#b1cefc', shade: '#778ad8', shadeDeep: '#4647a0', fog: '#445098',
+    snow: '#c5e3ff', shade: '#465e9a', shadeDeep: '#263f78', fog: '#394a7c',
     tree: '#121746', rock: '#302862', flags: '#fb3182', second: '#20f3ff',
     sky: '#171951', rail: '#fd357b', sun: '#cacfff',
     lines: [
@@ -71,7 +71,7 @@ export const trails = [
   {
     name: 'Big Air', id: 'clouds', level: 'Freestyle', icon: 'bolt',
     seed: 1442, speed: 22, length: 1850, medals: [100000, 225000, 450000],
-    snow: '#fafbff', shade: '#9ec9ff', shadeDeep: '#5368c7', fog: '#c1dafe',
+    snow: '#fffdf4', shade: '#8baee0', shadeDeep: '#5c77ac', fog: '#b6cce5',
     tree: '#17508a', rock: '#5567a3', flags: '#e33285', second: '#5838cf',
     sky: '#008bff', rail: '#5d32d8', sun: '#fff4d9',
     // Tall central line for uninterrupted combinations, optional rail lines on either side.
@@ -87,14 +87,14 @@ export const trails = [
   {
     name: 'Halfpipe', id: 'halfpipe', level: 'Freestyle', icon: 'pipe', pipe:true,
     seed: 3917, speed: 18, walls: 18, medals: [100000, 600000, 1500000],
-    snow: '#f6fbff', shade: '#7bafff', shadeDeep: '#3950ad', fog: '#445fb8',
+    snow: '#e7f4ff', shade: '#5477aa', shadeDeep: '#2f5585', fog: '#5874a4',
     tree: '#132960', rock: '#485d9e', flags: '#ff2675', second: '#06e5ff',
     sky: '#282bb5', rail:'#3153c3', sun:'#ffe5fb'
   },
   {
     name:'Pipe City', id:'pipe-city', level:'5 pipes', icon:'city', pipe:true,
     seed:6238, speed:19, walls:20, medals:[175000,900000,2500000],
-    snow:'#fff9f8', shade:'#81acff', shadeDeep:'#4a60c8', fog:'#acace9',
+    snow:'#ffecd6', shade:'#7284b4', shadeDeep:'#4b5984', fog:'#b7aed1',
     tree:'#192c68', rock:'#3f528c', flags:'#ff3066', second:'#993eff',
     sky:'#3650bf', rail:'#4b4dcb', sun:'#ffe0bd',
     colors:['#963cff','#00cbcf','#ff6729','#0088ff','#ff266a']
@@ -102,7 +102,7 @@ export const trails = [
   {
     name:'Mega Park', id:'mega-park', level:'Stunts', icon:'loop', megaPark:true,
     seed:76476, speed:28.8, length:2290, medals:[195000,405000,680000],
-    snow:'#fffbff', shade:'#95b7ed', shadeDeep:'#535ea4', fog:'#d3c4e4',
+    snow:'#fff1da', shade:'#8598c6', shadeDeep:'#50618e', fog:'#c4bbd4',
     tree:'#284675', rock:'#394977', flags:'#fc3067', second:'#0b9add',
     sky:'#3167aa', rail:'#16357e', sun:'#ffdebd', lines:[]
   }

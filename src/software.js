@@ -32,16 +32,18 @@ export class SoftwareRenderer {
     this.indexed=new WeakMap();
     this.info={render:{calls:0,triangles:0,frame:0}};
     this.translucent=[];
+    this.opaque=[];
     this.frustum=new THREE.Frustum();
     this.bounds=new THREE.Box3();
     this.draw=node=>{
       if(!node.isMesh) return;
+      if(Object.hasOwn(node,'onBeforeRender'))node.onBeforeRender(this,null,this.camera);
       if(node.isInstancedMesh) {
         for(let i=0;i<node.count;i++){
           node.getMatrixAt(i,temp);
           world.multiplyMatrices(node.matrixWorld,temp);
           if(node.instanceColor) node.getColorAt(i,color);
-          this.mesh(node,world,node.instanceColor?color:node.material.color);
+          this.mesh(node,world,node.instanceColor?color:node.material.color,node.geometry.attributes.fade?.array[i]);
         }
       } else this.mesh(node,node.matrixWorld,node.material.color);
     };
@@ -53,6 +55,9 @@ export class SoftwareRenderer {
     this.image=this.ctx.createImageData(w,h);
     this.buffer=new Uint32Array(this.image.data.buffer);
     this.depth=new Float32Array(w*h);
+    this.radial=new Float32Array(w);
+    this.edgeLo=new Uint16Array(h);
+    this.edgeHi=new Uint16Array(h);
     this.sky=null;
   }
   backdrop(map) {
@@ -78,19 +83,22 @@ export class SoftwareRenderer {
   // only the visible surface, and leave airborne snow spray in front.
   horizon(near,far){
     const {width:w,height:h,buffer,depth,focal,sw,sh,skyData,skyStart}=this;
-    const maxZ=Math.hypot(1,.5*w/focal,.5*h/focal)/near;
+    const maxZ=this.horizonZ,radial=this.radial,near2=near*near,far2=far*far;
+    for(let x=0;x<w;x++)radial[x]=((x-w*.5)/focal)**2;
     for(let y=0;y<h;y++){
+      const start=this.edgeLo[y],end=this.edgeHi[y];
+      if(start>=end)continue;
       const row=skyStart+y*sw;
       if(row<0 || row+w>sw*sh)continue;
       const dy=1+((y-h*.5)/focal)**2;
-      for(let x=0,i=w*y;x<w;x++,i++){
+      for(let x=start,i=w*y+start;x<end;x++,i++){
         const z=depth[i];
         if(!z || z>=maxZ)continue;
-        const d=Math.sqrt(dy+((x-w*.5)/focal)**2)/z;
-        if(d<=near)continue;
+        const r2=dy+radial[x],z2=z*z;
+        if(r2<=near2*z2)continue;
         const sky=skyData[row+x];
-        if(d>=far){buffer[i]=sky;continue}
-        const t=(d-near)/(far-near);
+        if(r2>=far2*z2){buffer[i]=sky;continue}
+        const t=(Math.sqrt(r2)/z-near)/(far-near);
         const f=Math.round(256*t*t*(3-2*t)),p=buffer[i];
         buffer[i]=packed(mix8(p&255,sky&255,f),mix8((p>>8)&255,(sky>>8)&255,f),mix8((p>>16)&255,(sky>>16)&255,f));
       }
@@ -110,24 +118,37 @@ export class SoftwareRenderer {
     const key=scene.children.find(n=>n.isDirectionalLight);
     viewLight.copy(key.position).normalize().transformDirection(camera.matrixWorldInverse);
     const range=scene.userData.horizon;
-    this.translucent.length=0;
+    this.opaque.length=this.translucent.length=0;
+    this.horizonZ=range?Math.hypot(1,.5*this.width/this.focal,.5*this.height/this.focal)/range.x:0;
+    this.edgeLo.fill(this.width);
+    this.edgeHi.fill(0);
     scene.traverseVisible(node=>{
       if(!node.isMesh || (node.frustumCulled && !this.frustum.intersectsObject(node)))return;
       // The outer pipe sections include long, thin strips of hillside.
       // Their spheres can fill the view even with every vertex offscreen.
-      if(range && node.frustumCulled && !node.isInstancedMesh && node.geometry.attributes.position.count>600){
+      let distance=0;
+      if(range && node.frustumCulled && !node.isInstancedMesh && node.geometry.attributes.position.count>480){
         if(!node.geometry.boundingBox)node.geometry.computeBoundingBox();
         const box=this.bounds.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld);
-        if(box.distanceToPoint(camera.position)>range.y || !this.frustum.intersectsBox(box))return;
+        distance=box.distanceToPoint(camera.position);
+        if(distance>range.y || !this.frustum.intersectsBox(box))return;
       }
       if(node.material.transparent)this.translucent.push(node);
-      else this.draw(node);
+      else {
+        node.userData.softwareDistance=distance;
+        this.opaque.push(node);
+      }
     });
+    // Shade the nearest lanes first. The opaque snow wall often hides
+    // almost the entire rail yard and several other pipes behind it.
+    this.opaque.sort((a,b)=>a.userData.softwareDistance-b.userData.softwareDistance);
+    for(const node of this.opaque)this.draw(node);
     if(range)this.horizon(range.x,range.y);
+    this.horizonZ=0;
     for(const node of this.translucent)this.draw(node);
     this.ctx.putImageData(this.image,0,0);
   }
-  mesh(node,transform,baseColor) {
+  mesh(node,transform,baseColor,fade=1) {
     let geom=node.geometry;
     const mat=node.material;
     this.additive=mat.blending===THREE.AdditiveBlending;
@@ -139,15 +160,25 @@ export class SoftwareRenderer {
     const uv=geom.attributes.uv?.array, norms=geom.attributes.normal?.array;
     const m=modelView.multiplyMatrices(this.camera.matrixWorldInverse,transform).elements;
     const lit=!!(norms && mat.isMeshLambertMaterial);
+    const cull=mat.side===THREE.FrontSide;
+    const finishes=mat.userData.finishes, lamp=mat.userData.lamp;
     const n=lit?normal.getNormalMatrix(modelView).elements:null;
     this.info.render.calls++;this.info.render.triangles+=pos.length/9;
     this.texture=null;
-    this.opacity=mat.opacity;
+    this.raw=!!mat.map?.isDataTexture;
+    this.mask=!!mat.userData.mask;
+    this.opacity=mat.opacity*fade;
     this.depthWrite=mat.depthWrite;
     this.alphaTest=mat.alphaTest*255;
     this.snow=false;
     this.mipScale=0;
-    if(mat.map && uv) {
+    if(mat.map?.isDataTexture && uv){
+      const {width,height,data}=mat.map.image;
+      this.tw=width;
+      this.th=height;
+      if(!this.cache.has(data))this.cache.set(data,new Uint32Array(data.buffer));
+      this.texture=this.cache.get(data);
+    } else if(mat.map && uv) {
       const source=mat.map.image;
       this.snow=mat.map.wrapS===THREE.RepeatWrapping;
       this.mipScale=mat.userData.mipScale||0;
@@ -157,8 +188,9 @@ export class SoftwareRenderer {
         // Bake signed RGB offsets into each snow mip. A texel can then
         // shade a full packed pixel with one addition and no channel math.
         if(this.snow)for(const level of data)for(let i=0;i<level.length;i++){
-          const d=clamp(((level[i]&255)-217)*.61|0,-53,10);
-          level[i]=d+(d>>1)*256+(d>>2)*65536;
+          const f=level[i];
+          const d=clamp(((f&255)-170)*.54+((f>>8&255)-170)*.19+((f>>16&255)-170)*.41|0,-47,14);
+          level[i]=d+((d*.81)|0)*256+((d*.6)|0)*65536;
         }
         this.cache.set(source,data);
       }
@@ -166,6 +198,7 @@ export class SoftwareRenderer {
       this.texture=this.snow || this.mipScale?this.mips[0]:this.cache.get(source);
       this.tw=w;this.th=h;
     }
+    const minArea=this.snow?.002:lit?.78:finishes?1.3:.52;
     const cr=baseColor.r,cg=baseColor.g,cb=baseColor.b;
     const width=this.width,height=this.height,hw=width*.5,hh=height*.5;
     const f=this.focal;
@@ -194,7 +227,7 @@ export class SoftwareRenderer {
       const u=hw+bx*f*jz, v=hh-by*f*jz;
       const q=hw+cx*f*kz, t=hh-cy*f*kz;
       const area=(u-x)*(t-y)-(q-x)*(v-y);
-      if(!crossing && Math.abs(area)<.23)continue;
+      if(!crossing && (cull ? area>-minArea : Math.abs(area)<minArea))continue;
       let power=1;
       if(lit) {
         const a=norms[i]+norms[i+3]+norms[i+6];
@@ -206,26 +239,31 @@ export class SoftwareRenderer {
       }
       let r=cr*power,g=cg*power,b=cb*power;
       if(col) {
-        if(this.snow){
+        if(this.snow || this.mipScale && !finishes){
           r*=(col[i]+col[i+3]+col[i+6])/3;
           g*=(col[i+1]+col[i+4]+col[i+7])/3;
           b*=(col[i+2]+col[i+5]+col[i+8])/3;
         } else {r*=col[i];g*=col[i+1];b*=col[i+2]}
       }
       const dist=(az+bz+cz)/3;
+      if(lamp){
+        const d=Math.hypot((ax+bx+cx)/3,(ay+by+cy)/3,dist);
+        if(d>=100)continue;
+        this.opacity=clamp((100-d)/48,0,1);
+      }
       const a=clamp((dist-this.near)/this.span,0,1),fog=a*a*(3-2*a);
       const red=Math.round(srgb(r)*(1-fog)+this.fr*fog);
       const green=Math.round(srgb(g)*(1-fog)+this.fg*fog);
       const blue=Math.round(srgb(b)*(1-fog)+this.fb*fog);
       this.red=red;this.green=green;this.blue=blue;
-      this.fill=this.snow?packed(Math.min(red,245),Math.min(green,250),Math.min(blue,253)):packed(red,green,blue);
-      this.useTex=!!this.texture && (!this.snow||dist<53);
+      this.fill=this.snow?packed(Math.min(red,241),Math.min(green,244),Math.min(blue,247)):packed(red,green,blue);
+      this.useTex=!!this.texture && (!this.snow||dist<53) && (!finishes||uv[j]>0 && dist<55);
       if(this.useTex && this.snow) {
         const level=dist>28?2:dist>14?1:0;
         this.tw=512>>level;
         this.texture=this.mips[level];
       }
-      if(this.mipScale) {
+      if(this.useTex && this.mipScale) {
         const range=dist/this.mipScale;
         const level=range>47?2:range>24?1:0;
         this.tw=512>>level;
@@ -265,10 +303,19 @@ export class SoftwareRenderer {
   tri(x0,y0,z0,x1,y1,z1,x2,y2,z2,u0,v0,u1,v1,u2,v2) {
     const dx1=x1-x0,dy1=y1-y0,dx2=x2-x0,dy2=y2-y0;
     const area=dx1*dy2-dx2*dy1;
-    if(Math.abs(area)<.23)return;
+    if(Math.abs(area)<(this.snow?.002:.23))return;
     const minY=Math.max(0,Math.ceil(Math.min(y0,y1,y2)-.5));
     const maxY=Math.min(this.height,Math.ceil(Math.max(y0,y1,y2)-.5));
     if(minY>=maxY)return;
+    // Only visit scanlines that might contain distant surfaces when
+    // compositing the skyline. Most of the frame is nearby snow.
+    if(Math.min(z0,z1,z2)<this.horizonZ){
+      const left=Math.max(0,Math.min(x0,x1,x2)|0),right=Math.min(this.width,Math.ceil(Math.max(x0,x1,x2)));
+      for(let y=minY;y<maxY;y++){
+        if(left<this.edgeLo[y])this.edgeLo[y]=left;
+        if(right>this.edgeHi[y])this.edgeHi[y]=right;
+      }
+    }
     const dzx=((z1-z0)*dy2-(z2-z0)*dy1)/area;
     const dzy=(dx1*(z2-z0)-dx2*(z1-z0))/area;
     const originX=x0,originY=y0;
@@ -293,9 +340,12 @@ export class SoftwareRenderer {
     const fill=this.fill, depth=this.depth, buf=this.buffer;
     const tw=this.tw, th=this.th;
     const snow=this.snow;
+    const raw=this.raw;
     const opacity=this.opacity,alphaTest=this.alphaTest,write=this.depthWrite;
     const r=this.red,g=this.green,b=this.blue;
     const opaqueMap=this.mipScale;
+    const mask=tw-1;
+    const tintMask=this.mask;
     // Trees and cliffs share square power-of-two textures. Their
     // visible pixels are opaque, so they need no destination read.
     const red=r-fr|0,green=g-fg|0,blue=b-fb|0;
@@ -318,7 +368,6 @@ export class SoftwareRenderer {
       } else if(tex && opaqueMap) {
         let u=u0+offset*dux+dy*duy;
         let v=v0+offset*dvx+dy*dvy;
-        const mask=tw-1;
         for(;i<last;i++,z+=dzx,u+=dux,v+=dvx) {
           if(depth[i]>=z)continue;
           const scale=tw/z;
@@ -327,12 +376,42 @@ export class SoftwareRenderer {
           buf[i]=haze+((pixel&255)*red>>8)+(((pixel>>>8)&255)*green&65280)+((((pixel>>>16)&255)*blue&65280)<<8);
           depth[i]=z;
         }
+      } else if(tex && raw) {
+        // Bilinear coverage keeps the small live silhouette smooth at
+        // close range. The mask's RGB is always white.
+        let u=u0+offset*dux+dy*duy;
+        let v=v0+offset*dvx+dy*dvy;
+        for(;i<last;i++,z+=dzx,u+=dux,v+=dvx) {
+          if(depth[i]>=z)continue;
+          const inv=1/z;
+          const tx=tw*u*inv-.5,ty=th*v*inv-.5;
+          const ix=tx|0,iy=ty|0,k=iy*tw+ix;
+          if(tx<0 || ty<0 || ix>=tw-1 || iy>=th-1)continue;
+          const aa=tex[k]>>>24,ab=tex[k+1]>>>24;
+          const ba=tex[k+tw]>>>24,bb=tex[k+tw+1]>>>24;
+          if(!(aa|ab|ba|bb))continue;
+          const f=tx-ix,lo=aa+(ab-aa)*f,hi=ba+(bb-ba)*f;
+          const alpha=(lo+(hi-lo)*(ty-iy))*opacity|0;
+          const p=buf[i];
+          buf[i]=packed(mix8(p&255,r,alpha),mix8(p>>8&255,g,alpha),mix8(p>>16&255,b,alpha));
+        }
+      } else if(tex && tintMask) {
+        let u=u0+offset*dux+dy*duy;
+        let v=v0+offset*dvx+dy*dvy;
+        for(;i<last;i++,z+=dzx,u+=dux,v+=dvx) {
+          if(depth[i]>=z)continue;
+          const inv=tw/z;
+          const a=(tex[(u*inv&mask)+(~(v*inv)&mask)*tw]>>>24)*opacity|0;
+          if(a<3)continue;
+          const p=buf[i];
+          buf[i]=packed(mix8(p&255,r,a),mix8(p>>8&255,g,a),mix8(p>>16&255,b,a));
+        }
       } else if(tex && snow) {
         let u=u0+offset*dux+dy*duy;
         let v=v0+offset*dvx+dy*dvy;
         for(;i<last;i++,z+=dzx,u+=dux,v+=dvx) {
           if(depth[i]>=z)continue;
-          const scale=tw/z,mask=tw-1;
+          const scale=tw/z;
           buf[i]=fill+tex[((u*scale)&mask)+((-v*scale)&mask)*tw];
           depth[i]=z;
         }

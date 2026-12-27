@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PIPE, pipeProfile, clamp, rng } from './course.js';
 import { Geo, paint, poly, tint } from './geometry.js';
+import { pipeLight } from './light.js';
 import { gapBridges } from './rail-park.js';
 
 const {radius,flat,rim,arc}=PIPE;
@@ -41,13 +42,9 @@ function snow(g,c,from,length,outer) {
     let prev;
     for(let s=from;s<=from+length;s+=c.colors?10:5){
       const row=lanes.map(({x,h,q,angle})=>{
-        const u=Math.sin(angle);
-        const variation=.042*Math.sin(s*.45+q*.18)+.051*Math.cos(s*.103-q*.38);
-        const facing=c.colors?sign:-sign;
-        const bank=x>rim?.19:.32+u*(facing<0?.49:-.25)+.13*u**6;
         const under=clamp((x-rim-5)/20,0,1);
         const tilt=under*(Math.cos(s*.14+q)*.57-.15);
-        const color=tint(c.snow,c.shade,clamp(bank+variation+under*.37,0,1));
+        const color=x>rim?tint(c.snow,c.shade,.17+.38*under):pipeLight(c,sign*x,h,sign*angle,s);
         const xyz=[sign*x,c.slope(s)+h+tilt,-s];
         return [xyz,color,[q*sign/16,s/16]];
       });
@@ -86,7 +83,7 @@ function markings(g,c,from,length,side) {
       const next=Math.min(arc-.9,q+step);
       const accent=q<=flat+1||q>=arc-4;
       const color=accent?'#498af8':'#91c1ff';
-      g.quad(p(q,s),p(q,s+.32),p(next,s+.32),p(next,s),color);
+      g.quad(p(q,s),p(q,s+.32),p(next,s+.32),p(next,s),tint(color,c.shade,.36));
     }
     for(let i=0;i<5;i++) {
       const z=s+i*4;
@@ -102,7 +99,7 @@ function markings(g,c,from,length,side) {
         const a=q-2.5*u,b=q-2.5*v;
         for(const d of [-1,1]) {
           const z=s+10+d*u*3.54,f=s+10+d*v*3.54;
-          g.quad(p(a,z,.062),p(b,f,.062),p(b+1.02,f,.062),p(a+1.02,z,.062),col);
+          g.finish('paint',p(a,z,.062),p(b,f,.062),p(b+1.02,f,.062),p(a+1.02,z,.062),col);
         }
       }
     }
@@ -140,6 +137,37 @@ function barriers(g,panels,c,from,length,side) {
     }
   }
 }
+// The lens glow and each reflector are baked into a single card.
+// A lamp bank only needs a pair of triangles in the transparent pass.
+export function lampMaterial() {
+  const map=paint(256,160,ctx=>{
+    const glow=(x,y,r,light)=>{
+      const gr=ctx.createRadialGradient(x,y,0,x,y,r);
+      gr.addColorStop(0,light);
+      gr.addColorStop(.32,'#a2ceff84');
+      gr.addColorStop(1,'#6294ff00');
+      ctx.fillStyle=gr;
+      ctx.fillRect(x-r,y-r,r*2,r*2);
+    };
+    ctx.globalCompositeOperation='lighter';
+    glow(104,80,78,'#c1e8ffa0');
+    glow(152,80,78,'#c1e8ffa0');
+    for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++){
+      const x=128+i*20,y=80+j*18;
+      glow(x,y,15,'#fff');
+      ctx.fillStyle='#fffce8';
+      ctx.beginPath();
+      ctx.arc(x,y,6.8,0,Math.PI*2);
+      ctx.fill();
+    }
+  });
+  const mat=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,fog:false,
+    side:THREE.DoubleSide,blending:THREE.AdditiveBlending});
+  mat.forceSinglePass=true;
+  mat.userData.lamp=true;
+  return mat;
+}
+
 function floodlight(g,c,s,side) {
   const x=side*(rim+10.7),y=c.slope(s)+radius;
   const top=13.8;
@@ -149,35 +177,33 @@ function floodlight(g,c,s,side) {
   for(const n of [-1,1]){
     g.pipe(p(0,top-2.5),p(-.29*side,top,n*1.65),.072,navy,5);
   }
-  const lamp=(u,v,a=0)=>p(u*.48-side*a,top+v,-side*u*.88+a*.5);
+  // Tilt the bank down and towards riders coming up to the lip.
+  const lamp=(u,v,a=0)=>p(u*.48-side*(a*.88+v*.22),top+.97*v-a*.25,side*u*.88+v*.12+a*.48);
   g.quad(lamp(-2.29,-1.32),lamp(2.29,-1.32),lamp(2.29,1.32),lamp(-2.29,1.32),navy);
-  for(let i=0;i<5;i++)for(let j=0;j<3;j++){
-    const u=(i-2)*.86,v=(j-1)*.8;
-    for(const k of [0,1]){
-      const w=k?.28:.39;
-      const q=(a,b)=>lamp(u+w*a,v+w*b,k?.09:.045);
-      g.quad(q(-1,-1),q(1,-1),q(1,1),q(-1,1),k?'#fffbd3':'#a4ecff');
-    }
-  }
+  const q=(a,b)=>lamp(a*5.57,b*3.48,.11);
+  (g.lamps??=new Geo()).panel(q(-1,-1),q(1,-1),q(1,1),q(-1,1));
 }
 
 function stands(g,c,s,side,random) {
   const p=(x,y,z)=>[side*(rim+x),c.slope(s+z)+radius+y,-s-z];
-  const coats=['#263072','#19c7fd','#ee306a','#3b4dab','#ff9039','#fff6ee','#6241cf'];
+  const people=g.crowd??=new Geo();
   for(let i=0;i<4;i++){
     const x=5.4+i*1.42,y=.75*i;
-    g.quad(p(x,-.34,0),p(x,y,0),p(x,y,25),p(x,-.34,25),navy);
-    g.quad(p(x,y,0),p(x+1.43,y,0),p(x+1.43,y,25),p(x,y,25),'#687eb8');
-    for(let n=0;n<23;n++){
-      if(random()<.16)continue;
-      const z=n*1.05+random()*.42+.35;
-      const h=y+.91+.28*random();
-      const coat=coats[Math.floor(random()*coats.length)];
-      const u=(a,b)=>p(x+.72,h+b,z+a);
-      g.quad(u(-.26,-.73),u(.26,-.73),u(.32,.05),u(-.31,.05),coat);
-      g.quad(u(-.19,.05),u(.2,.05),u(.16,.44),u(-.16,.44),navy);
-      g.quad(u(-.19,.29),u(.18,.29),u(.16,.49),u(-.16,.49),random()>.5?gold:coat);
-      if(random()>.66)g.quad(u(.18,0),u(.31,-.2),u(.57,.54),u(.46,.58),coat);
+    g.finish('concrete',p(x,-.34,0),p(x,-.34,25),p(x,y+.54,25),p(x,y+.54,0),'#637496');
+    g.quad(p(x,y+.54,0),p(x+1.43,y+.54,0),p(x+1.43,y+.54,25),p(x,y+.54,25),'#90a2b6');
+    // Sections of bleachers face the course. Small offsets, staggered
+    // rows and reversed panels break up repetition as the camera passes.
+    const offset=random()*.65;
+    for(let n=0;n<4;n++){
+      const near=n*6.06+offset,far=near+5.78;
+      const bottom=(i+n)%2?.08:.546;
+      const top=bottom+.381;
+      const u=random()<.5?.003:.997,v=1-u;
+      const a=x+.26+random()*.25;
+      const h=y+1.97+random()*.097;
+      const light=tint('#93aaf2','#fff1eb',.25+random()*.61);
+      people.panel(p(a,y+.51,near),p(a,y+.51,far),p(a,h,far),p(a,h,near),light,
+        [u,bottom],[v,bottom],[v,top],[u,top]);
     }
   }
 }
@@ -202,21 +228,22 @@ function foothills(g,c,from,length,side,random) {
       const u=light?.23:.09,v=.11+random()*.3;
       const knee=(a,b,f)=>a.map((t,i)=>t+(b[i]-t)*f);
       const lo=knee(a,l,v),hi=knee(b,r,u);
-      g.quad(l,lo,hi,r,light?'#5579c4':'#2654ac');
-      g.quad(a,b,hi,lo,light?'#d3e9ff':'#789eff');
+      g.quad(l,lo,hi,r,light?'#6080b1':'#36548b');
+      g.quad(a,b,hi,lo,light?'#cfdefb':'#83a4db');
     }
   }
   // Narrow layers of spruce silhouettes add parallax at the top of a jump.
-  for(let i=0;i<length*86/80;i++){
+  const forest=g.forest??=new Geo();
+  for(let i=0;i<length*45/80;i++){
     const x=65+random()*15;
     const s=from+length*random();
     const base=c.bank(x)-radius-1.62;
     const h=6+random()*9+Math.cos(s*.19)*2;
     const w=h*(.21+random()*.08);
-    const tip=p(x,s,base+h),left=p(x,s-w,base),right=p(x,s+w,base);
-    const color=random()>.5?'#274087':'#183071';
-    g.tri(left,tip,right,color);
-    g.tri(left,p(x-w,s,base+.3),tip,'#496dc0');
+    const u=random()>.5?.002:.502,v=u+.496;
+    const shade=tint('#455384','#bbd2ff',random()*.8);
+    const at=(a,b)=>p(x+a*w*.54,s+a*w,base+h*b);
+    forest.panel(at(-1,0),at(1,0),at(1,1),at(-1,1),shade,[u,0],[v,0],[v,1],[u,1]);
   }
 }
 
@@ -228,12 +255,14 @@ function deck(g,terrain,c,from,length,side) {
   const base=5.5/1.75;
   const strip=(a,b,color,lift=0)=>g.quad(p(a,from,lift),p(b,from,lift),p(b,from+length,lift),p(a,from+length,lift),color);
   strip(0,.26,ink);
-  strip(.26,base,side===1?'#657992':'#45596f');
+
   strip(.32,.56,'#d5e4f4',.045);
   strip(base,base+.38,navy);
   const floor=tint(c.shade,'#9daec4',.63);
   for(let s=from;s<from+length;s+=10){
     const a=base+.38,b=10;
+    const light=side===1?'#9fa8bb':'#8995ae';
+    g.finish('concrete',p(base,s),p(base,s+10),p(.26,s+10),p(.26,s),light);
     terrain.panel(p(a,s),p(b,s),p(b,s+10),p(a,s+10),floor,
       [a*side/16,s/16],[b*side/16,s/16],[b*side/16,(s+10)/16],[a*side/16,(s+10)/16]);
     g.quad(p(.56,s,.055),p(.56,s+.14,.055),p(base,s+.14,.055),p(base,s,.055),'#34455d');
@@ -323,6 +352,8 @@ function buildLane(c,idx,materials,length,pine,lodge,lane,outer,root){
   terrain.mesh(materials.piste,root);
   g.mesh(materials.static,root);
   g.forest?.mesh(materials.pines,root);
+  g.crowd?.mesh(materials.crowd||materials.pines,root);
+  g.lamps?.mesh(materials.lamps||materials.static,root);
   if(panels.p.length)panels.mesh(materials.banner,root);
 }
 
@@ -343,6 +374,56 @@ export function pipePark(c,idx,materials,length,pine,lodge) {
     const local={...c,bank,floor:(x,s)=>c.slope(s)+bank(x),flags:c.colors[i],second:c.colors[i]};
     buildLane(local,idx,materials,length,pine,lodge,i,outer,group);
   });
-  gapBridges(c,idx*length,length,materials.static,root);
+  gapBridges(c,idx*length,length,materials,root);
+  // Cache the nearest possible edge and the maximum height *above
+  // the slope* for each batch. This remains valid when laps rebase.
+  const batches=[];
+  for(const child of root.children) {
+    for(const node of child.isGroup?child.children:[child]){
+      const xyz=node.geometry.attributes.position.array;
+      let left=Infinity,right=-Infinity,top=-Infinity;
+      for(let i=0;i<xyz.length;i+=3){
+        left=Math.min(left,xyz[i]);
+        right=Math.max(right,xyz[i]);
+        top=Math.max(top,xyz[i+1]-c.slope(-xyz[i+2]));
+      }
+      const dx=child.position.x;
+      batches.push({node,left:left+dx,right:right+dx,top});
+    }
+  }
+  root.userData.pipeBatches={batches,from:idx*length,to:(idx+1)*length,slope:c.slope,spacing:c.spacing,half:c.half};
   return root;
+}
+
+// Below a lip, whole neighbouring lanes can be invisible. Compare
+// each batch to the plane through the eye and the top of that wall.
+// A camera looking in from the junction needs to see all lanes.
+export function cullPipes(sections,eye) {
+  let source;
+  for(const section of sections.values()){
+    const park=section.userData.pipeBatches;
+    if(!park)continue;
+    const s=section.position.z-eye.z;
+    if(s>=park.from && s<park.to){
+      source=section.userData.source;
+      break;
+    }
+  }
+  for(const section of sections.values()){
+    const park=section.userData.pipeBatches;
+    if(!park)continue;
+    const {batches,slope,spacing,half}=park;
+    const x=eye.x-section.position.x;
+    const h=eye.y-section.position.y-slope(section.position.z-eye.z);
+    const lane=spacing*Math.round(x/spacing);
+    const l=lane-rim,r=lane+rim;
+    const dx=Math.max(0,Math.abs(x-lane)-flat);
+    const inside=source!==undefined && section.userData.source===source && Math.abs(x)<half &&
+      h<radius-.2 && dx*dx+(radius-h)**2<radius*radius;
+    for(const {node,left,right,top} of batches){
+      node.visible=!inside ||
+        (left<r || (top-h)*(r-x)>=(radius-h-.12)*(left-x)) &&
+        (right>l || (top-h)*(x-l)>=(radius-h-.12)*(x-right));
+    }
+  }
 }

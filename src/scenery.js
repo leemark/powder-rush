@@ -1,21 +1,21 @@
 import * as THREE from 'three';
+import { slopeLight, sun } from './light.js';
 import { SECTION } from './mega.js';
 import { stuntTrack, ridge } from './mega-park.js';
 import { junction } from './junction.js';
 import { pipePark } from './pipe-park.js';
 import { clamp, rng, APRON, rampHeight, railHeight } from './course.js';
-import { Geo, tint, paint } from './geometry.js';
+import { Geo, panelUV, tint, paint } from './geometry.js';
 
 const white='#fffef6', ink='#0b2343', orange='#ff4e16', lemon='#ffdf00';
 export { SECTION };
 export const point = (c,x,s,y=0) => [c.center(s)+x, c.slope(s)+y,-s];
 export const ground = (c,x,s,offset=0) => [c.center(s)+x,c.floor(x,s)+offset,-s];
 
-// A single filtered snow sample gives the groomed runs granular detail.
 // The same mapping continues across the streamed section boundaries.
 export function snowSurface() {
   const tex=new THREE.Texture();
-  tex.colorSpace=THREE.SRGBColorSpace;
+  tex.colorSpace=THREE.NoColorSpace;
   tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
   tex.anisotropy=4;
   return tex;
@@ -39,13 +39,8 @@ function piste(g,c,from) {
     const row = lanes.map(x=>{
       const side = Math.abs(x);
       const mound = clamp((side-19)/8,0,1);
-      const rim = clamp((side-12)/6,0,1);
-      const light = .052*Math.sin(x*.25+s*.09) + .04*Math.sin(x*.47-s*.26) + .036*Math.cos(s*.33+x*.06);
       const extra = c.megaPark?0:mound*(Math.sin(x*.33+s*.071)*.86 + .54*Math.cos(x*.36-s*.193));
-      let shadow = .19 + light*1.47 + rim * (x>0?.53:.06) + mound * .17;
-      if (c.index === 1) shadow += rim*(x<0?.54:-.4);
-      const color = tint(c.snow,c.shade,clamp(shadow,0,1));
-      return [ground(c,x,s,extra),color,[x/16,s/16]];
+      return [ground(c,x,s,extra),slopeLight(c,x,s),[x/16,s/16]];
     });
     if(c.megaPark && c.inGap(s-1))prev=null;
     for(let i=1;prev && i<lanes.length;i++) {
@@ -61,31 +56,56 @@ function stripe(g,c,x1,x2,s,dist,col,offset=.065) {
     g.quad(ground(c,x1,a,offset),ground(c,x2,a,offset),ground(c,x2,b,offset),ground(c,x1,b,offset),col);
   }
 }
-// Pack distant firs into one alpha-tested batch per section. Angle the
-// silhouettes toward the piste. Only on-trail obstacles need a second face.
+const penumbra=c=>c.index===2?'#152955':c.index===0||c.index===3?'#2a5289':'#393266';
+function patch(g,c,x,s,w,d=w){
+  const p=(i,j)=>ground(c,x+w*i,s+d*j,.059);
+  (g.shadows??=new Geo()).panel(p(-1,-1),p(1,-1),p(1,1),p(-1,1),penumbra(c),
+    [.015,.004],[.265,.004],[.265,.254],[.015,.254]);
+}
+
+// Pack the firs into one alpha-tested batch per section. A second
+// crossed face keeps a nearby tree full as the camera passes its side.
 function pine(g,c,rand,x,s,h,near=true) {
   const [px,py,pz]=ground(c,x,s,near?-.55:-1.35);
   const w=h*(.188+rand()*.068);
   const u0=rand()<.5?.002:.502, u1=u0+.496;
   const lean=Math.sign(x)*(.37+rand()*.51);
-  const light=tint(c.snow,c.shade,near?.035:rand()*.51);
+  const [sx,sy,sz]=sun(c);
+  const dusk=c.index===1||c.megaPark;
+  const light=tint(c.snow,c.shade,near?.21:rand()*.49+.22);
+  const shade=tint(c.shade,c.shadeDeep,.39);
+  const bright=dusk?'#ffd5ae':c.snow;
   const trees=g.forest??=new Geo();
-  const face=(dx,dz,shade)=>{
+  const face=(dx,dz,lit)=>{
     const p=(i,j)=>[px+i*dx,py+j*h,pz+i*dz];
-    trees.panel(p(-1,0),p(1,0),p(1,1),p(-1,1),shade,[u0,0],[u1,0],[u1,1],[u0,1]);
+    // Cut the empty corners away from the crown. The smaller canopy
+    // area also avoids sampling hundreds of thousands of clear texels.
+    const base=tint(lit,shade,.69);
+    const vertex=(i,j)=>{
+      const color=i*dx*sx>0?bright:lit;
+      return [p(i,j),tint(base,color,j),[u0+(u1-u0)*(.5+.5*i),j]];
+    };
+    const a=vertex(-1,0),b=vertex(1,0),c=vertex(1,.31),d=vertex(-1,.31);
+    const e=vertex(u0>.5?.25:.5,1),f=vertex(u0>.5?-.47:-.31,1);
+    for(const point of [a,b,c,c,d,a,d,c,e,e,f,d])trees.vertex(...point);
   };
   face(w,w*lean,light);
-  if(Math.abs(x)<c.half && !c.pipe)face(-w*lean,w,light);
-  // A cutout projected down the bank makes branch shadows with no
-  // extra shadow pass. Split at the bank to prevent floating tips.
-  if(!near || Math.abs(x)>25)return;
-  const shade=tint(c.shade,c.snow,.46);
-  const dx=h*(c.index===1?1.07:-.76);
-  const p=(i,j)=>ground(c,x+dx*j,s-h*.36*j+w*i,.055);
-  for(let i=0;i<4;i++){
-    const a=i/4,b=a+.25;
-    const details=g.details??=new Geo();
-    details.panel(p(-1,a),p(1,a),p(1,b),p(-1,b),shade,[u0,a*.48],[u1,a*.48],[u1,b*.48],[u0,b*.48]);
+  if(near && (Math.abs(x)<c.half||h>7))face(-w*lean,w,tint(light,shade,.18));
+  if(!near||Math.abs(x)>28)return;
+  patch(g,c,x,s,w*1.43);
+  if(sx*x<0 && Math.abs(x)>c.half)return;
+  // Project along the key light and drape the silhouette down the
+  // side bank in short strips. Never cast a shadow over open canyon.
+  const reach=(h+(Math.abs(x)>17?2:0))/(sy-sz*.145);
+  const dx=-sx*reach,ds=sz*reach;
+  const p=(i,t)=>ground(c,x+dx*t+w*i*sz/sx,s+ds*t+w*i,.087);
+  const n=Math.ceil(Math.abs(dx)/1.44);
+  const shadow=g.shadows??=new Geo();
+  for(let i=0;i<n;i++){
+    const a=i/n,b=(i+1)/n;
+    if(c.inGap?.(s+ds*b-w))break;
+    const va=.27+a*.723,vb=.27+b*.723;
+    shadow.panel(p(-1,a),p(1,a),p(1,b),p(-1,b),penumbra(c),[u0,va],[u1,va],[u1,vb],[u0,vb]);
   }
 }
 function boulder(g,c,rand,x,s,w,h) {
@@ -93,10 +113,11 @@ function boulder(g,c,rand,x,s,w,h) {
   const tall=rand()>.46;
   const u=tall?.522:.002,v=tall?.999:.517;
   const details=g.details??=new Geo();
-  const light=tint(c.snow,c.shade,.095);
+  const light=tint(c.snow,c.shade,.27);
+  patch(g,c,x,s,w*1.41,w*.94);
   // Set the wide base into the bank so the silhouette meets the snow.
   const p=(i,j)=>[px+i*w,py+j*h,pz+Math.sign(x)*i*w*.48];
-  details.panel(p(-1,0),p(1,0),p(1,1),p(-1,1),light,[u,.51],[v,.51],[v,1],[u,1]);
+  details.panel(p(-1,0),p(1,0),p(1,1),p(-1,1),light,[u,.003],[v,.003],[v,.997],[u,.997]);
 }
 function pennant(g,c,x,s,side,col,tall=false) {
   const [xx,y,z] = ground(c,x,s);
@@ -105,7 +126,7 @@ function pennant(g,c,x,s,side,col,tall=false) {
   const u=xx+side*(tall?.9:.88);
   if (tall) {
     const f=(a,b,d=.04)=>[xx+side*a,y+b,z+d];
-    g.quad(f(0,1.01),f(.82,1.36),f(.82,h-.03),f(0,h),col);
+    g.finish('paint',f(0,1.01),f(.82,1.36),f(.82,h-.03),f(0,h),col);
     for(let i=0;i<3;i++){
       const v=1.4+.61*i;
       g.quad(f(.02,v,.062),f(.82,v+.44,.062),f(.82,v+.64,.062),f(.02,v+.2,.062),white);
@@ -118,8 +139,12 @@ function lodge(g,c,x,s,side) {
   const [px,py,pz]=ground(c,x,s,-1);
   const p=(i,j,k)=>[px+i,py+j,pz+k];
   const wood={front:'#87432a',side:'#602e29',top:'#af6a35'};
-  g.box(...p(0,2,0),8,5.5,6,wood);
-  for (let i=0;i<7;i++) g.box(...p(0,.4+i*.7,0),8.1,.07,6.1,'#452733');
+  for(const f of [-1,1]){
+    g.finish('timber',p(-4,-1,3*f),p(4,-1,3*f),p(4,4.75,3*f),p(-4,4.75,3*f),'#e2dfeb');
+    g.finish('timber',p(4*f,-1,-3),p(4*f,-1,3),p(4*f,4.75,3),p(4*f,4.75,-3),'#c7c4de');
+    g.box(...p(f*4,4.54,0),.19,.3,6.31,'#4c2819');
+    for(const k of [-1,1])g.box(...p(f*4,2,k*3),.27,5.86,.21,'#48292a');
+  }
   g.box(...p(0,4.75,0),8.65,.25,6.42,ink);
   for (const f of [1,-1]) {
     g.tri(p(0,7.23,3*f),p(-4,4.75,3*f),p(4,4.75,3*f),wood.side);
@@ -141,7 +166,7 @@ function lodge(g,c,x,s,side) {
 function marker(g,at,x,s,w,len,col) {
   const p=(dx,ds)=>at(x+dx*w,s+ds*len);
   for(const a of [-1,1]) {
-    g.quad(p(0,.95),p(.5*a,.5),p(.5*a,.12),p(0,.57),col);
+    g.finish('paint',p(0,.95),p(.5*a,.5),p(.5*a,.12),p(0,.57),col);
   }
 }
 
@@ -191,10 +216,19 @@ function rail(g,c,o) {
       g.quad(p(.64*t,a,0),p(.64*t,b,0),p(.64*t,b,-.08),p(.64*t,a,-.08),white);
       g.quad(p(.44*t,a,.029),p(.44*t,b,.029),p(.64*t,b,.029),p(.64*t,a,.029),lemon);
     }
-    g.quad(p(-.64,a,0),p(.64,a,0),p(.64,b,0),p(-.64,b,0),i===0?lemon:ink);
+    g.finish('steel',p(-.64,a,0),p(.64,a,0),p(.64,b,0),p(-.64,b,0),i===0?lemon:'#485875',panelUV(i),panelUV(i+1));
   }
   g.quad(p(-.64,s,0),p(.64,s,0),p(.64,s,-.42),p(-.64,s,-.42),c.rail);
-  stripe(g,c,x-.87,x+.7,s,len,c.shade);
+  const umbra=g.shadows??=new Geo();
+  const [sx,sy,sz]=sun(c);
+  const shadow=(side,z)=>{
+    const h=railHeight(o,z)/sy;
+    return ground(c,x+.97*side-sx*h,z+sz*h,.055);
+  };
+  for(let j=0;j<8;j++){
+    const a=s+len*j/8,b=a+len/8;
+    umbra.band(shadow(-1,a),shadow(1,a),shadow(1,b),shadow(-1,b),penumbra(c));
+  }
   // Low, painted entry wedge.
   for(const side of [-1,1]){
     g.quad(point(c,x+side*1.73,s-3.6,.08),point(c,x+side*1.73,s,.08),
@@ -244,20 +278,42 @@ function finish(g,c,signs) {
   signs.panel(p(-19,11,-.8),p(19,11,-.8),p(19,15,-.8),p(-19,15,-.8));
   g.box(...p(0,13),39.3,4.24,1.16,lemon);
 }
-function gondolas(g,c,s) {
+function gondolas(g,c,s,materials,root) {
   const px=c.center(s);
   const lift=(x,h=0,d=0)=>[px+x,c.slope(s)+16+2*(x/47)**2+h,-s-x*.26+d];
-  const cabin = x=>{
-    const ct=(a,b,d)=>lift(x).map((n,i)=>n+[a,b,d][i]);
-    g.pipe(ct(0,0,0),ct(0,-1.42,0),.095,ink);
-    g.box(...ct(0,-1.23,0),2.87,.34,2.16,ink);
-    g.box(...ct(0,-1.52,0),3.21,.48,2.46,'#f32820');
-    g.box(...ct(0,-2.39,0),3.18,1.48,2.4,{front:'#09284c',side:'#164367',top:ink});
-    g.box(...ct(0,-3.4,0),3.22,.86,2.46,{front:'#ff391d',side:'#a21235',top:ink});
-    g.box(...ct(0,-3.94,0),2.99,.26,2.23,ink);
-    for(const k of [-1,0,1]) {
-      g.box(...ct(k*1.0,-2.37,1.225),.84,1.03,.09,k===0?'#185987':'#3c92bb');
-      g.box(...ct(k*1.0,-2.64,1.28),.84,.3,.06,'#113963');
+  const cabin=g=>{
+    const at=(a,b,d)=>[a,b,d];
+    g.pipe(at(-.31,0,0),at(0,-1.27,0),.081,'#495761',5);
+    g.pipe(at(-.32,-.06,0),at(-.11,-.86,0),.063,'#a4adc0',4);
+    g.box(...at(-.31,0,0),.54,.24,.39,'#2c3c52');
+    // Chamfer the corners and taper the glazed part of the cabin.
+    // A sloping reflected horizon runs through all the panes.
+    const corners=[[-1.34,1],[1.34,1],[1.65,.65],[1.65,-.65],[1.34,-1],[-1.34,-1],[-1.65,-.65],[-1.65,.65]];
+    const profile=[[-3.98,.74,'#102338'],[-3.86,.87,'#8b2028'],[-3.55,.986,'#c4322c'],
+      [-3.02,1,'#131d2c'],[-2.94,1,'#182d45'],[-2.37,1,'#426680'],
+      [-2.23,1,'#88adc2'],[-1.69,.946,'#13273b'],[-1.53,.94,'#d13d2f'],
+      [-1.36,.97,'#22304a'],[-1.24,.92,'#e8f1fa'],[-1.16,.8]];
+    const edge=(i,j)=>{
+      const [a,b]=corners[i%8],[height,scale]=profile[j];
+      return at(a*scale,height+(j===5?.147*Math.sin(i%8*1.3):0),b*scale*1.19);
+    };
+    for(let i=0;i<8;i++){
+      const shade=i===0?.02:i===4?.34:i<4?.23:.52;
+      for(let j=0;j<profile.length-1;j++){
+        const col=tint(profile[j][2],ink,shade);
+        g.quad(edge(i,j),edge(i+1,j),edge(i+1,j+1),edge(i,j+1),col);
+      }
+      g.tri(edge(i,0),edge(i+1,0),at(0,-3.98,0),ink);
+      g.tri(edge(i,11),edge(i+1,11),at(0,-1.16,0),white);
+    }
+    for(const side of [-1,1]){
+      for(const t of [-1,-.33,.33,1]){
+        const a=t*1.34;
+        g.quad(at(a-.056,-2.97,1.2*side),at(a+.056,-2.97,1.2*side),
+          at(a*.94+.056,-1.55,1.14*side),at(a*.94-.056,-1.55,1.14*side),'#102032');
+      }
+      g.quad(at(-1.21,-3.28,side*1.2),at(1.21,-3.28,side*1.2),
+        at(1.21,-3.23,side*1.2),at(-1.21,-3.23,side*1.2),'#ffd19f');
     }
   };
   for(const x of [-42,42]){
@@ -268,7 +324,25 @@ function gondolas(g,c,s) {
     g.pipe(lift(x,0,0),lift(x+9,0,0),.087,ink,3);
     g.pipe(lift(x,.34,0),lift(x+9,.34,0),.063,ink,3);
   }
-  for(let x=-66;x<65;x+=22)cabin(x);
+  // One instanced cabin follows the curve of the cable. Deriving the
+  // phase from ride time keeps the cars in sync during replays/rewind.
+  const model=new Geo();
+  cabin(model);
+  const cars=new THREE.InstancedMesh(model.geometry(),materials.static,8);
+  const pivot=new THREE.Object3D();
+  cars.boundingSphere=new THREE.Sphere(new THREE.Vector3(...lift(0)),95);
+  root.add(cars);
+  root.userData.lift=time=>{
+    for(let i=0;i<cars.count;i++){
+      const x=(i*22+time*4.2)%176-88;
+      pivot.position.set(...lift(x));
+      pivot.rotation.z=.016*Math.sin(time*1.88+i*4.3);
+      pivot.updateMatrix();
+      cars.setMatrixAt(i,pivot.matrix);
+    }
+    cars.instanceMatrix.needsUpdate=true;
+  };
+  root.userData.lift(0);
 }
 
 export function buildSection(c,idx,materials,span=SECTION) {
@@ -313,7 +387,7 @@ export function buildSection(c,idx,materials,span=SECTION) {
       }
     }
   }
-  if(!c.megaPark && c.index!==3 && idx>=0 && (idx===0 || idx%5===0) && from<c.length-130) gondolas(g,c,from+73);
+  if(!c.megaPark && c.index!==3 && idx>=0 && (idx===0 || idx%5===0) && from<c.length-130) gondolas(g,c,from+73,materials,root);
   for(const o of c.objects) {
     if(o.s<from || o.s>=from+SECTION) continue;
     if(o.type==='stunt') stuntTrack(g,terrain,o);
@@ -329,7 +403,7 @@ export function buildSection(c,idx,materials,span=SECTION) {
       const tree=item.forest.mesh(materials.pines,root);
       (root.userData.canopies??=[]).push({tree,s:o.s});
       item.mesh(materials.static,root);
-      item.details?.mesh(materials.details,root);
+      item.shadows?.mesh(materials.shade||materials.static,root);
     }
     if(o.type==='finish') finish(g,c,signs);
   }
@@ -337,6 +411,7 @@ export function buildSection(c,idx,materials,span=SECTION) {
   g.mesh(materials.static,root);
   g.forest?.mesh(materials.pines,root);
   g.details?.mesh(materials.details,root);
+  g.shadows?.mesh(materials.shade||materials.static,root);
   if(signs.p.length) signs.mesh(join?materials.junction:materials.sign,root);
   // Reject rock hidden by the slope before sampling its texture.
   if(cliffs?.p.length)cliffs.mesh(materials.cliff,root);

@@ -3,10 +3,11 @@ import { Geo, group, paint, poly } from './geometry.js';
 import { Pose } from './pose.js';
 import { board, jacket as torsoShape, hips, shoulders, helmet, elbows, wrists, knees, ankles } from './ragdoll.js';
 import { DECK_CENTER } from './loose-board.js';
-import { clamp } from './course.js';
+import { clamp, rng } from './course.js';
+import { anorak, outfit } from './outerwear.js';
 
 const black='#101722', dark='#171f34', pant='#25344a', blue='#374762', belt='#070e1a';
-const jacket='#f86610', flare='#ff8019', sun='#ffac42', red='#d8450a';
+const jacket='#ff6314';
 const snow='#fbfcff', silver='#c2d7e5', cyan='#16f4ff';
 
 function deckTexture() {
@@ -19,134 +20,163 @@ function deckTexture() {
     poly(ctx,jacket,[0,146,533,12,213,128,355,92,94,192,0,192]);
     poly(ctx,jacket,[552,192,939,37,883,80,1024,15,1024,114,779,192]);
     poly(ctx,snow,[379,176,612,77,535,142,835,71,614,162,632,145,509,172,548,127]);
+    // Scuffed wax, edge grind marks and grains of powder.
+    const rand=rng(21550);
+    for(let i=0;i<1440;i++){
+      const x=w*rand(),y=h*rand();
+      ctx.fillStyle=i%3?'#ffffff1f':'#06273025';
+      ctx.fillRect(x,y,rand()**4*156,.8+rand());
+    }
+    for(let i=0;i<2850;i++) {
+      const x=w*rand(),y=h*rand(),r=rand()**4*3+.5;
+      ctx.fillStyle='rgba(248,253,255,'+(rand()*.75)+')';
+      ctx.fillRect(x,y,r,r);
+    }
+    for(const s of [-1,1]){
+      const x=512+s*179;
+      const shade=ctx.createRadialGradient(x,96,46,x,96,114);
+      shade.addColorStop(0,'#06213980');
+      shade.addColorStop(1,'#09264000');
+      ctx.fillStyle=shade;
+      ctx.fillRect(x-114,0,228,192);
+    }
   });
 }
 
-function makeBoard(root, lit, limbs) {
+function makeBoard(root, lit, limbs, solid) {
   const g = new Geo(), base = new Geo();
   const segment = (t, side, height) => {
     const u = clamp((Math.abs(t)-.755)/.245,0,1);
-    const edge = Math.sqrt(Math.max(0,1-Math.max(0,(u-.46)/.54)**2));
+    const edge = Math.sqrt(Math.max(0,1-Math.max(0,(u-.35)/.65)**2));
     return [t*.932,.045+u*u*.119 + height, side*(.152 + t*t*.036)*edge];
   };
   for (let i=0;i<48;i++) {
     const a = i/24-1, b = (i+1)/24-1;
     const points = h => [segment(a,1,h),segment(b,1,h),segment(b,-1,h),segment(a,-1,h)];
-    for (const height of [.012,-.031]) {
+    for (const height of [.01,-.016]) {
       const pts = points(height);
       const uv = pts.map(([x,,z])=>[.5+x/1.87,.5-z/.38]);
       base.panel(...pts,'#ffffff',...uv);
     }
     for (const s of [-1,1]) {
-      g.quad(segment(a,s,-.03),segment(b,s,-.03),segment(b,s,.012),segment(a,s,.012), Math.abs(a)<.72?belt:cyan);
+      g.quad(segment(a,s,-.016),segment(b,s,-.016),segment(b,s,.012),segment(a,s,.012), Math.abs(a)<.78?belt:silver);
       g.quad(segment(a,s,.014),segment(b,s,.014),segment(b,s*.94,.014),segment(a,s*.94,.014), snow);
     }
   }
   const deck = deckTexture();
-  const material = new THREE.MeshBasicMaterial({ map:deck, side:THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({map:deck, side:THREE.DoubleSide});
   base.mesh(material,root);
   for (const {s,boot} of limbs) {
     // The binding and highback travel with the deck. The boots stay
     // on the shins, including during a kickflip and a blown landing.
     const yaw=s*.235;
-    g.box(s*.324,.067,0,.232,.034,.333,belt,yaw);
-    g.box(s*.324-.14*Math.sin(yaw),.20,-.14*Math.cos(yaw),.177,.219,.054,black,yaw);
-    g.box(s*.324-.14*Math.sin(yaw),.318,-.14*Math.cos(yaw),.156,.046,.034,cyan,yaw);
-    const shoe = group(boot,0,-.132,.023);
-    shoe.rotation.y=s*.235;
-    const parts = new Geo();
-    parts.box(0,.013,0,.219,.036,.394,cyan);
-    parts.box(0,.04,.01,.199,.049,.392,black);
-    parts.rings([
-      [.038,.102,.194,0,.02],[.096,.1,.189,0,.024],
-      [.116,.097,.163,0,.009],[.173,.095,.113,0,-.02],
-      [.294,.109,.1,0,-.027]
-    ],(j,i)=>j===0?belt:i===1 || i===8?pant:dark,10);
-    parts.box(0,.11,.128,.218,.07,.068,black);
-    parts.box(0,.153,.123,.174,.017,.044,silver);
-    parts.box(0,.181,0,.233,.065,.143,belt);
-    for (const side of [-1,1]) {
-      parts.box(side*.112,.19,0,.022,.046,.12,silver);
-      parts.box(side*.124,.19,.018,.012,.026,.057,black);
-      parts.box(side*.091,.119,-.127,.024,.185,.063,dark);
+    const at=(x,y,z)=>[s*.324+x*Math.cos(yaw)+z*Math.sin(yaw),y,z*Math.cos(yaw)-x*Math.sin(yaw)];
+    g.box(s*.324,.068,0,.208,.029,.294,belt,yaw);
+    // The binding cups the heel and tapers up behind the boot.
+    for(let j=-3;j<3;j++){
+      const back=(k,y,h)=>at(Math.sin(k*.37)*.112,h,y-Math.cos(k*.37)*.11);
+      for(const [lo,hi,col] of [[.069,.25,black],[.25,.308,dark],[.308,.322,cyan],[.322,.334,black]]){
+        const p=(k,h)=>back(k,-.057-h*.088,h-.022*(k/3)**2);
+        g.quad(p(j,lo),p(j+1,lo),p(j+1,hi),p(j,hi),col);
+      }
     }
-    parts.mesh(lit,shoe);
+    const shoe = group(boot,0,-.135,.019);
+    shoe.rotation.y=yaw;
+    const parts = new Geo();
+    parts.rings([
+      [.002,.087,.162,0,.015],[.012,.099,.173,0,.022],
+      [.022,.1,.175,0,.023],[.04,.104,.178,0,.027],
+      [.078,.096,.172,0,.024],[.101,.093,.149,0,.01],
+      [.152,.087,.118,0,-.013],[.209,.099,.105,0,-.02],[.282,.099,.1,0,-.022]
+    ],j=>[belt,'#349fab','#52637a',black,dark,black,pant,dark][j],12);
+    for(let j=0;j<4;j++){
+      const h=.104+j*.024,z=.176-j*.022;
+      parts.pipe([-.054,h,z],[.054,h+.02,z-.022],.006,'#8193a9',4);
+    }
+    for (const side of [-1,1]) {
+      parts.box(side*.098,.13,-.035,.019,.058,.1,black);
+      parts.box(side*.107,.136,-.022,.014,.03,.057,silver);
+      parts.box(side*.094,.09,-.097,.019,.145,.056,dark,-side*.48);
+      for(const [y,z,d] of [[.109,.132,.054],[.171,.067,.059]]){
+        parts.pipe([side*.11,y*.55,z-d*1.34],[side*.066,y,z],d*.44,belt,6);
+        parts.box(0,y+.003,z,.143,.019,d,black);
+      }
+    }
+    parts.mesh(solid,shoe);
   }
   return g.mesh(lit,root);
 }
-function makeBody(torso,lit) {
-  const a=new Geo();
-  a.rings([
-    [-.13,.2,.155],[-.052,.24,.171],[0,.248,.178],[.017,.256,.184],
-    [.081,.27,.193],[.116,.247,.182],[.18,.257,.177],
-    [.335,.251,.18],[.41,.272,.174],[.47,.184,.137],[.51,.146,.12]
-  ],(j,i)=>{
-    if (j===0) return dark;
-    if (j===1) return belt;
-    if (j===2) return red;
-    if (j===4) return i%3===0?jacket:red;
-    if (j===7 && i>3 && i<10) return red;
-    if(j===3 || j===5)return i%4===2?'#e45509':jacket;
-    return j===8?flare:jacket;
-  },14);
-  a.box(0,.222,.18,.019,.424,.017,black);
-  a.box(.009,.316,.191,.011,.085,.011,silver);
-  // Panel seams, storm pockets and the mountain patch on the back.
-  for (const side of [-1,1]) {
-    a.pipe([side*.165,.223,.133],[side*.106,.103,.172],.009,black);
-    a.pipe([side*.174,.223,.128],[side*.115,.103,.17],.006,sun);
-    a.pipe([side*.178,.275,-.134],[side*.211,.196,-.11],.006,red);
-  }
-  a.tri([.132,.183,-.187],[-.132,.183,-.187],[.04,.324,-.186],snow);
-  a.tri([-.022,.183,-.19],[-.159,.183,-.19],[-.079,.284,-.19],snow);
-  a.tri([.074,.18,-.192],[-.04,.18,-.192],[.033,.243,-.192],jacket);
-  a.rings([[.375,.133,.112,0,-.128],[.436,.216,.16,0,-.104],
-    [.511,.224,.135,0,-.129],[.54,.179,.141,0,-.084]],
-      (j,i)=>j===0?red:j===2?sun:i>6?flare:jacket,14);
-  a.rings([[.477,.137,.123],[.559,.151,.133],[.581,.131,.126]],black,12);
-  a.mesh(lit,torso);
-}
 function makeHelmet(head,lit) {
-  const a = new Geo();
-  a.rings([[-.04,.121,.135,0,.034],[.028,.153,.164,0,.026],
-    [.118,.17,.17,0,.01],[.17,.168,.175]],(j,i)=>i===0?dark:black,16);
-  a.rings([[.056,.178,.187,0,-.02],[.07,.205,.214,0,-.013],
-    [.157,.216,.224],[.206,.214,.231],[.267,.19,.212],
-    [.313,.144,.154],[.337,.078,.086],[.342,.043,.046]],
-    (j,i)=>j===0?belt:j===1?black:j===2?(i===4?dark:black):snow,18);
+  const a=new Geo();
+  const fit=group(head);
+  fit.scale.set(.92,.96,.94);
+  // Balaclava, cheek pieces, moulded white shell and inset strap.
+  a.rings([[-.063,.118,.13,0,.02],[-.006,.14,.149,0,.036],[.082,.163,.186,0,.026],
+    [.12,.174,.176,0,.016],[.172,.159,.17]],(j,i)=>i===0||i===15?dark:black,16);
+  a.rings([[.059,.175,.18,0,-.02],[.077,.198,.207,0,-.015],[.142,.215,.227,0,-.005],
+    [.173,.218,.234],[.218,.215,.23],[.27,.193,.21],[.314,.146,.159],
+    [.34,.088,.09],[.35,.026,.028]],
+    j=>j===0?belt:j===1?'#8ea3b7':j===2?'#d8e4ed':'#edf3f9',22);
+  a.rings([[.091,.211,.219,0,-.012],[.102,.219,.224,0,-.011],
+    [.166,.221,.237,0,-.004],[.178,.222,.237,0,-.004]],j=>j===1?black:dark,24);
+  a.box(0,.132,-.238,.041,.105,.023,belt);
+  a.box(0,.132,-.251,.027,.054,.008,blue);
   for (const s of [-1,1]) {
-    a.ball(s*.161,.057,-.018,.037,.078,.075,black,10,4);
-    a.box(s*.108,.14,-.184,.042,.09,.03,dark,-s*.6);
-    a.pipe([.062*s,.317,.039],[.088*s,.28,-.116],.012,black,5);
-    a.pipe([.037*s,.254,-.203],[.091*s,.249,-.181],.009,black,5);
-    a.pipe([.219*s,.132,-.02],[.219*s,.132,.066],.015,silver,4);
+    a.ball(s*.163,.054,-.005,.038,.083,.085,black,10,5);
+    a.pipe([s*.177,.088,.097],[s*.112,-.022,.128],.013,dark,5);
+    a.pipe([s*.163,.106,.112],[s*.132,.075,.162],.007,silver,4);
+    a.pipe([s*.066,.336,.078],[s*.064,.348,-.043],.011,black,6);
+    a.pipe([s*.067,.348,-.044],[s*.075,.314,-.135],.011,black,6);
+    a.pipe([s*.119,.307,.072],[s*.125,.312,-.058],.009,dark,5);
+    a.pipe([s*.041,.249,-.216],[s*.11,.241,-.19],.009,dark,5);
+    a.pipe([s*.136,.215,-.181],[s*.189,.216,-.106],.007,black,5);
+    a.box(s*.216,.135,.024,.024,.052,.067,'#9cbacf',-s*.17);
+    a.box(s*.226,.135,.024,.013,.026,.035,belt,-s*.17);
+    for(let i=0;i<3;i++){
+      const x=.075+.021*i;
+      a.pipe([s*x,.113,-.232+x*x*2.22],[s*(x-.018),.153,-.241+x*x*2.14],.005,silver,4);
+    }
   }
-  // Wraparound iridescent goggle lens with a continuous frame.
-  const lens = new Geo();
-  function lensPt(i,height,d) {
-    const angle = i/8*1.21;
-    return [(.203+d)*Math.sin(angle),.151+height+((height<0 && Math.abs(i)<2)?.022*(2-Math.abs(i)):0),
-      .035+(.21+d)*Math.cos(angle)];
+  // One continuous double-curved visor with a raised nose bridge.
+  const lens=new Geo();
+  const pt=(i,v,d)=>{
+    const u=i/10,a=1.32*u;
+    const depth=d+.012*(1-v*v);
+    const bridge=.044*Math.max(0,1-Math.abs(u)*4.3)*(1-v)**2*.25;
+    return [(.21+depth)*Math.sin(a),.149+v*(.061-.013*u**6)+bridge,
+      .04+(.216+depth)*Math.cos(a)];
+  };
+  const stops=[[-1,'#043249'],[-.75,'#066996'],[-.17,'#30cee2'],[.25,'#61ffff'],[.84,'#12bfe2'],[1,'#073c5d']];
+  for(let i=-10;i<10;i++){
+    for(const [d,h,c] of [[.006,1.32,belt],[.015,1.14,'#829fae']]){
+      a.quad(pt(i,-h,d),pt(i+1,-h,d),pt(i+1,h,d),pt(i,h,d),c);
+    }
+    for(let j=1;j<stops.length;j++){
+      for(const [u,k] of [[i,j-1],[i+1,j-1],[i+1,j],[i+1,j],[i,j],[i,j-1]]){
+        const [v,color]=stops[k];
+        lens.vertex(pt(u,v,.021),color,[.5+.033*u,.46+.29*v]);
+      }
+    }
   }
-  const colors = ['#003971','#0077a2','#0da4c5','#21cadc','#168ebb','#056ea0','#014879','#042449'];
-  for (let i=-8;i<8;i++) {
-    const band = (obj, top,bot,dep,c) => obj.quad(lensPt(i,bot,dep),lensPt(i+1,bot,dep),
-      lensPt(i+1,top,dep),lensPt(i,top,dep),c);
-    band(a,.078,-.081,.008,belt);
-    band(a,.069,-.073,.014,silver);
-    band(lens,.057,-.057,.018,colors[Math.abs(i+1)%8]);
-    band(lens,.054,.032,.019,i===-3||i===4?'#fffbd5':'#69e0ed');
-    band(lens,-.018,-.051,.019,i%3===0?'#13628b':'#0c4768');
-  }
-  a.mesh(lit,head);
-  lens.mesh(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),head);
+  a.mesh(lit,fit);
+  const visor=lens.mesh(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),fit);
+  const uv=visor.geometry.attributes.uv;
+  const rest=uv.array.slice();
+  const look=new THREE.Vector3(),up=new THREE.Vector3();
+  // Pan the reflected ridge across the lens as the head or camera turns.
+  // Reuse the camera transform in both renderers, including orbit replays.
+  visor.onBeforeRender=(_,scene,camera)=>{
+    if(!visor.material.map)return;
+    const m=visor.matrixWorld;
+    look.setFromMatrixPosition(m).sub(camera.position).normalize();
+    const u=.146*look.dot(up.setFromMatrixColumn(m,0).normalize());
+    const v=.132*look.dot(up.setFromMatrixColumn(m,1).normalize());
+    for(let i=0;i<uv.count;i++)uv.setXY(i,rest[i*2]+u,rest[i*2+1]+v);
+    uv.needsUpdate=true;
+  };
+  return visor.material;
 }
 
-function limb(parent,lit,rows,colors) {
-  const g = new Geo();
-  g.rings(rows,(j,i)=>typeof colors[j]==='function'? colors[j](i) : colors[j],10);
-  return g.mesh(lit,parent);
-}
 const axisY = new THREE.Vector3(0,1,0), vec = new THREE.Vector3();
 function setBone(part,a,b) {
   part.position.copy(a);
@@ -154,25 +184,15 @@ function setBone(part,a,b) {
   part.scale.y=vec.length();
   part.quaternion.setFromUnitVectors(axisY,vec.normalize());
 }
-function armLeg(parent,lit,s) {
-  const top = limb(parent,lit,[[-.1,.123,.123],[.18,.145,.152],[.48,.144,.144],
-    [.58,.14,.146],[.85,.126,.128],[1.15,.097,.119]],
-    [dark,pant,pant,pant,dark]);
-  const calf = limb(parent,lit,[[-.13,.109,.112],[.1,.13,.14],[.29,.122,.118],
-    [.45,.137,.135],[.56,.126,.134],[.85,.134,.125],[1.07,.12,.119]],
-    [pant,i=>i===0?blue:pant,dark,pant,pant,dark]);
-  const upper = limb(parent,lit,[[-.25,.075,.075],[-.06,.125,.128],[.22,.123,.126],
-    [.4,.117,.115],[.53,.117,.125],[.72,.103,.111],[1.18,.093,.085]],
-    [flare,jacket,jacket,s===1?dark:flare,jacket,red]);
-  const lower = limb(parent,lit,[[-.15,.078,.086],[.12,.107,.109],[.23,.101,.101],
-    [.5,.103,.105],[.78,.094,.093],[.88,.089,.091],[1,.082,.08]],
-    [jacket,red,jacket,flare,jacket,black]);
-  const gloveGeo = new Geo();
-  gloveGeo.ball(0,.071,0,.084,.119,.07,black,9,5);
-  gloveGeo.ball(-.06,.047,.043,.041,.065,.043,dark,7,4);
-  gloveGeo.rings([[-.04,.081,.081],[.006,.087,.088],[.021,.077,.073]],(j)=>j?dark:blue,9);
-  const glove = gloveGeo.mesh(lit,parent);
-  return {top,calf,upper,lower,glove};
+function glove(parent,lit,s) {
+  const g=new Geo();
+  g.rings([[-.066,.081,.077],[-.038,.083,.082],[-.023,.072,.069],[.001,.073,.068],
+    [.018,.071,.069],[.078,.077,.061],[.121,.071,.058],[.16,.063,.049,0,.008],
+    [.18,.04,.038,0,.016]],j=>[black,blue,belt,pant,black,dark,black,black][j],10);
+  g.pipe([-.042*s,.036,.025],[-.072*s,.107,.048],.037,dark,7,.029);
+  g.ball(-.07*s,.108,.046,.03,.027,.03,black,7,3);
+  for(const side of [-1,1])g.pipe([side*.04,.05,-.056],[side*.039,.104,-.055],.004,blue,4);
+  return g.mesh(lit,parent);
 }
 
 const deckOrigin=new THREE.Vector3(),torsoOrigin=new THREE.Vector3(),pivot=new THREE.Vector3();
@@ -252,10 +272,39 @@ export class Rider extends Pose {
   constructor(scene) {
     super(scene);
     const lit = new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,flatShading:false});
-    makeBoard(this.deck,lit,this.limbs);
-    makeBody(this.body,lit);
-    makeHelmet(this.head,lit);
-    for(const b of this.limbs)Object.assign(b,armLeg(this.rig,lit,b.s));
+    const solid=lit.clone();
+    solid.side=THREE.FrontSide;
+    makeBoard(this.deck,lit,this.limbs,solid);
+    this.shell=lit.clone();
+    this.pants=lit.clone();
+    this.shell.side=this.pants.side=THREE.FrontSide;
+    this.shell.userData.mipScale=this.pants.userData.mipScale=.34;
+    this.shell.color.set(jacket);
+    this.pants.color.set(pant);
+    anorak(this.body,this.shell,lit);
+    this.lens=makeHelmet(this.head,solid);
+    for(const b of this.limbs){
+      Object.assign(b,outfit(this.rig,this.shell,this.pants,b.s));
+      b.glove=glove(this.rig,solid,b.s);
+    }
+  }
+  reflect(sky) {
+    // The camera panorama scrolls separately. Share its image with the
+    // visor at full width, independent of the background UV transform.
+    if(this.lens.map?.image===sky.image)return;
+    this.lens.map?.dispose();
+    this.lens.map=new THREE.Texture(sky.image);
+    this.lens.map.colorSpace=THREE.SRGBColorSpace;
+    this.lens.map.needsUpdate=true;
+    this.lens.color.setRGB(2.65,1.8,1.38);
+    this.lens.needsUpdate=true;
+  }
+  dress(texture) {
+    for(const material of [this.shell,this.pants]){
+      material.map=texture;
+      material.color.setRGB(1.22,1.17,1.12);
+      material.needsUpdate=true;
+    }
   }
   update(r,dt) {
     super.update(r,dt);

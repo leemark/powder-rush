@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { trackPoint } from './mega.js';
+import { MEGA_GRADE, trackPoint } from './mega.js';
 import { paint } from './geometry.js';
-import { bannerTexture, laneSigns } from './pipe-park.js';
+import { bannerTexture, cullPipes, lampMaterial, laneSigns } from './pipe-park.js';
 import { junctionSigns } from './junction.js';
 import { BAY, railPoint } from './gap-rails.js';
 import { guideRail } from './rail-park.js';
 import { SoftwareRenderer } from './software.js';
+import { Haze, illuminate, snowShader, parkShader } from './light.js';
+import { SunShadow } from './shadow.js';
 import { Rider } from './rider.js';
 import { snow } from './loose-board.js';
 import { buildSection, finishSign, snowSurface, SECTION } from './scenery.js';
@@ -47,24 +49,46 @@ function clearSight(c,eye,target) {
   }
 }
 
-// High transfers expose the entire width of the park. Blend its distant
-// edges into the same scrolling panorama used behind the scene.
-function parkSky(materials,sky,size,horizon){
+// Fade the far edges into the active panorama. The shared uniforms
+// follow course switches without rebuilding materials or shaders.
+function parkSky(materials,m){
+  const {size,horizon,key:light}=m;
   for(const material of Object.values(materials).flat()){
+    // The cliff and snow both use a map and vertex colours. Three
+    // must still compile their different sampling paths separately.
+    const cliff=material===materials.cliff;
+    const kind=material===materials.piste?'snow':material===materials.static?'surfaces':
+      cliff?'granite':material.userData.lamp?'lamps':'sky';
+    material.customProgramCacheKey=()=>'park '+kind;
     material.onBeforeCompile=shader=>{
-      shader.uniforms.parkSky={value:sky};
-      shader.uniforms.parkUV={value:sky.matrix};
+      if(material===materials.piste)snowShader(shader,light);
+      if(material===materials.static)parkShader(shader,light);
+      shader.uniforms.parkSky=m.skyMap;
+      shader.uniforms.parkUV=m.skyUV;
       shader.uniforms.parkSize={value:size};
       shader.uniforms.horizon={value:horizon};
-      shader.vertexShader='varying vec3 parkView;\n'+shader.vertexShader.replace(
-        '#include <project_vertex>','#include <project_vertex>\n parkView=mvPosition.xyz;');
-      shader.fragmentShader=`varying vec3 parkView;
+      const fogDepth=cliff?'varying float belowSnow;':'';
+      shader.vertexShader=fogDepth+'varying vec3 parkView;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>',`#include <project_vertex>
+          parkView=mvPosition.xyz;
+          ${cliff?`vec3 crag=(modelMatrix*vec4(transformed,1.)).xyz;
+          belowSnow=-crag.y-crag.z*(${MEGA_GRADE});`:''}
+        `);
+      // An additive lamp must go dark with its support. Blending its
+      // RGB to the sky would leave bright spots in the distance.
+      if(material.userData.lamp){
+        shader.fragmentShader='varying vec3 parkView;\n'+shader.fragmentShader.replace(
+          '#include <fog_fragment>','gl_FragColor.a*=1.-smoothstep(52.,100.,length(parkView));');
+        return;
+      }
+      shader.fragmentShader=fogDepth+`varying vec3 parkView;
         uniform sampler2D parkSky;
         uniform mat3 parkUV;
         uniform vec2 parkSize;
         uniform vec2 horizon;
       `+shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
         float fade=smoothstep(horizon.x,horizon.y,length(parkView));
+        ${cliff?'fade=max(fade,smoothstep(3.,64.,belowSnow));':''}
         if (fade > 0.) {
           vec2 skyUV=(parkUV*vec3(gl_FragCoord.xy/parkSize,1.)).xy;
           vec3 backdrop=linearToOutputTexel(texture2D(parkSky,skyUV)).rgb;
@@ -91,18 +115,25 @@ export class Mountain {
     this.aim=new THREE.Vector3();
     this.scene=new THREE.Scene();
     this.materials={
+      lamps:lampMaterial(),
       banner:new THREE.MeshBasicMaterial({map:bannerTexture(),side:THREE.DoubleSide}),
       cliff:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),
       static:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),
       piste:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,map:snowSurface()}),
+      shade:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,depthWrite:false,opacity:.53}),
       pines:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,alphaTest:.39}),
       sign:new THREE.MeshBasicMaterial({map:finishSign(),side:THREE.DoubleSide}),
     };
     // Software texture filtering accounts for how much ground each
     // map covers. A single cliff spans several stands of trees.
+    this.materials.static.userData.mipScale=1;
+    this.materials.static.userData.finishes=true;
+    this.materials.shade.forceSinglePass=true;
+    this.materials.shade.userData.mask=true;
     this.materials.pines.userData.mipScale=1;
     this.materials.cliff.userData.mipScale=4;
     this.materials.details=this.materials.pines.clone();
+    this.materials.crowd=this.materials.pines.clone();
     this.ambient=new THREE.HemisphereLight('#fffaf1','#bccaf7',1.9);
     this.key=new THREE.DirectionalLight('#fff2d0',2.2);
     this.back=new THREE.DirectionalLight('#d1f4ff',.89);
@@ -111,19 +142,29 @@ export class Mountain {
     this.sections=new Map();
     this.backgrounds=new Map();
     this.rider=new Rider(this.scene);
+    // The CPU path keeps the glow already in the sky photograph.
+    if(!this.software)this.haze=new Haze(this.scene);
+    this.sunShadow=new SunShadow(this.scene);
     this.shadow=contactShadow(this.scene);
     this.boardShadow=this.shadow.clone();
     this.boardShadow.material=this.shadow.material.clone();
     this.boardShadow.visible=false;
-    this.scene.add(this.boardShadow);
+    this.grindShadow=this.shadow.clone();
+    this.grindShadow.material=this.shadow.material.clone();
+    this.grindShadow.visible=false;
+    this.scene.add(this.boardShadow,this.grindShadow);
     this.collect=new Collectibles(this.scene,this.materials.static);
     this.spray=new Spray(this.scene);
     this.trails=new TipTrails(this.scene);
-    this.limit=this.software?1190:1920;
-    this.count=0;this.average=0;
+    this.maxWidth=this.software?1190:1920;
+    this.limit=this.maxWidth;
+    this.count=0;this.average=0;this.smoothRuns=0;
     this.cameraState={};
     this.size=new THREE.Vector2();
     this.horizon=new THREE.Vector2(105,171);
+    this.skyMap={value:null};
+    this.skyUV={value:null};
+    if(!this.software)parkSky(this.materials,this);
     this.resize();
   }
   resize() {
@@ -143,8 +184,13 @@ export class Mountain {
     this.average+=elapsed;
     if(this.count>33) {
       const dt = this.average/this.count;
-      const budget = dt>1/39 ? Math.max(640,Math.round(this.limit*.8)) :
-        (dt < 1/58 && !this.software ? Math.min(1920,this.limit+112):this.limit);
+      // Respond quickly to a busy section. Wait for several smooth
+      // samples before raising the resolution to prevent oscillation.
+      this.smoothRuns=dt<1/58?this.smoothRuns+1:0;
+      const slow=dt>1/(this.software?48:44);
+      const budget=slow?Math.max(640,Math.round(this.limit*(dt>1/34?.8:.9))):
+        this.smoothRuns>=5?Math.min(this.maxWidth,this.limit+80):this.limit;
+      if(budget!==this.limit)this.smoothRuns=0;
       if(this.limit!==budget) {
         this.limit=budget; this.resize();
       }
@@ -161,69 +207,79 @@ export class Mountain {
       return tex;
     };
     if(!this.surfaces) {
-      this.surfaces=Promise.all([texture('snow'),texture('pines')]).then(([snow,trees])=>{
-        const {piste,pines}=this.materials;
+      this.surfaces=Promise.all([texture('snow'),texture('pines'),texture('shell'),texture('surfaces')]).then(([snow,trees,shell,surfaces])=>{
+        this.materials.static.map=surfaces;
+        this.rider.dress(shell);
+        const {piste,pines,shade}=this.materials;
         piste.map.image=snow.image;
         piste.map.needsUpdate=true;
-        // Counter the blue of the ice in linear space, leaving room
-        // above white for tiny sun glints in the texture.
-        if(!this.software)piste.color.setRGB(1.36,1.2,1.07);
+        // The packed snow map is sampled as data, in both renderers.
         pines.map=trees;
+        // One soft mask for nearby conifers, plus an oval contact patch
+        // and a band for the shadows under rails. The terrain and the
+        // existing tracks show through every part of the projected mask.
+        shade.map=paint(512,512,ctx=>{
+          ctx.filter='blur(1.65px)';
+          ctx.drawImage(pines.map.image,0,0,512,372);
+          ctx.filter='none';
+          ctx.globalCompositeOperation='source-in';
+          ctx.fillStyle='#fff';
+          ctx.fillRect(0,0,512,379);
+          ctx.globalCompositeOperation='source-over';
+          const f=ctx.createRadialGradient(72,445,0,72,445,64);
+          f.addColorStop(0,'#fffffff0');f.addColorStop(.58,'#ffffff66');f.addColorStop(1,'#fff0');
+          ctx.fillStyle=f;
+          ctx.fillRect(4,381,136,131);
+          const band=ctx.createLinearGradient(155,0,507,0);
+          band.addColorStop(0,'#fff0');band.addColorStop(.19,'#fffffff3');
+          band.addColorStop(.81,'#fffffff3');band.addColorStop(1,'#fff0');
+          ctx.fillStyle=band;ctx.fillRect(155,389,352,121);
+        });
       });
     }
     if(!c.pipe && !this.details) {
-      this.details=Promise.all([texture('rocks'),this.surfaces]).then(([rocks])=>{
-        const {pines,details}=this.materials;
-        // The upper row holds exposed granite. The lower row reuses the
-        // alpha of the firs to project pale blue shade onto the banks.
-        details.map=paint(1024,1024,ctx=>{
-          ctx.drawImage(pines.map.image,0,532,1024,492);
-          ctx.globalCompositeOperation='source-in';
-          ctx.fillStyle='#e1edff';
-          ctx.fillRect(0,532,1024,492);
-          ctx.globalCompositeOperation='source-over';
-          ctx.drawImage(rocks.image,0,0,1024,502);
-        });
-      });
+      this.details=texture('rocks').then(rocks=>{this.materials.details.map=rocks});
     }
     if(c.megaPark && !this.cliff){
       this.cliff=texture('cliff').then(map=>{this.materials.cliff.map=map});
     }
+    const stadium=c.pipe||c.city;
+    if(stadium && !this.crowd){
+      this.crowd=texture('crowd').then(map=>{this.materials.crowd.map=map});
+    }
     if(!this.backgrounds.has(c.id))this.backgrounds.set(c.id,texture(c.id));
     try {
-      [this.sky]=await Promise.all([this.backgrounds.get(c.id),this.surfaces,this.details,c.megaPark?this.cliff:null]);
+      [this.sky]=await Promise.all([this.backgrounds.get(c.id),this.surfaces,
+        c.pipe?null:this.details,c.megaPark?this.cliff:null,stadium?this.crowd:null]);
     } catch(error) {
       // Let the existing Try Again action fetch assets after reconnecting.
       this.backgrounds.delete(c.id);
       this.surfaces=this.details=null;
       if(c.megaPark)this.cliff=null;
+      if(stadium)this.crowd=null;
       throw error;
     }
-    this.scene.background=this.sky;
-    this.scene.fog=new THREE.Fog(c.fog,47,190);
-    this.key.color.set(c.sun);
-    const evening=c.id==='sunset'||c.id==='pipe-city'||c.megaPark;
-    this.key.position.set(evening?-6:5,evening?4:7,-2);
-    this.back.position.set(evening?3:-4,3,4);
-    this.back.color.set(evening?'#f9e6ef':'#d5ecff');
-    this.ambient.color.set(c.index===2?'#d5eaff':'#fffdf8');
-    this.key.intensity=c.index===2?1.78:2.25;
+    this.scene.background=this.skyMap.value=this.sky;
+    this.skyUV.value=this.sky.matrix;
+    this.rider.reflect(this.sky);
+    this.scene.fog=new THREE.Fog(c.fog,35,232);
+    illuminate(this,c);
     this.rider.tilt=this.rider.lean=this.rider.slide=this.rider.rise=0;
     this.spray.reset();this.trails.reset();
     this.cameraState={};
     const multi=c.pipes>1;
-    this.scene.userData.horizon=multi?this.horizon:null;
-    this.horizon.set(105,171);
-    // The two five-lane parks fade into different panoramas. Reuse their
-    // materials across laps and keep each shader bound to its own sky.
+    this.scene.userData.horizon=this.horizon;
+    if(multi)this.horizon.set(105,171);
+    else this.horizon.set(c.pipe?99:106,177);
+    // Reuse the two park material sets across laps.
     const key=c.city?'mixed':'park';
     if(multi && !this[key]){
-      const {piste,banner,pines,static:buildings,details,cliff}=this.materials;
+      const {piste,banner,pines,static:buildings,details,cliff,shade,lamps,crowd}=this.materials;
       const park=this[key]={piste:piste.clone(),static:buildings.clone(),banner:banner.clone(),
-        pines:pines.clone(),lanes:laneSigns(c)};
+        pines:pines.clone(),shade:shade.clone(),crowd:crowd.clone(),lamps:lamps.clone(),lanes:laneSigns(c)};
       if(c.city)Object.assign(park,{cliff:cliff.clone(),details:details.clone(),
         junction:new THREE.MeshBasicMaterial({map:junctionSigns(),side:THREE.DoubleSide})});
-      if(!this.software)parkSky(park,this.sky,this.size,this.horizon);
+      if(!this.software)parkSky(park,this);
     }
     this.track(c,0);
     this.resize();
@@ -231,7 +287,10 @@ export class Mountain {
   removeSection(i) {
     const section = this.sections.get(i);
     this.scene.remove(section);
-    section.traverse(node=>{if(node.geometry)node.geometry.dispose()});
+    section.traverse(node=>{
+      node.geometry?.dispose();
+      if(node.isInstancedMesh)node.dispose();
+    });
     this.sections.delete(i);
   }
   // Draw contiguous ranges in their own coordinate frames. In mixed
@@ -576,7 +635,7 @@ export class Mountain {
     }
     const h = r.air || r.rail ? c.bank(r.x,s) : r.h;
     const gap=Math.max(0,r.h-h);
-    this.shadow.scale.set(1+gap*.087,1+gap*.032,1);
+    this.shadow.scale.set(.73+gap*.087,.76+gap*.032,1);
     this.shadow.position.set(cx-this.key.position.x*(.019+gap*.032),c.slope(s)+h+.072,-s+.081+gap*.11);
     let lateral=c.bank(r.x+.5,s)-c.bank(r.x-.5,s);
     let gradient=c.floor(r.x,s+.5)-c.floor(r.x,s-.5);
@@ -589,7 +648,7 @@ export class Mountain {
     const normal=new THREE.Vector3(-lateral,1,gradient).normalize();
     this.shadow.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);
     this.shadow.rotateZ(curve+.39-r.turn*.85);
-    this.shadow.material.opacity=.56-clamp(gap*.054,0,.49);
+    this.shadow.material.opacity=.42-clamp(gap*.054,0,.39);
     this.shadow.visible=true;
   }
   // Replays borrow the mountain and its textures. Hide transient objects
@@ -663,7 +722,7 @@ export class Mountain {
       lift=boom*Math.sin(pitch);
     }
     camera.position.set(aim.x+Math.sin(direction)*reach,aim.y+lift,aim.z+Math.cos(direction)*reach);
-    if(r.fall || fallSide)clearSight(c,camera.position,aim);
+    if(r.fall || fallSide || r.pipe && !transfer && !r.rail)clearSight(c,camera.position,aim);
     camera.lookAt(aim.x,aim.y-.06,aim.z);
     camera.fov=(angle===2?51:47)+tumbling*3;
     if(r.rail?.stunt)this.parkCamera(r,angle);
@@ -673,7 +732,7 @@ export class Mountain {
     this.sky.repeat.set(width,h);
     this.sky.offset.set((1-width)*(.5-.43*Math.sin(direction)),c.megaPark?.25:1-h-.095);
     this.spray?.drawImpacts(r,camera,this.settings.lowMotion);
-    this.renderer.render(this.scene,camera);
+    this.draw(r);
   }
   event(r,name,e) {
     const fx=this.spray;
@@ -694,6 +753,32 @@ export class Mountain {
     if(name==='bolt') fx.spray(r,14,.75,'gold');
     if(name==='rush') fx.spray(r,40,1.33,'rush');
   }
+  // A separate contact patch follows the transported track frame,
+  // including the corkscrew and the upside-down half of each loop.
+  grindContact(r) {
+    const patch=this.grindShadow;
+    patch.visible=!!r.rail;
+    if(!patch.visible)return;
+    const {stunt,bridge,loop}=r.rail;
+    const {root,slope}=this.rider;
+    patch.quaternion.copy(root.quaternion);
+    if(!stunt)patch.rotateX(bridge?r.grind.pitch:slope.rotation.x);
+    patch.position.copy(root.position);
+    patch.translateY(bridge?.019:.006);
+    patch.rotateX(-Math.PI/2);
+    patch.scale.set(loop?1:bridge?.45:.74,loop?.84:bridge?.35:.52,1);
+    patch.material.opacity=bridge?.85:.72;
+  }
+  draw(r) {
+    if(this.sections){
+      if(r.course.pipes>1)cullPipes(this.sections,this.camera.position);
+      else for(const section of this.sections.values())section.userData.lift?.(r.time);
+    }
+    if(this.grindShadow)this.grindContact(r);
+    this.sunShadow?.update(r,this.rider,this.shadow,this.key);
+    this.haze?.update(r.course,this.camera,this.sky);
+    this.renderer.render(this.scene,this.camera);
+  }
   scrub(r) {
     this.cameraState={};
     this.track(r.course,r.s,false,r.flow?.next);
@@ -703,7 +788,7 @@ export class Mountain {
     this.collect.update(r);
     this.spray.puffs.count=0;
     this.spray.drawImpacts(r,this.camera,this.settings.lowMotion);
-    this.renderer.render(this.scene,this.camera);
+    this.draw(r);
   }
   render(r,dt) {
     this.track(r.course,r.s,false,r.flow?.next);
@@ -713,6 +798,6 @@ export class Mountain {
     this.collect.update(r);
     this.spray.update(r,dt,this.settings.lowMotion,this.camera);
     this.trails.update(this.rider,r,dt,this.settings.lowMotion);
-    this.renderer.render(this.scene,this.camera);
+    this.draw(r);
   }
 }

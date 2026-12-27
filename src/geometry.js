@@ -18,15 +18,18 @@ export const mul = (a, k) => [a[0]*k,a[1]*k,a[2]*k];
 export const norm = a => mul(a, 1 / (Math.hypot(...a) || 1));
 export const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const uv0=[0,0],uv1=[1,0],uv2=[1,1],uv3=[0,1];
+// Mirror long surfaces at each atlas boundary to hide repeat seams.
+export const panelUV=i=>Math.abs(1-(i%8)*.25);
 export class Geo {
   constructor() { this.p = []; this.c = []; this.tex = null; }
   vertex(p, shade, uv) {
-    this.p.push(...p);
-    this.c.push(...rgb(shade));
     if (uv) {
       if (!this.tex) this.tex = [];
+      while(this.tex.length<this.p.length/3*2)this.tex.push(0,0);
       this.tex.push(...uv);
     }
+    this.p.push(...p);
+    this.c.push(...rgb(shade));
   }
   tri(a,b,c,color) {
     const col = rgb(color);
@@ -40,6 +43,19 @@ export class Geo {
   panel(a,b,c,d,color='#ffffff',t0=uv0,t1=uv1,t2=uv2,t3=uv3) {
     this.vertex(a,color,t0); this.vertex(b,color,t1); this.vertex(c,color,t2);
     this.vertex(c,color,t2); this.vertex(d,color,t3); this.vertex(a,color,t0);
+  }
+  // Solids and mapped panels share a single draw. UV (0,0) is
+  // reserved for solid colour. The four inset patches avoid bleeding
+  // the adjacent material into a rail as it recedes down the slope.
+  finish(kind,a,b,c,d,color,lo=0,hi=1) {
+    const u=kind==='paint'||kind==='timber'?.51:.01;
+    const v=kind==='timber'||kind==='concrete'?.01:.51;
+    const bottom=v+.48*lo,top=v+.48*hi;
+    this.panel(a,b,c,d,color,[u,bottom],[u+.48,bottom],[u+.48,top],[u,top]);
+  }
+  // UVs of the soft strip in the lower half of the shadow atlas.
+  band(a,b,c,d,color) {
+    this.panel(a,b,c,d,color,[.304,.04],[.99,.04],[.99,.19],[.304,.19]);
   }
   box(x,y,z,w,h,d,color, angle=0) {
     const cs = Math.cos(angle), sn = Math.sin(angle);
@@ -105,7 +121,10 @@ export class Geo {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));
     geom.setAttribute('color',new THREE.Float32BufferAttribute(this.c,3));
-    if (this.tex) geom.setAttribute('uv',new THREE.Float32BufferAttribute(this.tex,2));
+    if (this.tex) {
+      while(this.tex.length<this.p.length/3*2)this.tex.push(0,0);
+      geom.setAttribute('uv',new THREE.Float32BufferAttribute(this.tex,2));
+    }
     if (normals) {
       geom.computeVertexNormals();
       // Share lighting around the rider's curved surfaces while keeping
