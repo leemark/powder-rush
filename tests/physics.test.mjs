@@ -151,6 +151,22 @@ test('flight follows a straight world-space chord while the piste bends below al
   assert.equal(r.stats.rings,16);
 });
 
+test('tucking into Rush on Big Air still leaves room to link all 16 kickers',()=>{
+  for(const pop of [false,true]){
+    const r=new Ride(makeCourse(3));
+    const moves={wild:true,spin:true,front:true},tuck={up:true};
+    for(let i=0;i<120*120 && !r.finished;i++){
+      if(pop && r.ramp?.ready && !r.ramp.pop)r.press('jump');
+      r.step(FIXED,r.air?moves:tuck);
+    }
+    assert.ok(r.finished && r.stats.rushes>0);
+    assert.equal(r.stats.crashes,0);
+    assert.equal(r.stats.jumps,16);
+    if(!pop)assert.equal(r.stats.rings,16);
+    assert.ok(r.stats.tricks>160);
+  }
+});
+
 test('the edge of the run slows lateral flight smoothly and immediately accepts a new input',()=>{
   const r=straight();
   r.x=13;r.vx=12;r.launch('xl',16);

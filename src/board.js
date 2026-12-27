@@ -122,7 +122,7 @@ export function takeRamp(r,ramp,height) {
   // the shoulder. At Rush speeds absorb some of the XL kicker in the
   // knees to keep its landing zone in reach.
   const rise=r.speed*r.along+r.vx*r.across;
-  const spring=ramp.xl?3.45-clamp((r.speed-20)*.23,0,1.65):ramp.mega?1.28:1.06;
+  const spring=ramp.xl?3.45-clamp((r.speed-20)*.23,0,2):ramp.mega?1.28:1.06;
   const extension=pop?1.05+1.25*power:0;
   const lift=clamp(rise,0,r.speed*1.75*ramp.height/ramp.len+1.5)+spring+extension;
   r.launch(ramp.xl?'xl':ramp.mega?'mega':'ramp',lift,pop);
