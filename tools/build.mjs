@@ -50,15 +50,17 @@ const urls=Object.fromEntries(Object.entries(dynamicMedia).map(([k,v])=>[k,'medi
 function emitHTML(inline) {
   const styleURL = './style.css?v=' + revision(siteCSS);
   const gameURL = './game.js?v=' + revision(js);
-  const preload = inline ? '' : `<link rel="preload" as="script" href="${gameURL}" fetchpriority="high">
-  <link rel="preload" as="font" href="media/condensed-heavy.woff2" type="font/woff2" crossorigin>`;
+  // In WebKit a font preload or a high-priority stylesheet can suppress
+  // the first paint. Fetch the CSS early and let it request its fonts.
+  const preload = inline ? '' : `<link rel="preload" as="style" href="${styleURL}">
+  <link rel="preload" as="script" href="${gameURL}" fetchpriority="high">`;
   const style = inline ? '<style>' + replaceMedia(css,true) + '</style>' :
-    `<link id="skin" rel="stylesheet" media="print" fetchpriority="high" href="${styleURL}">`;
+    `<link id="skin" rel="stylesheet" media="print" href="${styleURL}">`;
   const game = inline ?
     '<script>window.embeddedMedia=' + JSON.stringify(dynamicMedia) + ';<\/script><script>' + js.replaceAll('</script','<\\/script') + '</script>' :
     '<script>window.embeddedMedia=' + JSON.stringify(urls) + ';</script><script defer src="'+gameURL+'"></script>';
   const page = replaceMedia(template,inline);
-  return page.replace('<!-- preload -->', () => replaceMedia(preload,false))
+  return page.replace('<!-- preload -->', () => preload)
     .replace('<!-- styles -->', () => style)
     .replace('<!-- game -->', () => game)
     .replace('</body>', () => (inline ? '<!--\n'+ licenses.replaceAll('--','—') + '\n-->\n' : '') + '</body>');
