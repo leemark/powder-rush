@@ -1065,3 +1065,110 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #landing,#hud #pumpCue,#hud.city #pumpCue{bottom:calc(var(--pad-base) + 110px)}
   #hud #pickup,#hud.pipe #pickup{left:36%;top:min(53%,100% - var(--pad-base) - 146px)}
 }
+
+/* Tilt is opt-in. The setup gauge and the small in-run level show the
+   same steering input, including the straight-ahead zone. */
+#tilt{display:flex;align-items:center;justify-content:center;width:auto;padding:0 .72em;gap:.42em;border-radius:2em}
+#tilt svg{width:1.35em;height:1.2em;color:#65ffdb}
+#tilt:after{content:'';position:absolute;inset:-6px 0}
+#tilt span{font:italic 900 1em/1 Race,sans-serif;text-transform:uppercase;white-space:nowrap}
+#tilt.enabled,#tilt.enabled svg{color:var(--ink);background:#65ffdb}
+[data-state=playing] #tilt{display:none}
+#tiltOption{width:100%}
+#tiltOption span{color:#65ffdb}
+#tiltOption svg{vertical-align:middle}
+@media(pointer:coarse) and (orientation:portrait){
+  #tilt{position:absolute;right:0;top:calc(100% + 10px);min-height:40px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-width:740px){
+  #difficulty small{display:none}
+}
+#panel[data-mode=tilt]{width:min(96vw,565px)}
+#panel[data-mode=tilt] .paper{--pad:clamp(18px,4.1vh,34px)}
+#panel[data-mode=tilt] #panelBody{font-size:clamp(14px,2.2vh,17px)}
+#panel[data-mode=tilt] h2{font-size:clamp(31px,5.1vh,47px)}
+#tiltHelp{margin:.92em 0;color:#d7e8fd;text-wrap:pretty}
+#tiltLive,.tiltActions,#tiltResponse,#tiltDial{display:flex;align-items:center}
+#tiltLive{gap:.65em;margin-top:1em}
+#tiltDial,#centerTilt,#tiltResponse button{
+  font:italic 900 1.15em/1 Race,sans-serif;letter-spacing:.025em;text-transform:uppercase;border-radius:.43em}
+#tiltDial{height:3.14em;flex:1;gap:1.6em;background:#04152fe8;border:1px solid #6088bb;padding:0 .75em}
+#tiltDial b{color:#98badb;font-size:.83em}
+#tiltDial[data-side=right] b:last-child,#tiltDial[data-side=left] b:first-child{color:var(--yellow)}
+.tiltTrack{display:block;position:relative;background:#627fa2;height:4px;flex:1;border-radius:5px}
+.tiltTrack:before{content:'';position:absolute;top:0;bottom:0;left:calc(50% + min(var(--lean,0),0)*50%);right:calc(50% - max(var(--lean,0),0)*50%);background:var(--yellow)}
+.tiltTrack i{position:absolute;top:50%;left:calc(50% + var(--lean,0)*50%);transform:translate(-50%,-50%)}
+#tiltDial svg{display:block;width:2.14em;height:1.39em;color:#081b38;fill:#65ffdb;stroke:#65ffdb;
+  transform:rotate(calc(var(--lean,0)*24deg));filter:drop-shadow(0 2px 3px #030916)}
+#tiltDial svg path{stroke:#081b38}
+#centerTilt{height:3.14em;min-width:4.7em;color:#65ffdb;background:#163c67;border:1px solid #65ffdb}
+#centerTilt:active{background:#65ffdb;color:#071938}
+#tiltResponse{gap:.32em}
+#tiltResponse b{margin-right:auto;font-size:.9em}
+#tiltResponse button{color:#d6ebff;background:#173762;padding:0 .9em;min-height:42px}
+#tiltResponse [aria-pressed=true]{color:#071938;background:#65ffdb}
+.tiltActions{gap:1em;margin:1.24em .3em 0}
+.tiltActions .dark{border:1px solid #8ea8ce;background:#06152d;transform:skew(-9deg);--skew:0deg}
+.tiltActions #tiltOff:has(+[hidden]){margin-inline:auto;max-width:15em}
+@media(max-height:470px){
+  #panel[data-mode=tilt]{padding:6px;max-height:99dvh}
+  #panel[data-mode=tilt] #close{top:12px;right:14px;font-size:15px}
+  #panel[data-mode=tilt] .paper{--pad:17px;padding-inline:24px}
+  #tiltHelp{margin:.65em 0}
+  #tiltLive{margin-top:.7em}
+  #panel[data-mode=tilt] .slab{height:44px;min-height:44px;font-size:21px}
+  .tiltActions{margin-top:.8em}
+}
+@media(max-width:470px){
+  #panel[data-mode=tilt]{padding:5px}
+  #panel[data-mode=tilt] .paper{--pad:16px}
+  #panel[data-mode=tilt] #close{top:12px;right:12px;font-size:14px}
+  #panel[data-mode=tilt] h2{font-size:9.2vw}
+  #tiltResponse{display:grid;grid-template-columns:repeat(3,1fr)}
+  #tiltResponse b{grid-column:span 3;margin-bottom:.45em}
+  #tiltResponse button{padding:0 .2em}
+  #tiltDial{font-size:1em;gap:1.38em}
+  #centerTilt{font-size:1em}
+}
+
+/* Two separate trick pads without moving the buttons in the DOM. Keep
+   both arrow overrides next to the level, including during a skid. */
+#touch.tilting{
+  --hand:clamp(56px,10.25vw,96px);--key:clamp(46px,13vh,57px);
+  display:grid;align-items:end;gap:7px 6px;
+  grid-template-columns:repeat(2,var(--hand)) 44px 44px 1fr repeat(2,var(--hand));
+  grid-template-rows:repeat(2,var(--key));
+  grid-template-areas:"grind grind trim trim . back front" "spin grab left right . wild jump";
+}
+#touch.tilting div{display:contents}
+#touch.tilting div [data-hold=spin]{grid-area:spin}
+#touch.tilting div [data-hold=grab]{grid-area:grab}
+#touch.tilting div [data-hold=flip]{grid-area:back}
+#touch.tilting div [data-hold=front]{grid-area:front}
+#touch.tilting div [data-hold=jump]{grid-area:jump}
+#touch.tilting div [data-hold=wild]{grid-area:wild}
+#touch.tilting div [data-hold=left]{grid-area:left}
+#touch.tilting div [data-hold=right]{grid-area:right}
+#touch.tilting div:first-child button[data-hold=grind]{grid-area:grind;height:var(--key)}
+#touch.tilting div:last-child button{width:100%;height:var(--key)}
+#touch.tilting div:first-child button:not([data-hold=grind]){
+  width:100%;height:var(--key);font-size:20px;border-width:1px;border-radius:12px}
+#touch.tilting #trim{grid-area:trim;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:#041937e8;color:#8dffe8;gap:.5em;letter-spacing:.055em;height:var(--key);width:100%;
+  border:1px solid #a9cbec;font-size:13px;border-radius:12px}
+#trim .tiltTrack{flex:none;width:74%;height:3px}
+#trim i{width:.56em;height:.56em;background:#65ffdb;box-shadow:0 0 0 1px #051b3b;transform:translate(-50%,-50%) rotate(45deg)}
+#touch.tilting #trim:active{background:#0752a3}
+@media(orientation:portrait){
+  #hud:has(#touch.tilting){--key:clamp(44px,7vh,57px);--pad-top:calc(max(3vh,env(safe-area-inset-bottom)) + 2*var(--key) + 18px)}
+  #hud:has(#touch.tilting) #touch{--key:inherit}
+  #hud:has(#touch.tilting) :is(#speedBlock,#pipeHud,#stomp){bottom:max(19.6vh,var(--pad-top))}
+}
+@media(max-width:650px){
+  #touch.tilting{--hand:10vw;column-gap:4px}
+}
+@media(max-width:550px){
+  #touch.tilting{grid-template-columns:repeat(6,minmax(0,1fr));column-gap:5px;
+    grid-template-areas:"grind grind trim trim back front" "spin grab left right wild jump"}
+  #touch.tilting div:last-child button{font-size:clamp(11px,3.18vw,17px);padding:0}
+}
