@@ -913,11 +913,11 @@ async function landscapePhone() {
   // Use real captured touch pointers so moving over another button
   // exercises hit testing, cancellation and release on the original pad.
   const fingers=new Map();
-  async function touch(type,action,id=1){
+  async function touch(type,action,id=1,x=.5,y=.5){
     if(type==='touchCancel')fingers.clear();
     if(action){
       const box=await control(action).boundingBox();
-      fingers.set(id,{id,x:box.x+box.width/2,y:box.y+box.height/2});
+      fingers.set(id,{id,x:box.x+box.width*x,y:box.y+box.height*y});
     }
     const touchPoints=type==='touchEnd'?[fingers.get(id)]:[...fingers.values()];
     await input.send('Input.dispatchTouchEvent',{type,touchPoints});
@@ -980,6 +980,9 @@ async function rideTiltButton() {
   await page.goto(url+'#bluebird-peak');
   await input.send('DeviceOrientation.setDeviceOrientationOverride',{alpha:0,beta:0,gamma:42});
   await tap('#play');await ready();
+  const arrows=page.locator('#touch [data-hold=left]:visible,#touch [data-hold=right]:visible');
+  assert.equal(await arrows.count(),2);
+  const normal=await control('spin').boundingBox();
   await to(3030);await tap('[data-hold=jump]');
   await to(3170);await touch('touchStart','spin');await to(3500);
   const score=await text('score'),distance=await text('distanceText');
@@ -996,12 +999,21 @@ async function rideTiltButton() {
   assert.equal(await page.getAttribute('#tilt','aria-label'),'Tilt steering on');
   assert.equal(await text('score'),score);
   assert.deepEqual(await held(),[]);
-  await touch('touchStart','spin');await touch('touchStart','flip',2);
+  const larger=await control('spin').boundingBox();
+  assert.ok(larger.width>1.3*normal.width && larger.height>1.2*normal.height);
+  // Hit opposite corners outside the old center-sized targets with both thumbs.
+  await touch('touchStart','spin',1,.13,.78);await touch('touchStart','flip',2,.87,.22);
   await to(8870);assert.deepEqual(await held(),['spin','flip']);
-  assert.ok((await control('spin').boundingBox()).x<300 && (await control('flip').boundingBox()).x>550);
   await touch('touchEnd',null,2);await touch('touchEnd');
   for(const [width,height] of [[864,351],[780,360],[667,375],[568,320],[320,568],[390,844]]) {
     await page.setViewportSize({width,height});
+    assert.equal(await arrows.count(),0);
+    for(const name of ['spin','grab','flip','front','wild','jump']){
+      const b=await control(name).boundingBox();
+      assert.ok(b && b.width>=64 && b.height>=50 && b.x>=0 && b.x+b.width<=width && b.y>=0 && b.y+b.height<=height,
+        'Thumb-sized '+name+' at '+width+'×'+height);
+      assert.ok(['spin','grab'].includes(name)?b.x+b.width<width/2:b.x>width/2,'Thumb side for '+name);
+    }
     const box=await page.locator('#tilt').boundingBox();
     assert.ok(box && box.x>=0 && box.x+box.width<=width && box.y+box.height<=height);
     for(const id of ['distance','score','sound','rewind','pause']){
@@ -1013,6 +1025,8 @@ async function rideTiltButton() {
   await tap('#tilt');await page.waitForSelector('#tiltLive');
   await tap('#tiltOff');await ready();
   assert.ok(await page.isHidden('#trim'));
+  assert.equal(await arrows.count(),2);
+  await touch('touchStart','right');assert.deepEqual(await held(),['right']);await touch('touchEnd');
   assert.equal(await page.getAttribute('#tilt','aria-label'),'Tilt steering');
   await tap('#tilt');await page.waitForSelector('#tiltLive');
   await tap('#close');await ready();
@@ -1069,6 +1083,14 @@ async function tiltPhone() {
   const level=()=>page.locator('#trim').evaluate(el=>Number(el.style.getPropertyValue('--lean')));
   assert.ok(await level()<0);
   await tap('#trim');await to(8040);assert.equal(await level(),0);
+  await tap('#pause');await tap('#quit');await tap('#chill');await tap('#quickCity');await ready();
+  await to(8050);
+  assert.equal(await page.textContent('#pumpCue > kbd'),'Tilt');
+  const grind=await control('grind').boundingBox();
+  assert.ok(grind.x===spin.x && grind.y+grind.height<spin.y,'Grind above Spin');
+  await tap('[data-hold=grind]');await to(13700);
+  assert.equal(await control('grind').textContent(),'Hop');
+  assert.deepEqual(await control('spin').boundingBox(),spin,'Tricks stay put on rails');
   await tap('#pause');await tap('#pauseSettings');await tap('#tiltOption');
   await tap('#tiltOff');await tap('#resume');await ready();
   assert.ok(await page.isHidden('#trim'));

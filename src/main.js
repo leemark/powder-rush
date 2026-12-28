@@ -321,7 +321,7 @@ function how() {
     <p class="intro"><b>${levelName(settings.difficulty)} · ${instructions[settings.difficulty]}</b> ${intro}</p>
     ${controls}
     <div class="advice">
-      ${mobile?`<p>${icon('tilt')}<span><b>Ride with two thumbs.</b> ${leaning?'Tap Center in your usual riding position. Use Spin on the left and Backflip on the right for a cork. Arrows override tilt.':'Slide between arrows to steer. Slide from Spin to Backflip for a cork. Try Tilt in Settings to free both thumbs.'} Lift your thumbs to release tricks.</span></p>`:''}
+      ${mobile?`<p>${icon('tilt')}<span><b>Ride with two thumbs.</b> ${leaning?`Tap Center in your usual riding position. ${playTricks} Spin on the left and Backflip on the right for a cork. Slide your right thumb to Wild to add a trick.`:'Slide between arrows to steer. Slide from Spin to Backflip for a cork. Tap Tilt in the upper right to free both thumbs.'} Lift your thumbs to release tricks.</span></p>`:''}
       <p>${icon('check')}<span><b>Save a skid.</b> ${settings.difficulty==='chill'?'Your board straightens itself on most skids.':leaning?'Level your phone on a small skid. For a bigger one, tilt toward the highlighted arrow to save your combo.':'Let go of the arrows on a small skid. For a bigger one, tap the highlighted arrow to keep your combo.'} Land too far sideways and you’ll catch an edge.</span></p>
       ${advice}
       <p>${icon('rewind')}<span><b>${hasTouch?'Tap Bank':'Press E'} to save your bonus.</b> ${endlessMega?'Banking keeps your combo going.':'Land more tricks to grow it up to 8×.'} Miss a trick and lose the bonus. ${hasTouch?'Tap the rewind button':'Press Q'} to retry the last five seconds.</span></p>
@@ -417,7 +417,7 @@ function tiltState(status) {
   $('tilt').classList.toggle('enabled',active);
   $('tilt').setAttribute('aria-label',active?'Tilt steering on':'Tilt steering');
   $('tilt').querySelector('span').textContent=active?'Tilt on':'Tilt';
-  $('touch').classList.toggle('tilting',active);
+  $('hud').classList.toggle('tilting',active);
   trim.hidden=!active;
   if(hud.tilt!==active){
     hud.tilt=active;

@@ -308,7 +308,7 @@ export class HUD {
     } else if(p.multi && queued && !p.sweetSpot) {
       state='armed';button='✓';action=p.direction?'Rail to pipe '+(p.lane+1+p.direction):'Rail lined up';
     } else if(p.multi && !p.direction) {
-      state='start';button='← →';action=this.tilt?'Tilt to transfer':'Hold to transfer';
+      state='start';button=this.tilt?'Tilt':'← →';action=this.tilt?'To transfer':'Hold to transfer';
     } else if(p.multi && !p.sweetSpot && p.hasLane()) {
       state=side;button=arrow;action=(this.tilt?'Tilt':'Hold')+' to pipe '+(p.lane+1+p.direction);
     } else if(p.multi && !p.sweetSpot) {
@@ -316,7 +316,7 @@ export class HUD {
     } else {
       state=!p.direction?'start':p.sweetSpot?'pop':!p.pumped?side:p.pop?'loaded':'pumped';
       [button,action]={
-        start:['← →','Choose a wall'],left:['←','Pump left'],right:['→','Pump right'],
+        start:[this.tilt?'Tilt':'← →','Choose a wall'],left:['←','Pump left'],right:['→','Pump right'],
         pumped:[popKey,this.touch?'At blue line':'Pop at blue line'],loaded:['✓','Pop ready'],pop:[popKey,this.touch?'Now!':'Pop now!']
       }[state];
     }

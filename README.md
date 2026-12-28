@@ -155,7 +155,7 @@ The height display measures air above the lip. The moving dot marks your positio
 
 Tapping **Tilt** mid-run pauses you in place, even in the air. Choose **Center** and **Resume** to keep riding, or **Use arrows** to switch back. You can also open **Pause → Settings → Tilt steering**.
 
-While steering with tilt, tap **Center** beside the trick buttons to change your neutral position. The arrows override tilt while held. The game remembers the sensitivity setting. Motion readings stay on your device and tilt is off when you load the page. Use a secure browser page for motion access.
+With tilt on, the steering arrows disappear. Use your left thumb for **Spin** and **Grab** and your right for **Backflip**, **Frontflip**, **Wild** and **Jump**. In Pipe City, **Grind** and **Hop** appear above **Spin**. Tap **Center** above **Grab** to reset your neutral position. The game remembers the sensitivity setting. Motion readings stay on your device and tilt is off when you load the page. Use a secure browser page for motion access.
 
 ### Ride with touch buttons
 
