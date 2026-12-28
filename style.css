@@ -1165,44 +1165,54 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   .tiltActions{margin-top:.5em}
 }
 
-/* Two separate trick pads without moving the buttons in the DOM. Keep
-   both arrow overrides next to the level, including during a skid. */
-#touch.tilting{
-  --hand:clamp(56px,10.25vw,96px);--key:clamp(46px,13vh,57px);
-  display:grid;align-items:end;gap:7px 6px;
-  grid-template-columns:repeat(2,var(--hand)) 44px 44px 1fr repeat(2,var(--hand));
-  grid-template-rows:repeat(2,var(--key));
-  grid-template-areas:"grind grind trim trim . back front" "spin grab left right . wild jump";
+/* Tilt gives each thumb two columns. Keep trick positions fixed as
+   Grind appears in the pipes and the Jump button changes to Boost. */
+#hud.tilting{
+  --vh:1vh;--hand:min(calc((100vw - 2 * var(--edge)) * .16),150px);
+  --key:clamp(51px,17.8 * var(--vh),88px);--gap:clamp(7px,2.4 * var(--vh),12px);
+  --pad-top:calc(var(--pad-base) + 2 * var(--key) + var(--gap) + 10px);
+  --trick-type:clamp(12px,min(2.8vw,6.5 * var(--vh)),29px)
 }
-#touch.tilting div{display:contents}
-#touch.tilting div [data-hold=spin]{grid-area:spin}
-#touch.tilting div [data-hold=grab]{grid-area:grab}
-#touch.tilting div [data-hold=flip]{grid-area:back}
-#touch.tilting div [data-hold=front]{grid-area:front}
-#touch.tilting div [data-hold=jump]{grid-area:jump}
-#touch.tilting div [data-hold=wild]{grid-area:wild}
-#touch.tilting div [data-hold=left]{grid-area:left}
-#touch.tilting div [data-hold=right]{grid-area:right}
-#touch.tilting div:first-child button[data-hold=grind]{grid-area:grind;height:var(--key)}
-#touch.tilting div:last-child button{width:100%;height:var(--key)}
-#touch.tilting div:first-child button:not([data-hold=grind]){
-  width:100%;height:var(--key);font-size:20px;border-width:1px;border-radius:12px}
-#touch.tilting #trim{grid-area:trim;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  background:#041937e8;color:#8dffe8;gap:.5em;letter-spacing:.055em;height:var(--key);width:100%;
-  border:1px solid #a9cbec;font-size:13px;border-radius:12px}
+@supports(height:1dvh){#hud.tilting{--vh:1dvh}}
+#hud.tilting #touch{
+  display:grid;align-items:center;gap:var(--gap) clamp(6px,1.1vw,12px);
+  grid-template-columns:repeat(2,var(--hand)) 1fr repeat(2,var(--hand));
+  grid-template-rows:repeat(2,var(--key));
+  grid-template-areas:"grind trim . back front" "spin grab . wild jump";
+}
+#hud.tilting #touch div{display:contents}
+#hud.tilting #touch [data-hold=left],#hud.tilting #touch [data-hold=right]{display:none}
+#hud.tilting [data-hold=spin]{grid-area:spin}
+#hud.tilting [data-hold=grab]{grid-area:grab}
+#hud.tilting [data-hold=flip]{grid-area:back}
+#hud.tilting [data-hold=front]{grid-area:front}
+#hud.tilting [data-hold=jump]{grid-area:jump}
+#hud.tilting [data-hold=wild]{grid-area:wild}
+#hud.tilting #touch [data-hold=grind]{grid-area:grind}
+#hud.tilting #touch [data-hold]{
+  width:100%;height:var(--key);min-width:0;font-size:var(--trick-type);border-radius:clamp(12px,4vh,20px)}
+#hud.tilting #trim{grid-area:trim;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:#041937e8;color:#8dffe8;gap:.5em;letter-spacing:.055em;
+  height:max(44px,82%);width:100%;border:1px solid #a9cbec;font-size:clamp(13px,2vw,20px);border-radius:12px}
 #trim .tiltTrack{flex:none;width:74%;height:3px}
 #trim i{width:.56em;height:.56em;background:#65ffdb;box-shadow:0 0 0 1px #051b3b;transform:translate(-50%,-50%) rotate(45deg)}
-#touch.tilting #trim:active{background:#0752a3}
+#hud.tilting #trim:active{background:#0752a3}
+#hud.tilting #stomp{bottom:var(--pad-top)}
+@media(orientation:landscape){
+  #hud.tilting :is(#landing,#pumpCue){bottom:var(--pad-top)}
+  #hud.tilting #speedBlock{bottom:var(--pad-top);font-size:min(7.7vh,4vw,44px)}
+  #hud.tilting:not(.city) #speedBlock{
+    bottom:calc(var(--pad-base) + 1.5 * var(--key) + var(--gap));transform:translateY(50%)}
+  #hud.tilting:not(.city) #stomp{
+    bottom:calc(var(--pad-base) + var(--key) + var(--gap));width:var(--hand);height:var(--key);
+    font-size:var(--trick-type);border-radius:clamp(12px,4vh,20px)}
+}
+@media(orientation:landscape) and (max-height:310px){
+  /* On short screens the combo counter fills the space above the right thumb. */
+  #hud.tilting.pipe :is(#landing,#pumpCue){left:50%;bottom:var(--pad-base);font-size:min(4.5vh,2.15vw)}
+}
 @media(orientation:portrait){
-  #hud:has(#touch.tilting){--key:clamp(44px,7vh,57px);--pad-top:calc(max(3vh,env(safe-area-inset-bottom)) + 2*var(--key) + 18px)}
-  #hud:has(#touch.tilting) #touch{--key:inherit}
-  #hud:has(#touch.tilting) :is(#speedBlock,#pipeHud,#stomp){bottom:max(19.6vh,var(--pad-top))}
-}
-@media(max-width:650px){
-  #touch.tilting{--hand:10vw;column-gap:4px}
-}
-@media(max-width:550px){
-  #touch.tilting{grid-template-columns:repeat(6,minmax(0,1fr));column-gap:5px;
-    grid-template-areas:"grind grind trim trim back front" "spin grab left right wild jump"}
-  #touch.tilting div:last-child button{font-size:clamp(11px,3.18vw,17px);padding:0}
+  #hud.tilting{--hand:min(22%,144px);--key:clamp(55px,8.6 * var(--vh),88px);--gap:8px;
+    --pad-base:max(3vh,env(safe-area-inset-bottom));--trick-type:clamp(14px,4.5vw,28px)}
+  #hud.tilting :is(#speedBlock,#pipeHud){bottom:max(19.6vh,var(--pad-top))}
 }
