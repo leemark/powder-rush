@@ -591,6 +591,7 @@ try {
   await railTransfer();
   await railHops();
   await phone();
+  await sidewaysPhone();
   await firstRide();
   await offline();
   assert.deepEqual(issues,[]);
@@ -813,6 +814,63 @@ async function edgeSave() {
     await page.close();
   }
   console.log('✓ Keyboard and touch countersteering, saved Cork into Misty, edge catch, replay and rewind');
+}
+
+async function sidewaysPhone() {
+  const page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
+  const {text}=details(page);
+  const {advance,ready}=await clockControls(page);
+  const input=await page.context().newCDPSession(page);
+  let at=0;
+  const to=async ms=>{await advance(ms-at);at=ms};
+  const control=action=>page.locator('[data-hold="'+action+'"]');
+  // Use real captured touch pointers so moving over another button
+  // exercises hit testing, cancellation and release on the original pad.
+  const fingers=new Map();
+  async function touch(type,action,id=1){
+    if(type==='touchCancel')fingers.clear();
+    if(action){
+      const box=await control(action).boundingBox();
+      fingers.set(id,{id,x:box.x+box.width/2,y:box.y+box.height/2});
+    }
+    const touchPoints=type==='touchEnd'?[fingers.get(id)]:[...fingers.values()];
+    await input.send('Input.dispatchTouchEvent',{type,touchPoints});
+    if(type==='touchEnd')fingers.delete(id);
+  }
+  const held=()=>page.locator('[data-hold].down').evaluateAll(list=>list.map(el=>el.dataset.hold));
+  await page.goto(url+'#bluebird-peak');
+  const play=await page.locator('#play').boundingBox();
+  await page.touchscreen.tap(play.x+play.width/2,play.y+play.height/2);
+  await ready();
+  await to(3030);await touch('touchStart','jump');await touch('touchEnd');
+  await to(3150);await touch('touchStart','spin');
+  await to(3500);await touch('touchMove','flip');
+  assert.deepEqual(await held(),['flip']);
+  await to(3875);await touch('touchMove','wild');
+  await to(4140);await touch('touchMove','jump');
+  assert.equal(await control('jump').textContent(),'Boost','sliding past Jump does not spend the boost');
+  await to(4530);await touch('touchMove','spin');
+  await to(5200);await touch('touchEnd');
+  assert.deepEqual(await held(),[]);
+  await to(5340);await touch('touchStart','right');
+  await to(5790);
+  assert.equal(await text('landAction'),'Tap ← to save');
+  await touch('touchMove','left');
+  assert.deepEqual(await held(),['left']);
+  await to(5860);await touch('touchEnd');
+  assert.deepEqual(await held(),[]);
+  await to(6240);
+  assert.match(await text('trickInfo'),/Saved!/);
+  assert.match(await text('trickName'),/Cork.*Orbit/);
+  await touch('touchStart','left');await touch('touchStart','spin',2);
+  await touch('touchMove','right');
+  assert.deepEqual(await held(),['right','spin']);
+  await touch('touchEnd',null,2);
+  assert.deepEqual(await held(),['right']);
+  await touch('touchCancel');
+  assert.deepEqual(await held(),[]);
+  await page.close();
+  console.log('✓ Landscape touch-only cork, trick slides, skid recovery, release and cancellation');
 }
 
 async function endlessMega() {

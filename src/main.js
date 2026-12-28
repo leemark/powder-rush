@@ -294,6 +294,7 @@ function how() {
     <p class="intro"><b>${levelName(settings.difficulty)} · ${instructions[settings.difficulty]}</b> ${intro}</p>
     ${controls}
     <div class="advice">
+      ${mobile?'<p>'+icon('next')+'<span><b>Ride with two thumbs.</b> Slide between arrows to steer. Slide from Spin to Backflip for a cork. Lift your thumb to release tricks.</span></p>':''}
       <p>${icon('check')}<span><b>Save a skid.</b> ${settings.difficulty==='chill'?'Your board straightens itself on most skids.':'Let go of the arrows on a small skid. For a bigger one, tap the highlighted arrow to keep your combo.'} Land too far sideways and you’ll catch an edge.</span></p>
       ${advice}
       <p>${icon('rewind')}<span><b>${hasTouch?'Tap Bank':'Press E'} to save your bonus.</b> ${endlessMega?'Banking keeps your combo going.':'Land more tricks to grow it up to 8×.'} Miss a trick and lose the bonus. ${hasTouch?'Tap the rewind button':'Press Q'} to retry the last five seconds.</span></p>
@@ -692,15 +693,35 @@ $('stomp').onpointerdown=e=>{
   e.preventDefault();
   ride.press('down',keys);
 };
+// Each thumb owns its current button, even when another finger or a
+// keyboard is holding the same action. Release the last button visited.
+function touchAction(id,action) {
+  const previous=touchKeys.get(id);
+  if(previous===action)return;
+  if(action)touchKeys.set(id,action);
+  else touchKeys.delete(id);
+  if(previous)updateKey(previous);
+  if(action){
+    updateKey(action);
+    ride.press(action,keys);
+  }
+}
 for(const b of document.querySelectorAll('[data-hold]')) {
   b.addEventListener('pointerdown',e=>{
     if(state!=='playing')return;
     e.preventDefault();b.setPointerCapture(e.pointerId);
-    const action=b.dataset.hold;
-    touchKeys.set(e.pointerId,action);
-    updateKey(action);ride.press(action,keys);
+    touchAction(e.pointerId,b.dataset.hold);
   });
-  const release=e=>{touchKeys.delete(e.pointerId);updateKey(b.dataset.hold)};
+  b.addEventListener('pointermove',e=>{
+    if(e.pointerType==='mouse' || !touchKeys.has(e.pointerId))return;
+    // Keep steering through the narrow gap. Crossing into a trick
+    // button starts it, but a jump or grind needs a deliberate tap.
+    const next=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-hold]');
+    if(next?.parentElement!==b.parentElement)return;
+    const action=next.dataset.hold;
+    if(action!=='jump' && action!=='grind')touchAction(e.pointerId,action);
+  });
+  const release=e=>touchAction(e.pointerId);
   b.addEventListener('pointerup',release);
   b.addEventListener('pointercancel',release);
   b.addEventListener('lostpointercapture',release);

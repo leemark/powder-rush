@@ -299,7 +299,9 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   .controls{gap:6px}
 }
 @media (pointer:coarse){
-  #keyline{display:none}
+  #app{height:100dvh;-webkit-touch-callout:none}
+  #play{padding-right:0}
+  #play .enter,#keyline{display:none}
   #touch{display:flex;position:absolute;bottom:max(3vh,env(safe-area-inset-bottom));left:3vw;right:3vw;align-items:flex-end;justify-content:space-between}
   #touch div{display:grid;gap:8px;grid-template-columns:repeat(2,1fr)}
   #touch button{pointer-events:auto;touch-action:none;display:grid;place-items:center;background:#092045d9;color:white;border:2px solid #e8fbffcf;box-shadow:0 3px 0 #041739aa;border-radius:13px;text-transform:uppercase;font:italic 900 18px/1 Race,sans-serif;height:clamp(46px,7.4vh,70px);width:clamp(56px,17vw,96px)}
@@ -1037,6 +1039,23 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 @media(pointer:fine) and (orientation:landscape){
   #landing:not([data-cue=tumble]){left:min(50% + 12vh + 6.625em,97% - 6.625em)}
 }
+/* Put both clusters inside the phone's cutouts. Keep Jump and Grind
+   in reach at the edges and leave the line down the middle open. */
 @media(pointer:coarse) and (orientation:landscape){
-  #landing{left:74%;width:12.75em;bottom:max(37vh,calc(3vh + 125px));font-size:clamp(13px,3.45vh,2.36vw)}
+  :root{--edge:max(3.4vw,env(safe-area-inset-left) + 6px,env(safe-area-inset-right) + 6px);
+    --pad-base:max(3vh,env(safe-area-inset-bottom) + 5px)}
+  #touch{left:var(--edge);right:var(--edge);bottom:var(--pad-base)}
+  #stomp{left:var(--edge)}
+  #landing{left:74%;width:12.75em;bottom:max(37vh,var(--pad-base) + 125px);font-size:clamp(13px,3.45vh,2.36vw)}
+  #record,#trails{bottom:max(var(--top),var(--pad-base))}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:600px){
+  #touch div:first-child button{width:clamp(60px,11.4vw,90px)}
+  #touch div:first-child button[data-hold=grind]{width:100%;height:44px}
+  #touch div:last-child button{width:clamp(56px,10.2vw,86px);height:clamp(46px,13vh,58px);font-size:clamp(13px,2.13vw,18px)}
+  #speedBlock{bottom:calc(var(--pad-base) + 75px)}
+  #hud.city #speedBlock,#stomp{bottom:calc(var(--pad-base) + 126px)}
+  #hud #pickup,#hud.pipe #pickup{left:31%;top:53%;font-size:clamp(15px,4.5vh,22px)}
+  #hud #pumpCue,#hud.city #pumpCue{left:74%;bottom:max(37vh,var(--pad-base) + 125px);font-size:clamp(12px,min(3.6vh,2vw),18px)}
+  #quickPipes{bottom:calc(max(var(--top),var(--pad-base)) + 16vh)}
 }

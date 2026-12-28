@@ -146,6 +146,8 @@ The height display measures air above the lip. The moving dot marks your positio
 | R | Restart the run |
 | F / M | Toggle full screen / sound |
 
+On a phone, turn sideways for a wide view. Slide your left thumb between the arrows to carve or save a skid. With your right thumb, tap **Jump** and slide from **Spin** to **Backflip** in the air for a cork. Lift your thumb to release tricks. **Jump** and **Grind** require a fresh tap so you can slide past without triggering them.
+
 Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City and the pipe sections of Endless Mega Park add **Grind**. Tap **Charge** on the approach, then choose **Hop** or **Drop** on the rail. Tap for one move, or hold to repeat in Chill and Sport. In Chill you can hold trick keys across landings in Mega Park and both halfpipe trails. In Pro, release the tricks and tap **Land** on green. In the halfpipes you can also tap it above the blue line to start the move at takeoff.
 
 ### Graphics on a laptop
