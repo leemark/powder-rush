@@ -1059,3 +1059,9 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #hud #pumpCue,#hud.city #pumpCue{left:74%;bottom:max(37vh,var(--pad-base) + 125px);font-size:clamp(12px,min(3.6vh,2vw),18px)}
   #quickPipes{bottom:calc(max(var(--top),var(--pad-base)) + 16vh)}
 }
+/* Keep the landing meter below the pipe combo and pickups above Grind
+   when the browser bars leave a short strip of playable space. */
+@media(pointer:coarse) and (orientation:landscape) and (max-height:330px){
+  #landing,#hud #pumpCue,#hud.city #pumpCue{bottom:calc(var(--pad-base) + 110px)}
+  #hud #pickup,#hud.pipe #pickup{left:36%;top:min(53%,100% - var(--pad-base) - 146px)}
+}
