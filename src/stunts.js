@@ -4,7 +4,8 @@ import { GRAVITY, clamp, damp } from './course.js';
 import { grindState, updateGrind, transferGrind } from './tricks.js';
 
 export function catchStunt(r,track) {
-  if(r.air)r.land();
+  if(r.balance)r.saveSlide();
+  if(r.air)r.land(track);
   if(r.crash)return;
   clearEdges(r);
   r.ramp=null;

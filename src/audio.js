@@ -161,6 +161,8 @@ export class Sound {
         if(info.perfect)this.beep(1400,2050,.22,.072,.04);
         break;
       }
+      case 'skid': this.swish(5700,1120,.49,.27);break;
+      case 'save': this.swish(950,3700,.2,.16);this.beep(590,1540,.19,.066);break;
       case 'score': this.beep(720,1100,.22,.04,.024);this.beep(980,1400,.23,.04,.09);break;
       case 'bolt': {
         const freq=710+info.seq*132;
@@ -200,7 +202,7 @@ export class Sound {
     if(!this.playing || !this.ctx)return;
     const v=Math.min(1.58,r.velocity/(r.pipe?106:80));
     const airborne=r.air || (r.fall && r.fall.centroid.y+r.fall.clearance>.55);
-    const texture=r.pipe?Math.abs(r.turn)+r.brake:.78*Math.abs(r.edge)+1.23*r.skid;
+    const texture=r.balance?.4+1.45*Math.abs(r.balance.angle):r.pipe?Math.abs(r.turn)+r.brake:.78*Math.abs(r.edge)+1.23*r.skid;
     this.activity(v*(airborne?1.12:.82),airborne||r.rail?0:v*(.38+texture),r.rail?1:0);
     this.music.gain.setTargetAtTime(this.settings.music*(r.air?.67:.86),this.ctx.currentTime,.14);
   }

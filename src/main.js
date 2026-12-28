@@ -30,12 +30,12 @@ if(!levels.includes(settings.difficulty))settings.difficulty='sport';
 const scores=()=>settings.difficulty==='chill'?settings:settings.records[settings.difficulty];
 const levelName=level=>level[0].toUpperCase()+level.slice(1);
 const rules={
-  chill:'Automatic landings',
+  chill:'Assisted landings',
   sport:'Release tricks before landing',
   pro:hasTouch?'Release tricks, tap Land on green':'Release tricks, tap ↓ on green'
 };
 const instructions={
-  chill:'Land tricks automatically. Trees and logs can still take you out.',
+  chill:'Tricks land automatically. You can still catch an edge or hit an obstacle.',
   sport:'Let go of all trick buttons before touchdown. Release in the gold zone for a 25% bonus.',
   pro:'Tap once per rotation and let it finish. Release tricks, then '+(hasTouch?'tap Land':'tap ↓ or S')+' on green. Your first tap counts.'
 };
@@ -293,7 +293,9 @@ function how() {
   menu('help',endlessMega?'Endless Mega Park':park?'Ride Mega Park':multi?'Ride Pipe City':pipe?'Ride the pipe':'How to play',`
     <p class="intro"><b>${levelName(settings.difficulty)} · ${instructions[settings.difficulty]}</b> ${intro}</p>
     ${controls}
-    <div class="advice">${advice}
+    <div class="advice">
+      <p>${icon('check')}<span><b>Save a skid.</b> ${settings.difficulty==='chill'?'Your board straightens itself on most skids.':'Let go of the arrows on a small skid. For a bigger one, tap the highlighted arrow to keep your combo.'} Land too far sideways and you’ll catch an edge.</span></p>
+      ${advice}
       <p>${icon('rewind')}<span><b>${hasTouch?'Tap Bank':'Press E'} to save your bonus.</b> ${endlessMega?'Banking keeps your combo going.':'Land more tricks to grow it up to 8×.'} Miss a trick and lose the bonus. ${hasTouch?'Tap the rewind button':'Press Q'} to retry the last five seconds.</span></p>
     </div>
     <p class="aliases">${mobile?'Pause to replay tricks or finish an endless ride.':'WASD to ride &nbsp; · &nbsp; 1–8 for specials &nbsp; · &nbsp; Y to replay &nbsp; · &nbsp; Esc to pause &nbsp; · &nbsp; R to restart'}</p>
@@ -436,7 +438,7 @@ function results() {
     <span class="newBest">${levelName(ride.difficulty)} &nbsp; · &nbsp; ${record?'New personal best!':'Best  '+fmt(best)}</span>
     ${endless?'':medalList(c,ride.score)}
     <div class="stats">${stats.map(([n,t])=>`<span><b>${n}</b>${t}</span>`).join('')}</div>
-    <p class="landingStats">${ride.difficulty!=='chill'?count(st.perfectLandings,'perfect landing')+' &nbsp; · &nbsp; ':''}${count(st.crashes,'wipeout')}${watchFall}</p>
+    <p class="landingStats">${ride.difficulty!=='chill'?count(st.perfectLandings,'perfect landing')+' &nbsp; · &nbsp; ':''}${st.saves?count(st.saves,'save')+' &nbsp; · &nbsp; ':''}${count(st.crashes,'wipeout')}${watchFall}</p>
     ${cityStats||parkStats?`<p class="cityStats">${cityStats||parkStats}</p>`:''}
     ${bank.total?`<p class="bankStats">Banked bonus &nbsp; <strong>+${fmt(bank.total)}</strong>${bank.count>1?' &nbsp; · &nbsp; Best bank '+fmt(bank.best):''}</p>`:''}
     ${st.bestMove?'<p class="bestMove">'+combo+'Best move &nbsp; +'+fmt(top?.pts||st.bestMove)+'<b>'+topParts+'</b></p>':''}

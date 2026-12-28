@@ -1,3 +1,5 @@
+import { TAU, GRAVITY, clamp, ease } from './course.js';
+
 // The HUD and the simulation share one clock, measured in seconds to
 // contact. It follows boosts and the actual lip height on a rail approach.
 export const levels=['chill','sport','pro'];
@@ -37,8 +39,26 @@ export function resetApproach(a) {
   a.inputLeft=undefined;
 }
 
-// On Pro the board must actually finish its rotation and be back under
-// the rider. A boost can rescue a move that would otherwise hit the snow.
+// A heavy touchdown gives the downhill edge more bite. Bound this
+// adjustment so a familiar landing stays readable at Rush speed.
+export function edgeLimit(r,normal) {
+  const base=r.difficulty==='chill'?68:r.difficulty==='pro'?41:48;
+  return (base-clamp(.26*(r.speed-20)+.32*(normal-10),-3,6))*Math.PI/180;
+}
+
+// Use the same turn profile for the pose and the countdown. On Pro the
+// last few degrees of a spin can slide out, but only on the snow.
+export const turnAngle=u=>TAU*(u*.55+ease(u)*.45);
+
+export function spinLeft(a,left=0) {
+  const turn=a.spin;
+  if(!turn.duration || turn.t+left>=turn.duration || a.flip.duration-a.flip.t>left ||
+    a.special && a.specialLength-a.specialTime>left)return 0;
+  const angle=left?turnAngle((turn.t+left)/turn.duration):Math.abs(turn.angle);
+  return turn.sign*(TAU-angle);
+}
+
+// A boost can rescue a move that would otherwise hit the snow.
 function timeNeeded(a){
   return Math.max(a.flip.duration-a.flip.t,a.spin.duration-a.spin.t,
     a.special?a.specialLength-a.specialTime:0);
@@ -82,6 +102,7 @@ export const failureText={
   held:'Release tricks first',
   short:'Unfinished trick',
   missed:'Missed the landing',
+  edge:'Caught an edge',
   obstacle:'Clipped an obstacle'
 };
 
@@ -91,15 +112,22 @@ export function cue(r) {
   const left=r.remainingAir;
   if(left>WARNING || a.t+left<MIN_AIR)return '';
   const held=a.lastTrick===a.t;
+  const canSkid=!a.approach && !a.landingRail;
   if(r.difficulty==='pro'){
     const needed=timeNeeded(a);
-    if(needed>left+.006)return !a.approach && !a.boosted && left>.065?'rescue':'short';
+    if(needed>left+.006) {
+      const tail=canSkid && spinLeft(a,left);
+      const drop=r.pipe?0:Math.max(0,GRAVITY*left-r.vh-a.gradeSpeed+r.speed*a.landingGrade+r.vx*a.landingCross);
+      if(!tail || Math.abs(tail)>=edgeLimit(r,drop))return !a.approach && !a.boosted && left>.065?'rescue':'short';
+      if(a.stomp)return failed(a.stomp)?a.stomp:'loose';
+    }
     if(a.stomp)return needed>0 && !failed(a.stomp)?'finishing':a.stomp;
     if(held)return left>STOMP?'prepare':'release';
     return left>STOMP?'ready':'stomp';
   }
   if(a.lastTrick===undefined)return '';
-  if(held)return left<SETTLE?'late':left<=RELEASE?'release':'ride';
-  if(Math.max(a.inputLeft??0,left+a.t-a.lastTrick)<SETTLE)return 'late';
+  if(held)return left<SETTLE?(canSkid && left>=SETTLE/2?'hurry':'late'):left<=RELEASE?'release':'ride';
+  const released=Math.max(a.inputLeft??0,left+a.t-a.lastTrick);
+  if(released<SETTLE)return canSkid && released>=SETTLE/2?'loose':'late';
   return 'safe';
 }

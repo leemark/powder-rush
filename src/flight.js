@@ -77,6 +77,7 @@ function forecast(r) {
       // Tip the deck onto the receiving plane before touchdown.
       const landing={course:c,x,s};
       surface(landing,hit);
+      a.landingRail=hit?.type==='rail' || hit?.type==='stunt';
       a.landingGrade=r.gradeAt(s)+landing.along;
       a.landingCross=landing.across;
       return t;
@@ -126,8 +127,12 @@ export function fly(r,direction,dt) {
   a.remaining=Math.max(0,a.remaining-dt);
   // The board can pivot sooner than the flight path can change. Release
   // to square up with the direction of travel before touching down.
-  const lead=.34*(direction-clamp(r.vx/8.3,-1,1));
-  const target=Math.atan2(r.vx,r.speed)+(direction?lead:0);
+  // An abrupt change of edge near the snow can swing the board farther
+  // than the flight path. A sustained turn lines up as velocity catches
+  // up. Use the free trajectory so the boundary assist can't cause a fall.
+  const weight=clamp((.95-a.remaining)/.44,0,1);
+  const lead=(.34+.61*weight)*(direction-clamp(a.vx/8.3,-1,1));
+  const target=Math.atan2(r.vx,r.speed)+(direction && !r.bankLock?clamp(lead,-1.45,1.45):0);
   r.yaw=damp(r.yaw,target,10,dt);
   r.edge=damp(r.edge,0,10,dt);
   r.skid=damp(r.skid,0,10,dt);

@@ -17,6 +17,7 @@ export function snapshot(r,prev) {
     taps:{...r.taps},spent:{...r.spent},stats:{...r.stats},bank:{...r.bank},
     parkStats:r.parkStats && {...r.parkStats},
     ramp:r.ramp && {...r.ramp},
+    balance:r.balance && {...r.balance},
     air:air && {...air,spin:{...air.spin},flip:{...air.flip},grabs:air.grabs.slice(),
       tricks:air.tricks.slice(),queue:air.queue.slice(),
       ...(air.approach && {approach:{...air.approach}})},

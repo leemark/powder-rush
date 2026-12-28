@@ -158,6 +158,7 @@ export class Halfpipe {
   }
   onSnow(r,k,dt,g) {
     const side=Number(!!k.right)-Number(!!k.left);
+    r.yaw=r.balance?.angle||0;
     this.steer(r,this.buffered||side);
     this.buffered=0;
     // Pick a first wall for players who just hold their trick keys.
@@ -353,6 +354,13 @@ export class Halfpipe {
     // Bring the board off the vertical wall, make the turn in midair,
     // and align its edge for the return in the last fraction of a second.
     const landingSide=a.approach?0:a.transfer?-dir:dir;
+    // A fresh cut back at the receiving lip can catch an edge. Holding
+    // the transfer key, aiming for a rail and pumping the next wall are safe.
+    const steerKey=Number(!!k.right)-Number(!!k.left);
+    if(remaining<.55 && landingSide && steerKey===landingSide && steerKey!==a.lastSteer)a.cut=true;
+    if(remaining>.55 || steerKey!==landingSide)a.cut=false;
+    a.lastSteer=steerKey;
+    r.yaw=damp(r.yaw,a.cut?landingSide*1.08:0,a.cut?6.5:12,dt);
     const flatness=ease(clamp(Math.min(a.t,remaining)/.36,0,1));
     const takeoffSide=a.entry?0:dir;
     this.angle=(a.t<remaining?takeoffSide:landingSide)*top*(1-flatness);
@@ -382,17 +390,18 @@ export class Halfpipe {
     this.direction=-landingSide;
     this.pumped=false;
     this.pop=0;
-    this.speed=r.crash?incoming*.34:incoming;
+    if(r.balance)this.target=Math.max(2.2,this.target-2*Math.abs(r.balance.angle));
+    this.speed=incoming*(r.crash?.34:r.balance?.88:1);
     this.energy=this.speed*this.speed/(2*g);
     r.vh=-this.speed;
   }
-  link(r,a,clean,style) {
+  link(r,a,clean,style,carry) {
     if(a.combo) {
       this.streak=this.lastDirection===-a.wall?this.streak+1:1;
       this.moves+=a.combo;
       this.bestMoves=Math.max(this.bestMoves,this.moves);
       this.bestWalls=Math.max(this.bestWalls,this.streak);
-    } else {
+    } else if(!carry) {
       this.streak=this.moves=this.points=0;
       r.chain=r.combo=0;
     }

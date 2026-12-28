@@ -583,6 +583,7 @@ try {
   await landings();
   await laptop();
   await carveLine();
+  await edgeSave();
   await megaPark();
   await endlessMega();
   await halfpipe();
@@ -731,6 +732,87 @@ async function carveLine() {
   assert.equal(await text('combo'),'×6','the third link is doubled by Rush');
   await page.close();
   console.log('✓ Keyboard S-turn, timed pop, diagonal Sport landing, boardslide and Misty');
+}
+
+async function edgeSave() {
+  for(const touch of [false,true]){
+    const viewport=touch?{width:390,height:820}:{width:1152,height:648};
+    const page=await browser.newPage({viewport,isMobile:touch,hasTouch:touch});
+    const {key,down,up,text}=details(page);
+    const {advance,ready}=await clockControls(page);
+    await page.goto(url+'#bluebird-peak');
+    await key('h');
+    assert.match(await text('panelBody'),/Save a skid/);
+    await key('Escape');
+    await key('Enter');
+    await ready();
+    let at=0;
+    const to=async t=>{await advance(t-at);at=t};
+    async function cork(reverse){
+      await to(3030);await key('Space');
+      await to(3150);await down('z');await down('x');await down('b');
+      if(reverse){await to(4320);await down('ArrowLeft')}
+      await to(5280);await up('z');await up('x');await up('b');
+      await to(5340);
+      if(reverse)await up('ArrowLeft');
+      await down('ArrowRight');
+      await to(5490);
+      assert.equal(await text('landAction'),'Ease off arrows');
+      await to(5600);await up('ArrowRight');
+      await to(5800);
+    }
+    await cork(false);
+    assert.equal(await text('landAction'),'Tap ← to save');
+    assert.equal(await page.getAttribute('#hud','data-counter'),'left');
+    assert.match(await text('trickInfo'),/° skid/);
+    assert.equal(await text('bankLabel'),'Bank on save');
+    if(touch){
+      await page.setViewportSize({width:932,height:430});
+      const meter=await page.locator('#landing').boundingBox();
+      const spin=await page.locator('[data-hold=spin]').boundingBox();
+      assert.ok(meter.x>932/2 && meter.y+meter.height<spin.y);
+      await page.setViewportSize(viewport);
+      const pad=await page.locator('[data-hold=left]').boundingBox();
+      await page.touchscreen.tap(pad.x+pad.width/2,pad.y+pad.height/2);
+    }else{
+      const meter=await page.locator('#landing').boundingBox();
+      assert.ok(meter.x>viewport.width/2 && meter.x+meter.width<viewport.width);
+      await key('ArrowLeft');
+    }
+    await to(5930);
+    assert.equal(await text('landAction'),'Straightening');
+    await to(6260);
+    assert.match(await text('trickInfo'),/Saved!.*° skid/);
+    assert.match(await text('trickName'),/Triple Cork/);
+    assert.equal(await page.getAttribute('#hud','data-counter'),null);
+    if(!touch){
+      await key('y');await key('End');
+      assert.match(await text('filmStats'),/Saved \d+°/);
+      assert.equal(await text('filmMove'),'Saved!');
+      await key('Escape');await ready();
+    }
+    await key('Space');
+    await to(6400);await key('z');await key('v');
+    await to(7760);
+    assert.match(await text('trickName'),/Misty/);
+    assert.equal(await text('combo'),'×2');
+    if(!touch){
+      await key('r');await ready();at=0;
+      await cork(true);
+      assert.equal(await text('trickName'),'Caught an edge!');
+      assert.match(await text('trickInfo'),/Board off!/);
+      assert.match(await text('landAction'),/m tumble/);
+      await key('y');await advance(100);await key('End');
+      assert.match(await text('filmStats'),/Caught an edge/);
+      assert.match(await text('filmParts'),/s to stop/);
+      await key('Escape');await ready();
+      await key('q');await advance(500);await ready();
+      assert.ok(await page.locator('#trick').isHidden());
+      assert.ok(await page.locator('#landing').isHidden());
+    }
+    await page.close();
+  }
+  console.log('✓ Keyboard and touch countersteering, saved Cork into Misty, edge catch, replay and rewind');
 }
 
 async function endlessMega() {

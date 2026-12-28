@@ -11,7 +11,7 @@ Try [Bluebird Peak](https://leemark.github.io/powder-rush/#bluebird-peak) for a 
 - **Carve.** Hold **←** or **→** to load an edge. Faster runs need more room to turn. Ease off between turns to keep speed, or switch sides quickly to skid and slow down.
 - **Pop.** Ride straight onto the first ramp. It launches you automatically. Tap **Space** as **Pop** lights up near the lip for maximum lift. An earlier tap gives a smaller jump, and a second tap near the lip upgrades it. You still get one air boost.
 - **Aim for the rail.** From a straight takeoff on that first ramp, hold **→** for about a quarter of a second just after you leave the lip. That sets up a diagonal landing toward the yellow rail.
-- **Land.** Ease off so the board lines up with your travel. In Sport, release your trick keys on green or gold. A clean landing carries speed onto the rail. Cutting sharply at the last instant can send the tail sliding.
+- **Land.** Ease off so the board lines up with your travel. In Sport, release your trick keys on green or gold. A clean landing carries speed onto the rail. If the tail starts to slide, release the arrows or tap the highlighted arrow to save your combo.
 - **Keep the combo going.** Ride the boardslide, then tap **Space** to pop off and **Z + V** to throw a Misty.
 
 The side banks also turn speed into airtime. Ride up either edge, then let the board come back into the run. Try **Z + X** for a cork, or add **B** for a wild trick.
@@ -22,11 +22,21 @@ Choose a level on the title screen with **1**, **2** or **3**. The game remember
 
 | Level | How to land |
 | --- | --- |
-| **1 · Chill** | Land tricks automatically. You can hold a combo through every jump. Trees and logs can still take you out. Your records from before difficulty levels live here. |
-| **2 · Sport** (default) | Release all trick buttons before touching down on snow or a rail. Early is safe. Let go when the meter turns green, or aim for gold to score **25% extra**. Keep steering or holding **G**. |
+| **1 · Chill** | Land tricks automatically. The board straightens itself on most skids. Broadside landings, trees and logs can still take you out. Your records from before difficulty levels live here. |
+| **2 · Sport** (default) | Release all trick buttons before touching down on snow or a rail. Early is safe. Let go when the meter turns green, or aim for gold to score **25% extra**. You can keep holding **G**. |
 | **3 · Pro** | Tap for each rotation. Leave enough time to finish it, release the trick buttons, then tap **↓** or **S** in the green or gold zone. On touchscreens, tap **Land**. Your first landing attempt during the countdown counts, even on a jump without tricks. |
 
 The meter shows seconds to contact. In Sport, gold is 0.46 to 0.16 seconds before landing. In Pro, green starts with 0.46 seconds left and gold is the final 0.20 seconds. Tiny hops need no input. If you start a late flip in Pro, watch for **Boost**. Press **Space** to gain airtime and try for a clean landing.
+
+### Save a sideways landing
+
+The board follows your line across the snow. A diagonal landing is clean when your board points the way you’re moving. If you change direction just before touchdown, the tail can swing out.
+
+- **Small skid** — Let go of the arrows. The rider bends their knees and straightens the board. Tap the opposite arrow to recover faster.
+- **Bigger skid** — In Sport or Pro, tap the highlighted **←** or **→** before the timer runs out. **A** and **D** work too. If the board swings too far sideways, the edge bites immediately.
+- **Saved!** — You keep the trick and combo, with a little less speed and no perfect landing bonus. Pressing **E** during the skid queues your bank until the board grips again.
+
+Chill helps you straighten out. Pro gives you less time to react, but a well-timed landing tap lets you slide out the last few degrees of a spin. A sideways boardslide on a rail is safe.
 
 ### Wipeouts
 
@@ -115,7 +125,7 @@ The height display measures air above the lip. The moving dot marks your positio
 | --- | --- |
 | 1 / 2 / 3 on the title screen | Choose Chill, Sport or Pro |
 | Enter | Drop in |
-| ← → or A D | Carve, pump, transfer between pipes or switch trails in the menu |
+| ← → or A D | Carve, countersteer during a skid, pump, transfer between pipes or switch trails in the menu |
 | ↑ ↓ or W S | Tuck for speed or brake |
 | ↓ or S in the air on Pro | Tap once on green or gold to land |
 | Space | Ollie, pop off a rail or add lift on a ramp or pipe wall |
@@ -187,7 +197,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, an S-turn into a timed pop and rail, difficulty selection, landing timing, wipeouts, boost rescues, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, Mega Park exits, banking, rewinding between laps, endless records, texture loading and offline play.
+The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, an S-turn into a timed pop and rail, difficulty selection, landing timing, sideways saves, edge catches, wipeouts, boost rescues, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, Mega Park exits, banking, rewinding between laps, endless records, texture loading and offline play.
 
 Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It reports average, median and 95th-percentile frame times and triangle counts on each course, plus a longer run with rail hops and an Endless Mega Park lap change. Compare builds on the same machine, with the same renderer. WebGL timings include a pixel readback to wait for the GPU. These figures exclude menus, audio and the browser's frame limiter.
 
@@ -201,6 +211,7 @@ Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It repo
 - `src/gap-rails.js` defines the crossing profiles and the assisted paths between rails. It resolves grind speed along the 3D tangent and checks the launch arc against the next crest. `src/rail-park.js` draws the steel, support posts and illuminated route from the same curves the board follows.
 - `src/ride.js` runs the fixed 120 Hz simulation. `src/board.js` models edge grip, sideslip, speed over curved terrain, launch velocity and knee compression from the component of impact perpendicular to the surface.
 - `src/flight.js` carries momentum over bends with 9.81 m/s² gravity, drag and assisted steering. It checks the trajectory against banks, ramps and rails at the simulation rate on takeoff, steering changes and boosts. `src/tricks.js` uses that airtime for assisted rotations, grabs and specials.
+- `src/balance.js` compares board angle with the direction of travel, tracks countersteering and holds the trick score until the board grips or catches an edge.
 - `src/landing.js` uses the same countdown for the on-screen meter and the landing rules. It checks trick release, rotation time and the first Pro landing tap. The clock updates on boosts and rail transfers.
 - `src/pose.js` supplies the rider's pose at impact. During a crash, `src/ragdoll.js` simulates 14 body points and, while strapped in, four board points using position-based dynamics. A hard impact releases the ankles and passes the deck to `src/loose-board.js`, which models its flight, spin and collisions. Recovery waits for sustained ground contact and low speed across the whole body. The fixed-step state drives the rider, camera, contact sounds and snow spray in both live play and replays.
 - `src/world.js` streams the mountain. `src/scenery.js` and `src/pipe-park.js` batch scenery and skip hidden lanes. `src/light.js` lights each trail and shades the snow and park surfaces. `src/software.js` renders the same geometry on machines without accelerated WebGL.

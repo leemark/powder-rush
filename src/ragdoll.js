@@ -247,18 +247,18 @@ function impact(r,f,i,power,rail=false) {
 
 // Redirect some of the speed lost to the caught edge into a rebound and
 // angular impulse. Unfinished flips retain their own direction and spin.
-export function startFall(r,obstacle) {
+export function startFall(r,obstacle,angle=0) {
   const a=r.air, pipe=r.pipe, rail=a?.approach?.rail;
   const drop=a?.normal??Math.max(0,-r.vh),speed=r.speed;
   const flip=a?.flip.duration?a.flip.sign:0;
   const twist=a?.spin.duration?a.spin.sign:0;
-  const side=Math.sign(obstacle?r.x-obstacle.x:rail?-rail.dir:r.vx||r.turn||a?.spin.sign||1)||1;
+  const side=Math.sign(obstacle?r.x-obstacle.x:rail?-rail.dir:angle||r.vx||r.turn||a?.spin.sign||1)||1;
   // An upside-down rider takes the full force of a missed flip. A
   // sideways board catches more snow than one finishing a rotation.
   const rotation=flip ? .12+.13*(1-Math.cos(a.flip.angle)) :
     twist ? .06+.12*Math.sin(a.spin.angle)**2 : a?.special ? .17 : 0;
   const severity=clamp(.016*(speed-8)+.023*(drop-4)+.098*(a?.edge||0)+
-    rotation+(obstacle ? .31 : rail ? .15 : 0),.08,1);
+    rotation+(obstacle ? .31 : rail ? .15 : .39*Math.abs(Math.sin(angle))),.08,1);
   const duration=FALL+severity*2.04;
   const cameraSide=Math.abs(r.x)>10?-Math.sign(r.x):side;
   const f={p:blank(),v:blank(),body:new Quaternion(),deck:new Quaternion(),surface:new Quaternion(),cameraSide,
@@ -288,7 +288,7 @@ export function startFall(r,obstacle) {
   f.entrySpeed=Math.hypot(forward,speedAcross);
   const launch=1.12+4.68*severity;
   const lastFlip=a?.flip.count && a.edge?a.flip.sign:0;
-  const wx=(flip||lastFlip||-1)*(5.35+severity*7.3);
+  const wx=(flip||lastFlip||(angle?-side:-1))*(5.35+severity*7.3);
   const wz=(wall?Math.sign(pipe.angle):side)*(2.15+severity*4.3);
   const omega=new V(wx,(twist||side)*(twist?5.4:1.6+severity*2.2),wz);
   f.centroid=mean(f.p,new V());

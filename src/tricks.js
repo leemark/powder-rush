@@ -1,5 +1,5 @@
 import { TAU, clamp, damp, ease } from './course.js';
-import { timed, approach } from './landing.js';
+import { timed, approach, turnAngle } from './landing.js';
 
 // One animation channel each for twisting, flipping, grabbing and specials.
 // Separate channels mean a combination is made of actual simultaneous moves.
@@ -106,7 +106,7 @@ function rotate(r,turn,key,sign,duration,remaining,dt,held) {
   if(!turn.duration)return;
   turn.t+=dt;
   const u=Math.min(1,turn.t/turn.duration);
-  turn.angle=turn.sign*(u*.55+ease(u)*.45)*TAU;
+  turn.angle=turn.sign*turnAngle(u);
   if(u>=1) {
     turn.count++;
     if(turn.sign>0)turn.positive++;

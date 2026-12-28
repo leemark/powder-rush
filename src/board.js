@@ -1,4 +1,5 @@
 import { GRAVITY, clamp, damp, ease, railHeight, rampHeight } from './course.js';
+import { skew } from './balance.js';
 
 // x and s are piste coordinates, in metres. yaw is where the board is
 // pointing, measured from downhill. Velocity can lag behind it. edge is the
@@ -16,7 +17,8 @@ export function carve(r,direction,dt) {
   const cross=Math.hypot(1,r.across);
   const v=Math.hypot(r.speed,r.vx*cross);
   const angle=Math.atan2(r.vx*cross,r.speed);
-  const guide=c.megaPark && !direction && Math.abs(r.x)<7 &&
+  const b=r.balance;
+  const guide=!b && c.megaPark && !direction && Math.abs(r.x)<7 &&
     c.tracks.some(track=>track.s>=r.s && track.s-r.s<23);
   // The canyon kicker replaces both side banks. Ease the board along
   // its outer edge instead of storing lateral speed against a flat wall.
@@ -26,16 +28,18 @@ export function carve(r,direction,dt) {
   const maxTurn=Math.asin(Math.min(.59,13.5/Math.max(1,v)));
   const target=guide?Math.asin(clamp(-r.x*6.5/Math.max(1,v),-.55,.55)):direction*maxTurn;
   const yaw=damp(r.yaw,target,guide?24:direction?14:19,dt);
-  r.yaw+=clamp(yaw-r.yaw,-7*dt,7*dt);
+  if(b)r.yaw=angle+b.angle;
+  else r.yaw+=clamp(yaw-r.yaw,-7*dt,7*dt);
 
   // A board's sidecut gives a minimum turn radius. At high speed the
   // snow can supply only so much lateral acceleration (v² / radius), so
   // turns open up. Sliding the tail or landing hard releases some grip.
   const slip=v*Math.sin(r.yaw-angle);
-  const skid=clamp((Math.abs(slip)-4)/9,0,1);
+  const skid=clamp((Math.abs(slip)-(b?1:4))/9,0,1);
   r.skid=damp(r.skid,Math.max(skid,r.brake),skid>r.skid?14:7,dt);
   const grip=guide?46:Math.min(38,v*v/5.25)*(1-.15*r.skid-.18*Math.max(0,r.squat));
-  const force=clamp(slip*(guide?22:15),-grip,grip);
+  // A flat board in a skid scrubs speed rather than cutting a full arc.
+  const force=b?slip*.38:clamp(slip*(guide?22:15),-grip,grip);
   const pull=GRAVITY*r.across/Math.hypot(1,r.across);
   const heading=clamp(angle+(force-pull*Math.cos(angle))*dt/Math.max(1,v),-.92,.92);
   r.edge=damp(r.edge,clamp(.79*force/Math.max(1,grip)+.65*Math.sin(heading),-1,1),16,dt);
@@ -49,7 +53,7 @@ export function carve(r,direction,dt) {
   const drag=rolling*(.25+.75*(v/cruise)**2);
   const gravity=GRAVITY*grade*Math.cos(heading);
   const drive=r.boost||r.rush||r.brake>.05?2.9:v<cruise?1.08:.56;
-  const runIn=(cruise-v)*drive*(r.ramp?.34:1);
+  const runIn=b?0:(cruise-v)*drive*(r.ramp?.34:1);
   const scrub=.36*r.edge*r.edge+6.5*r.skid*r.skid;
   const speed=Math.max(.1,v+clamp(gravity-drag+runIn-scrub,-18,12)*dt);
   const vx=speed*Math.sin(heading);
@@ -143,7 +147,8 @@ export function bankAir(r) {
 // speed. The grade is already subtracted from vh. On a bend, account
 // for the motion of the centre line underneath a straight flight.
 export function contact(r,feature) {
-  if(r.pipe)return {normal:0,slip:0};
+  const angle=skew(r);
+  if(r.pipe)return {normal:0,angle};
   surface(r,feature);
   const {course:c,s,speed,vx,across,along}=r;
   const bend=(c.center(s+1)-c.center(s-1))*.5;
@@ -151,18 +156,18 @@ export function contact(r,feature) {
   const tilt=grade-across*bend;
   const rise=speed*along+(vx+speed*(r.air.line-bend)*(r.air.scale??1))*across;
   const normal=Math.max(0,(rise-r.vh)/Math.hypot(1,across,tilt));
-  const slip=Math.sin(r.yaw-Math.atan2(vx,speed));
-  return {normal,slip,grade};
+  return {normal,angle,grade};
 }
 
 // Absorb the normal impulse in the legs. The rest of the motion carries
 // out along the slope. A board landing across its path ploughs more snow
 // than one pointed down the same diagonal.
 export function absorb(r,hit,clean,perfect) {
-  const {normal,slip,grade}=hit;
+  const {normal,angle,grade}=hit;
+  const slip=Math.sin(angle);
   const slide=clean?Math.abs(slip):Math.min(1,.45+Math.abs(slip));
   const load=clamp(normal/17+slide*.32,0,1);
-  r.impact=r.pipe?.13:clamp(load,.07,1);
+  r.impact=r.pipe?.13+slide*.42:clamp(load,.07,1);
   r.rebound=.12+1.36*r.impact*(perfect?.9:1);
   if(r.pipe)return;
   // Back in piste coordinates, remove the component into the snow.

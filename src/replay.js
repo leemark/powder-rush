@@ -20,6 +20,7 @@ function sample(r) {
   const grind=r.grind && {...r.grind,moves:[...r.grind.moves],spin:{...r.grind.spin}};
   const pipe=r.pipe && {angle:r.pipe.angle,crouch:r.pipe.crouch,height:r.pipe.height,direction:r.pipe.direction,lane:r.pipe.lane};
   return {course,first:r.first,s,x,h,vh,time,turn,squat,brake,tuck,edge,yaw,skid,along,across,rail,air,grind,ramp,pipe,
+    balance:r.balance && {angle:r.balance.angle,corrected:r.balance.corrected},
     preview:r.flow?.next,crash:r.crash,fall:r.fall};
 }
 export class Highlights {
@@ -81,7 +82,7 @@ export class Highlights {
     }
     if(r.finished && !this.remaining)return;
     const frame=sample(r);
-    if((r.air || r.rail?.bridge || r.rail?.stunt) && this.flight) {
+    if((r.air || r.balance || r.rail?.bridge || r.rail?.stunt) && this.flight) {
       this.flight.push(frame);
     } else {
       this.flight=null;
@@ -124,7 +125,7 @@ export class Replay {
     if(clip.fall){
       const {reason,rail,bonus}=clip.fall;
       $('filmName').textContent=rail?'Rail wipeout':'Wipeout';
-      $('filmStats').textContent=failureText[reason];
+      $('filmStats').textContent=failureText[reason]+(clip.fall.angle?'  ·  '+clip.fall.angle+'°':'');
       $('filmPoints').textContent=bonus?'−'+bonus.toLocaleString('en-US')+' bonus':'Combo broken';
       const fall=clip.frames.at(-1).fall;
       const time=fall?.stoppedAt?'  ·  '+fall.stoppedAt.toFixed(2)+' s to stop':'';
@@ -136,7 +137,7 @@ export class Replay {
       $('filmName').textContent=clip.stunt?clip.stunt.name:clip.gap?clip.gap.name+' · '+clip.gap.width+' m':t?'Pipe '+(t.from+1)+' → '+(t.to+1)+' · '+(rails>1?rails+' rails':t.rail?t.rail.name:t.distance+' m'):best?'Best trick':'Last trick';
       $('filmPoints').textContent='+'+clip.pts.toLocaleString('en-US');
       parts.textContent=summary(clip.parts).join(' + ');
-      $('filmStats').textContent=clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air'+(clip.wall?'  ·  '+clip.wall.above.toFixed(1)+' m':'');
+      $('filmStats').textContent=(clip.saved?'Saved '+clip.saved+'°  ·  ':'')+clip.moves+(clip.moves===1?' move':' moves')+'  ·  '+clip.time.toFixed(2)+' s air'+(clip.wall?'  ·  '+clip.wall.above.toFixed(1)+' m':'');
     }
     parts.classList.toggle('long',parts.textContent.length>130);
     parts.scrollTop=0;
@@ -176,6 +177,8 @@ export class Replay {
       if(!text && a.transfer)text=a.transfer.steps===2?'Double transfer':'Transfer';
       if(!text)text=a.combo?'Landing':'Takeoff';
     }
+    if(frame.balance)text=frame.balance.corrected?'Countersteer':'Skid';
+    else if(this.clip.saved && !a && !frame.rail && this.time>this.clip.time)text='Saved!';
     if(frame.crash)text=frame.fall.loose && !frame.fall.stoppedAt?'Board off!':'Wipeout!';
     label($('filmMove'),text);
     label($('filmClock'),this.time.toFixed(2)+' s');

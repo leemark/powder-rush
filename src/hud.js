@@ -1,5 +1,6 @@
 import { GOLD_START, LINE_LIMIT } from './gap-rails.js';
 import { GOLD, progress, SECTION } from './mega.js';
+import { skew } from './balance.js';
 import { PIPE } from './course.js';
 import { RUSH_TIME } from './ride.js';
 import { cue as landingCue, failed, failureText, WARNING, STOMP, SETTLE, RELEASE, GOLD as LAND_GOLD, BONUS } from './landing.js';
@@ -62,6 +63,7 @@ export class HUD {
     this.settings=settings;
     const action=touch?'Land':'↓';
     this.landingLabels={
+      square:'Ease off arrows',hurry:'Release now!',loose:'Off balance',
       ride:'Release on green',prepare:'Release tricks',release:'Release tricks!',
       safe:'Board level',late:'Too late!',early:'Too early!',held:'Release first!',
       short:'Unfinished trick',finishing:'Finishing trick',rescue:touch?'Boost now!':'Space · Boost!',
@@ -91,6 +93,8 @@ export class HUD {
     for(const el of this.arrows)el.classList.remove('aim');
     this.fallUntil=0;
     $('landing').dataset.cue='';
+    delete $('landing').dataset.balance;
+    delete $('hud').dataset.counter;
     for(const id of ['pipeHud','pumpCue','pipeCombo','landing','stomp'])$(id).hidden=true;
     $('hud').classList.remove('fallen');
     $('trick').classList.remove('wipeout');
@@ -143,7 +147,12 @@ export class HUD {
         }
       }
       if(e.perfect)headline='Perfect +'+BONUS*100+'%'+(e.moves?'  ·  '+e.moves+(e.moves===1?' move':' moves'):'');
+      if(e.saved)headline='Saved!  ·  '+e.saved+'° skid';
       this.popup(title,headline+(e.multiplier>1?'  ×'+e.multiplier:''),'+'+fmt(e.pts));
+    } else if(name==='skid'){
+      this.pickupEnd=this.holdUntil=0;
+    } else if(name==='save' && this.holdUntil<=now){
+      this.pickup('Saved!',now);
     } else if(name==='banked'||name==='bankLost'){
       const lost=name==='bankLost';
       const label=$('bankNote');
@@ -163,7 +172,9 @@ export class HUD {
       const lost=e.lost && (r.flow||r.pipe)?'  ·  '+fmt(e.lost)+(e.lost===1?' move':' moves')+' lost':'';
       if(e.bonus)put($('bankNote'),'Lost '+fmt(e.bonus)+' bonus');
       const board=e.detached?'Board off!  ·  ':'';
-      this.popup(e.rail?'Rail wipeout!':'Wipeout!',board+why+lost,this.touch?'Tap rewind to retry':'Q  Rewind   ·   Y  Replay');
+      const tip=e.recover==null?'Straighten sooner':!e.recover?'Let go of arrows':e.recover<0?'Tap ← sooner':'Tap → sooner';
+      this.popup(e.reason==='edge'?'Caught an edge!':e.rail?'Rail wipeout!':'Wipeout!',
+        board+(e.reason==='edge'?e.angle+'°  ·  '+tip:why)+lost,this.touch?'Tap rewind to retry':'Q  Rewind   ·   Y  Replay');
     } else if(name==='pump' && this.pickupEnd<=now) this.pickup('Pumped!',now);
     else if(name==='alley')this.pickup('Alley-oop!',now);
     else if(name==='railAim')this.pickup(e.name+'!',now);
@@ -346,21 +357,47 @@ export class HUD {
   bank(r) {
     const b=r.bank,button=$('bank');
     const first=!b.links && !b.queued;
-    const active=r.rail?.stunt || r.rail?.bridge || r.air?.combo>0;
+    const active=r.rail?.stunt || r.rail?.bridge || r.air?.combo>0 || r.balance?.air.combo>0 || r.balance?.spin;
     show($('bankNote'),this.noteEnd>r.time && first);
     show(button,!r.finished && (!first || active && this.noteEnd<=r.time));
     if(button.hidden)return;
     const queued=b.queued?'true':'false';
     if(button.getAttribute('aria-pressed')!==queued)button.setAttribute('aria-pressed',queued);
-    put($('bankLabel'),b.queued?'On landing':first?'Bank on landing':'Bank');
+    put($('bankLabel'),r.balance?(b.queued?'On save':'Bank on save'):b.queued?'On landing':first?'Bank on landing':'Bank');
     put($('stake'),r.atStake?'+'+fmt(r.atStake):'');
     put($('factor'),b.links?'×'+r.bankMultiplier:'');
   }
   landing(r) {
-    const state=landingCue(r);
     const meter=$('landing'),button=$('stomp'),pro=r.difficulty==='pro';
+    const b=r.balance;
+    if(b){
+      const tap=b.needsTap && !b.corrected;
+      const prompt=tap?(b.side>0?'left':'right'):b.leaning?'ease':'sliding';
+      if(meter.dataset.balance!==prompt){
+        meter.dataset.balance=prompt;
+        meter.dataset.cue='balance';
+        $('hud').dataset.counter=prompt;
+        if(tap)$('landAction').innerHTML='Tap '+key(b.side>0?'←':'→')+' to save';
+        else put($('landAction'),b.leaning?'Let go of arrows':'Straightening');
+      }
+      const danger=tap || b.leaning;
+      put($('landTime'),danger?b.left.toFixed(2)+' s':Math.ceil(Math.abs(b.angle)*180/Math.PI)+'°');
+      fill(meter,.5+.48*b.angle/b.limit);
+      show(meter,true);
+      show(button,false);
+      show($('pumpCue'),false);
+      return true;
+    }
+    if(meter.dataset.balance){
+      delete meter.dataset.balance;
+      delete $('hud').dataset.counter;
+    }
+    let state=landingCue(r);
+    // Never hide the timing cue to make room for a steering hint.
+    if(r.air && !r.air.approach && !r.air.landingRail && r.remainingAir<.65 &&
+       (!state || state==='safe' || state==='perfect' || state==='good') && Math.abs(skew(r))>.27)state='square';
     show(meter,state || r.fall);
-    show(button,this.touch && pro && state);
+    show(button,this.touch && pro && state && state!=='square');
     if(r.fall){
       const {contacts,distance,entrySpeed,stoppedAt}=r.fall;
       if(meter.dataset.cue!=='tumble')meter.dataset.cue='tumble';
@@ -467,6 +504,9 @@ export class HUD {
         }
       }
       this.holdUntil=0;
+    } else if(r.balance){
+      const b=r.balance;
+      this.popup(b.air.move || 'Landing',Math.round(b.start*180/Math.PI)+'° skid','',true);
     } else if(r.rail) {
       const base=r.rail.stunt?r.rail.name:r.rail.bridge?'Rail '+r.grind.number+'/'+LINE_LIMIT+' · '+r.rail.name:r.rail.curve?'Rainbow slide':'Boardslide';
       const parts=grindParts(r.grind,true);
@@ -486,7 +526,7 @@ export class HUD {
       $('tip').innerHTML=tip;
       $('tip').hidden=!tip;
     }
-    const help=this.settings.hints && (!!a || !!r.rail || !!r.pipe || time<(this.settings.plays===0?30:10));
+    const help=this.settings.hints && (!!a || !!r.balance || !!r.rail || !!r.pipe || time<(this.settings.plays===0?30:10));
     $('keyline').style.opacity=help?'1':'0';
     const charging=!!a?.approach;
     const ready=!!a && (charging?!a.charged:!a.boosted);

@@ -9,12 +9,12 @@ export function newRun() {
   return {distance:0,moves:0,best:0,walls:0,transfers:0,hops:0,rails:0,armed:false,next:null};
 }
 
-export function linkLanding(r,a) {
+export function linkLanding(r,a,carry) {
   const f=r.flow;
   if(a.combo){
     f.moves+=a.combo;
     f.best=Math.max(f.best,f.moves);
-  } else {
+  } else if(!carry) {
     f.moves=r.chain=r.combo=0;
   }
   if(r.pipe){

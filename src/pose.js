@@ -69,7 +69,9 @@ export class Pose {
     const edge=Math.abs(pressure);
     const load=(1-this.rise)*(1-this.slide);
     const carving=pressure*load;
-    const balance=grind?.yaw?clamp(grind.yaw,-.68,.68):0;
+    const skid=r.balance?.angle||0;
+    const brace=Math.min(1,Math.abs(skid)*1.7);
+    const balance=grind?.yaw?clamp(grind.yaw,-.68,.68):skid;
     const pose=specialPose(a||grind);
     const id=pose?.id, u=pose?.weight||0, phase=pose?.theta||0;
     const released = id && id!=='barrel' ? u : 0;
@@ -80,13 +82,13 @@ export class Pose {
     const extended = id==='hand'||id==='super'||id==='rocket';
     const squat = Number.isFinite(r.squat) ? r.squat : 0;
     const crouch = clamp(.13+r.tuck*.41+edge*.21 + .42*this.rise + .37*grab +
-      .85*squat + press + Math.abs(railPress)*.22 + airKick*.18 - (extended?.49:.11)*u,0,1);
+      .85*squat + .3*brace + press + Math.abs(railPress)*.22 + airKick*.18 - (extended?.49:.11)*u,0,1);
     const caught=a?.edge||0;
     const rail = this.slide;
     const nose=r.yaw??r.turn*.72;
-    const stance=.22*(1-Math.min(1,Math.abs(nose)*1.65));
+    const stance=.22*(1-Math.min(1,Math.abs(nose)*1.65))*(1-brace);
     const free=2.01-r.turn*.97+.085*Math.sin(r.time*1.6);
-    const yaw=(half?1.78-r.turn*1.29:mix(Math.PI/2+stance-nose,free,this.rise))+r.brake*.78;
+    const yaw=(half?1.78-r.turn*1.29-(r.yaw||0):mix(Math.PI/2+stance-nose,free,this.rise))+r.brake*.78;
     const tilt=half?.angle||0;
     this.root.position.set(c.center(r.s)+r.x-.066*Math.sin(tilt),c.slope(r.s)+r.h+.056*Math.cos(tilt),-r.s);
     // The gap rail curves across the slope. Turn the whole pose with it,
@@ -171,7 +173,7 @@ export class Pose {
       const heel = a?.grip==='Melon'||a?.grip==='Stalefish';
       const nose = a?.grip==='Tail grab'||a?.grip==='Nose grab';
       const hand = (a?.grip==='Tail grab'||a?.grip==='Melon' ? -1 : 1)===s ? grab:0;
-      const stabilize = .154*rail + .14*this.rise;
+      const stabilize = .154*rail + .14*this.rise + .13*brace;
       b.shoulder.set(.216*s,.377,0).applyMatrix4(this.body.matrix);
       b.wrist.set(
         mix(s*(.59+stabilize-r.tuck*.28)-.15*r.tuck-.105*edge, (nose?.8:.06)*s,hand),

@@ -2,9 +2,10 @@ import { takeoff, trickScore, trickKeys, specialMap, updateTricks, comboParts, m
 import { catchStunt, rideStunt, launchGap } from './stunts.js';
 import { absorb, bankAir, carve, clearEdges, contact, loadPop, ollie, recover, rideSurface, takeRamp } from './board.js';
 import { fly, startFlight } from './flight.js';
+import { assess, balanceStep, countersteer, savedFlight, STRAIGHT } from './balance.js';
 import { Halfpipe } from './pipe.js';
 import { newRun, linkLanding, advancePark } from './endless.js';
-import { levels, timed, stomp, trickInput, resetApproach, verdict, failed, BONUS } from './landing.js';
+import { levels, timed, stomp, trickInput, resetApproach, failed, BONUS } from './landing.js';
 import { startFall, stepFall } from './ragdoll.js';
 import { progress } from './mega.js';
 import { coastToRail } from './gap-rails.js';
@@ -34,9 +35,10 @@ export class Ride {
     this.air = this.grind = this.rail = this.ramp = null;
     this.crash = this.shield = this.impact = this.boost = 0;
     this.fall=null;
+    this.balance=null;
     this.fallReason='';
     this.energy = this.rush = this.combo = this.chain = this.score = 0;
-    this.stats = { best: 0, jumps: 0, tricks: 0, spins: 0, flips: 0, grabs: 0, airTime: 0, rails: 0, railTricks: 0, rings: 0, bolts: 0, crashes: 0, perfectLandings:0, specials: 0, rushes: 0, bestName: '', bestMove: 0, bestList: [], combo: 0, boosts: 0, topSpeed: 0 };
+    this.stats = { best: 0, jumps: 0, tricks: 0, spins: 0, flips: 0, grabs: 0, airTime: 0, rails: 0, railTricks: 0, rings: 0, bolts: 0, crashes: 0, saves:0, perfectLandings:0, specials: 0, rushes: 0, bestName: '', bestMove: 0, bestList: [], combo: 0, boosts: 0, topSpeed: 0 };
     this.parkStats=course.megaPark?{loops:0,spirals:0,gold:0,gaps:0,perfect:0}:null;
     this.finished = false;
     this.tail = 0;
@@ -72,12 +74,16 @@ export class Ride {
   }
   press(key,held) {
     if(this.finished || this.crash)return;
+    if(this.balance && (key==='left'||key==='right')){
+      countersteer(this.balance,key==='left'?-1:1);
+      return;
+    }
     if(this.air && timed(this)) {
       if(key==='down')stomp(this,trickKeys.some(id=>held?.[id]));
       if(trickKeys.includes(key))trickInput(this.air,this.remainingAir);
     }
     if(key==='bank'){
-      if(this.air || this.rail)this.bank.queued=!this.bank.queued;
+      if(this.air || this.rail || this.balance)this.bank.queued=!this.bank.queued;
       else this.settleBank();
       return;
     }
@@ -156,6 +162,9 @@ export class Ride {
     }
   }
   launch(kind, impulse, pop = false, railPop=null) {
+    // A receiving ramp can run out under a skid. Leaving the snow
+    // unloads the edge before a new flight owns the board.
+    if(this.balance)this.saveSlide();
     this.rail = this.grind = this.ramp = null;
     this.air = takeoff(kind,pop);
     resetApproach(this.air);
@@ -201,7 +210,6 @@ export class Ride {
   }
   land(feature=null) {
     const a = this.air;
-    const spin = a.spin.count, flip = a.flip.count;
     const n=a.combo;
     // A bank can meet the apron of a side kicker almost immediately.
     // There is no playable trick window on that little step in the snow.
@@ -212,12 +220,35 @@ export class Ride {
     }
     const hit=contact(this,feature);
     if(!this.pipe)a.normal=hit.normal;
-    const result=verdict(this);
+    const result=assess(this,hit,feature);
     if(failed(result)){
       this.wipeout(result);
       return;
     }
+    const clean=result!=='skid' && Math.abs(hit.angle)<STRAIGHT && !a.flip.duration && !a.spin.duration && !a.special;
     const perfect=result==='perfect';
+    absorb(this,hit,clean,perfect);
+    this.vh=0;
+    this.air=null;
+    this.emit('land',{clean,perfect,sliding:!!this.balance,impact:this.impact,normal:hit.normal});
+    if(this.balance){
+      this.yaw=(this.pipe?0:Math.atan2(this.vx,this.speed))+this.balance.angle;
+      this.emit('skid');
+      return;
+    }
+    this.scoreLanding(a,clean,perfect);
+  }
+  saveSlide() {
+    const b=this.balance;
+    this.balance=null;
+    this.yaw=this.pipe?0:Math.atan2(this.vx,this.speed);
+    this.stats.saves++;
+    const angle=Math.round(b.start*180/Math.PI);
+    this.scoreLanding(savedFlight(b),false,false,angle);
+    this.emit('save',{angle,corrected:b.corrected});
+  }
+  scoreLanding(a,clean,perfect,saved=0) {
+    const spin=a.spin.count,flip=a.flip.count,n=a.combo;
     if(perfect)this.stats.perfectLandings++;
     const parts=comboParts(a);
     const fullName=parts.join(' + ');
@@ -226,7 +257,6 @@ export class Ride {
     this.stats.railTricks+=a.entry?.railMoves??a.entry?.count??0;
     this.stats.tricks+=n;
     this.stats.combo=Math.max(this.stats.combo,n);
-    const clean = Math.abs(hit.slip)<.24 && !a.flip.duration && !a.spin.duration && !a.special;
     const style = n>0 && fullName!==this.lastName;
     if(a.entry?.stunt){
       this.stats.rails++;
@@ -237,8 +267,11 @@ export class Ride {
       this.parkStats.gaps++;
       if(a.rings===3)this.parkStats.perfect++;
     }
-    const wall=this.pipe?.link(this,a,clean,style);
-    if(this.flow)linkLanding(this,a);
+    // A recovered jump carries a live combo even with no new trick.
+    // Only an actual move adds to its length or grows the bank.
+    const carry=!!saved && !n;
+    const wall=this.pipe?.link(this,a,clean,style,carry);
+    if(this.flow)linkLanding(this,a,carry);
     // In the pipes and Mega Park held tricks carry across landings.
     // Other trails require releasing a key to start another jump.
     if(!wall && !this.parkStats) {
@@ -256,13 +289,9 @@ export class Ride {
     const base = Math.round(scale *
       (a.t*62 + (wall?wall.bonus:a.pop?140:0) + ringBonus + trickScore(a)) *
       (style?1.28:1-this.stale*.17) * (clean?1.13:1) * (perfect?1+BONUS:1));
-    absorb(this,hit,clean,perfect);
     if(clean && n>0) this.pump=Math.min(3.1,1.2+n*.31);
-    this.vh = 0;
-    this.air = null;
-    this.emit('land', { clean, perfect, impact:this.impact, normal:hit.normal });
     if (wall || n || a.pop || a.kind === 'ramp' || a.kind === 'mega' || a.kind === 'xl' || a.hoop) {
-      this.award(name, base, { parts, moves:n, style, clean, perfect, wall, plain:!n && (!!this.flow||!!wall||(!a.hoop && !a.pop)), ring: a.hoop, gap:a.gap, rings:a.rings, stunt:a.entry?.stunt, gold:a.entry?.sweet, time: a.t+(a.entry?.airTime||0), pop: a.pop });
+      this.award(name, base, { parts, moves:n, style, clean, perfect, saved, wall, plain:carry || !n && (!!this.flow||!!wall||(!a.hoop && !a.pop)), ring: a.hoop, gap:a.gap, rings:a.rings, stunt:a.entry?.stunt, gold:a.entry?.sweet, time: a.t+(a.entry?.airTime||0), pop: a.pop });
       this.gain(scale * (.035 + Math.min(4,n) * .043 + (style ? .04 : 0) + (a.hoop ? .05 : 0)));
       this.lastName = fullName;
     }
@@ -270,6 +299,8 @@ export class Ride {
       // Calculate the stake before Rush and the normal score multiplier.
       this.bank.pool+=Math.round(base/BANK_MAX);
       this.bank.links++;
+      if(this.bank.queued)this.settleBank('landing');
+    } else if(carry){
       if(this.bank.queued)this.settleBank('landing');
     } else this.settleBank('miss');
   }
@@ -293,7 +324,10 @@ export class Ride {
     const lost=this.flow?.moves||p?.moves||this.combo;
     const rail=!!this.air?.approach;
     const bonus=this.atStake;
-    const fall=startFall(this,obstacle);
+    const b=reason==='edge'?this.balance:null;
+    const angle=reason==='edge'?(b?.angle??this.air?.catchAngle??0):0;
+    const fall=startFall(this,obstacle,angle);
+    this.balance=null;
     clearEdges(this);
     this.settleBank('miss');
     if(this.flow){
@@ -315,7 +349,8 @@ export class Ride {
     for(const key in this.taps)this.taps[key]=0;
     this.energy *= .6;
     this.stats.crashes++;
-    fall.info={reason,lost,rail,bonus,severity:fall.severity,duration:fall.duration,detached:!!fall.loose};
+    fall.info={reason,lost,rail,bonus,angle:Math.round((b?.start??Math.abs(angle))*180/Math.PI),
+      recover:b?b.needsTap?-b.side:0:null,severity:fall.severity,duration:fall.duration,detached:!!fall.loose};
     this.emit('crash',fall.info);
   }
   pickup(o) {
@@ -369,10 +404,10 @@ export class Ride {
     recover(this,dt);
     // A big pipe air can be longer than the entire Rush timer. A player
     // who takes off in Rush locks in double points all the way to landing.
-    const locked=(this.pipe || this.parkStats) && (this.air||this.rail) && this.rush>0;
+    const locked=(this.balance || (this.pipe || this.parkStats) && (this.air||this.rail)) && this.rush>0;
     this.rush=Math.max(locked ? .01 : 0,this.rush-dt);
     for (const key of ['boost','impact','bankLock','shield']) this[key] = Math.max(0, this[key] - dt);
-    if (!this.flow && !this.pipe && !this.air && !this.rail) {
+    if (!this.flow && !this.pipe && !this.air && !this.rail && !this.balance) {
       this.chain = Math.max(0, this.chain - dt);
       if(!this.chain){
         this.combo=0;
@@ -380,6 +415,11 @@ export class Ride {
       }
     }
     const raw = this.crash ? 0 : Number(!!k.right) - Number(!!k.left);
+    if(this.balance){
+      const state=balanceStep(this.balance,raw,dt);
+      if(state==='saved')this.saveSlide();
+      else if(state==='edge')this.wipeout('edge');
+    }
     const direction = this.bankLock > 0 ? -Math.sign(this.x) : raw;
     this.steer = damp(this.steer, direction, 16, dt);
     this.tuck = damp(this.tuck, k.up && !this.crash ? 1 : 0, 10, dt);
@@ -406,8 +446,8 @@ export class Ride {
     for (const key in this.taps) this.taps[key] = Math.max(0, this.taps[key] - dt);
     if(this.flow) {
       this.flow.distance+=progress(this)-start;
-      if(!this.fall)advancePark(this,k,dt);
-    } else if (!this.fall && (this.pipe?this.pipe.done:this.s>=c.length && !this.air)) {
+      if(!this.fall && !this.balance)advancePark(this,k,dt);
+    } else if (!this.fall && !this.balance && (this.pipe?this.pipe.done:this.s>=c.length && !this.air)) {
       this.settleBank('finish');
       this.finished = true;
       this.score = Math.round(this.score);
@@ -469,6 +509,7 @@ export class Ride {
       } else if (o.type === 'rail' && !this.rail) {
         const height=railContact(o,this.s,this.x,this.h,this.vh);
         if(height===null)continue;
+        if(this.balance)this.saveSlide();
         if (this.air) this.land(o);
         if(this.crash)return;
         clearEdges(this);
@@ -529,7 +570,7 @@ export class Ride {
         } else {
           this.ramp = null;
           if(!this.bankLock && this.x*this.vx>0 && Math.abs(this.x)>=c.half-.012)bankAir(this);
-          else if (this.taps.jump)ollie(this);
+          else if (!this.balance && this.taps.jump)ollie(this);
         }
       }
     }
