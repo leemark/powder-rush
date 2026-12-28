@@ -7,9 +7,12 @@
   <meta name="description" content="Ride seven snowboard trails in Powder Rush. Choose Chill, Sport or Pro and link loops, canyon jumps and rail transfers across five halfpipes in Endless Mega Park.">
   <title>Powder Rush — Snowboarding</title>
   <link rel="icon" type="image/svg+xml" href="media/icon.svg">
-  <!-- styles -->
+  <!-- preload -->
+  <!-- lift styles -->
 </head>
 <body>
+<!-- lift -->
+<!-- styles -->
 <svg id="symbols" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9Z" fill="currentColor"/><path d="M16 8c2 2 2 6 0 8m3-11c3.8 3.9 3.8 10.1 0 14"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9Z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
@@ -41,13 +44,13 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
   <symbol id="i-tilt" viewBox="0 0 32 28"><g transform="rotate(-20 16 14)"><rect x="5" y="7.5" width="22" height="13" rx="2.5"/><path d="M23 12v4"/></g><path d="M4 8V3h5M28 20v5h-5"/></symbol>
 </svg>
-<main id="app" data-state="home">
+<main id="app" data-state="home" inert>
   <div id="mountain" hidden><canvas id="world" aria-label="Snowboard course"></canvas></div>
   <section id="home" aria-label="Main menu">
     <img class="art" src="media/cover.webp" alt="" fetchpriority="high">
     <div class="shade"></div>
     <div id="drift" aria-hidden="true"></div>
-    <h1><img src="media/wordmark.webp" alt="Powder Rush" draggable="false" fetchpriority="high"></h1>
+    <h1 aria-label="Powder Rush"><img src="media/wordmark.webp" alt="Powder Rush" draggable="false" fetchpriority="high"></h1>
     <div id="difficulty" role="group" aria-label="Difficulty">
       <span>Difficulty</span>
       <button id="chill" aria-keyshortcuts="1"><i></i>Chill</button>
@@ -160,7 +163,7 @@
     <button id="fullscreen" class="round" title="Full screen (F)" aria-label="Full screen" aria-keyshortcuts="f"><svg><use href="#i-full"/></svg></button>
     <button id="pause" class="round" title="Pause (Esc)" aria-label="Pause" aria-keyshortcuts="Escape p" hidden><svg><use href="#i-pause"/></svg></button>
   </nav>
-  <div id="loading" hidden><svg><use href="#i-peak"/></svg><span>Heading up the lift…</span></div>
+  <div id="loading" role="status" hidden><span><svg><use href="#i-peak"/></svg>Heading up the lift…</span><i class="loadTrack" aria-hidden="true"></i></div>
   <dialog id="panel" aria-labelledby="panelTitle">
     <div class="paper">
       <button id="close" class="round" title="Close (Esc)" aria-label="Close"><svg><use href="#i-close"/></svg></button>
@@ -169,7 +172,6 @@
     </div>
   </dialog>
   <div id="toast" role="status" hidden></div>
-  <noscript>Please enable JavaScript to ride.</noscript>
 </main>
 <!-- game -->
 </body>

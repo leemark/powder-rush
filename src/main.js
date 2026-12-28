@@ -100,7 +100,7 @@ const sound=new Sound(settings,media('first-chair.mp3'));
 const hud=new HUD(settings,hasTouch);
 const tilt=hasTouch?new Tilt(tiltState,previewTilt,settings.sensitivity):null;
 const trim=$('trim');
-let lastLean=0;
+let lastLean=0,tiltFromRun=false;
 if(tilt){
   $('tilt').hidden=false;
   $('tilt').onclick=tiltMenu;
@@ -246,7 +246,7 @@ function menu(name,heading,html,actions,focusId) {
 }
 function goBack() {
   if(state==='paused') {
-    if(mode==='pause') resume();
+    if(mode==='pause' || (mode==='tilt' && tiltFromRun)) resume();
     else pauseMenu();
   } else if (state==='results') {
     if(mode==='results') goHome();
@@ -373,6 +373,10 @@ function options() {
   $('quality').onchange=()=>{settings.quality=$('quality').value;save();mountain?.resize()};
 }
 function tiltMenu() {
+  // Freeze the current line, including a landing in progress. Stay in
+  // the tap handler so Safari can ask for motion permission immediately.
+  tiltFromRun=state==='playing';
+  if(tiltFromRun)pauseRide();
   menu('tilt','Tilt steering',`
     <div id="tiltLive">
       <div id="tiltDial" role="meter" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
@@ -551,10 +555,13 @@ function results() {
 }
 
 
-function pause() {
-  if(state!=='playing')return;
+function pauseRide() {
   cancelAnimationFrame(frameId);
   clearInput();setState('paused');sound.run(false);
+}
+function pause() {
+  if(state!=='playing')return;
+  pauseRide();
   pauseMenu();
 }
 function resume() {
@@ -682,8 +689,15 @@ async function beginRun(endless) {
   historyBuffer=new Rewind(ride,highlights);
   hud.reset();
   try {
-    await document.fonts.ready;
-    if(!mountain) mountain=new Mountain($('world'),settings,media);
+    if(!mountain) {
+      // Paint the lift before creating the renderer and compiling shaders.
+      // The signs use a single display face. A stalled font request can
+      // fall back to sans-serif instead of holding the whole run.
+      const signs=document.fonts.load('italic 900 112px Race').catch(()=>{});
+      await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+      await Promise.race([signs,new Promise(resolve=>setTimeout(resolve,180))]);
+      mountain=new Mountain($('world'),settings,media);
+    }
     const images=firstTrail;
     firstTrail=null;
     await mountain.prepare(c,images);
@@ -734,7 +748,7 @@ function press(code,e) {
 }
 document.addEventListener('pointerdown',()=>sound.unlock(),{capture:true});
 document.addEventListener('keydown',e=>{
-  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
+  if($('app').inert||e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
   const code=e.code;
   if(!e.repeat)sound.unlock();
   const enter=code==='Enter'||code==='NumpadEnter';
@@ -860,3 +874,5 @@ window.addEventListener('resize',()=>{
   if(mountain && ride && (state==='paused'||state==='results'))mountain.render(ride,0);
 });
 
+// Reveal the menu only once its touch and keyboard handlers are attached.
+$('startup').dispatchEvent(new Event('ready'));

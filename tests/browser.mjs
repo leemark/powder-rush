@@ -390,7 +390,7 @@ async function railTransfer() {
 
 async function phone() {
   const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
-  const {text,is}=details(page);
+  const {text,is,label}=details(page);
   await page.goto(url+'#big-air');
   assert.equal(await text('trailName'),'Big Air');
   await page.tap('#play');
@@ -452,7 +452,7 @@ async function phone() {
   await page.tap('#quickMega');
   await page.waitForSelector('#railTrack');
   await page.tap('#bank');
-  assert.equal(await text('bankLabel'),'On landing');
+  await label('bankLabel','On landing');
   const right=await page.locator('#bank').evaluate(b=>b.getBoundingClientRect().right);
   const left=await page.locator('#distance').evaluate(b=>b.getBoundingClientRect().left);
   assert.ok(right<left,'touch bank leaves the distance indicator clear');
@@ -462,6 +462,78 @@ async function phone() {
   assert.equal(await page.isVisible('#bank'),false);
   await page.close();
   console.log('✓ Touch controls, rail transfers, flips, boost, rotation, Mega Park, banking and rewind');
+}
+
+// Hold requests open to check the lift while both external files are delayed.
+async function startup() {
+  for(const reduce of [false,true]){
+    const page=await browser.newPage({viewport:{width:864,height:351},isMobile:true,hasTouch:true,
+      reducedMotion:reduce?'reduce':'no-preference'});
+    const {is,key}=details(page);
+    const release={};
+    const names=['style.css','game.js','cover.webp','wordmark.webp','peak.webp','condensed-heavy.woff2'];
+    for(const file of names){
+      const gate=new Promise(resolve=>{release[file]=resolve});
+      await page.route('**/'+file+'?*',async route=>{await gate;await route.continue()});
+    }
+    try {
+      await page.goto(url+'#bluebird-peak',{waitUntil:'commit'});
+      await page.waitForSelector('#startup');
+      await page.waitForSelector('#app[inert]',{state:'attached'});
+      const gondola=page.locator('#startup .cab').first();
+      if(reduce)assert.equal(await gondola.evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+      else {
+        const x=(await gondola.boundingBox()).x;
+        await page.waitForFunction(x=>Math.abs(document.querySelector('.cab').getBoundingClientRect().x-x)>3,x);
+      }
+      if(reduce) {
+        release['game.js']();
+        await page.waitForFunction(()=>!document.getElementById('tilt').hidden);
+      } else {
+        release['style.css']();
+        await page.waitForFunction(()=>document.getElementById('skin').sheet?.media.mediaText==='all');
+      }
+      await key('Enter');
+      assert.ok(await page.isVisible('#startup') && await page.isHidden('#play'));
+      release['style.css']();release['game.js']();
+      await is('home');
+      assert.ok(await page.isHidden('#startup'));
+      assert.ok(await page.isVisible('#home .summit') && await page.isVisible('#home .title'));
+      assert.ok(await page.locator('#quickEndless').evaluate(b=>b.getBoundingClientRect().right<=innerWidth));
+      // Drop in with the fonts and both cover images still in flight.
+      await page.tap('#play');
+      await is('loading');
+      assert.ok(await page.isVisible('#loading .loadTrack'));
+      release['peak.webp']();
+      await is('playing');
+      assert.ok(await page.isVisible('#tilt') && await page.isHidden('#loading'));
+      for(const releaseFile of Object.values(release))releaseFile();
+      await page.waitForLoadState('load');
+      await page.tap('#pause');await page.tap('#quit');
+      await is('home');
+      assert.ok(await page.isVisible('#home .art') && await page.isVisible('#home h1 img'));
+      assert.equal(await page.locator('#home .summit, #home .title').count(),0);
+    } finally {
+      for(const releaseFile of Object.values(release))releaseFile();
+      await page.close();
+    }
+  }
+  // A failed download should offer a retry on the same trail.
+  for(const file of ['game.js','style.css']){
+    const viewport=file==='style.css'?{width:864,height:351}:{width:390,height:844};
+    const page=await browser.newPage({viewport,isMobile:true,hasTouch:true});
+    const pattern='**/'+file+'?*';
+    await page.route(pattern,route=>route.abort());
+    await page.goto(url+'#pipe-city');
+    await page.waitForSelector('#reload',{timeout:3000});
+    assert.match(await page.textContent('#loadMessage'),/Couldn’t load/);
+    await page.unroute(pattern);
+    await page.tap('#reload');
+    await page.waitForSelector('#app:not([inert])');
+    assert.equal(await page.textContent('#trailName'),'Pipe City');
+    await page.close();
+  }
+  console.log('✓ Animated first paint, reduced motion, delayed art and fonts, failed downloads and retry');
 }
 
 async function firstRide() {
@@ -580,6 +652,7 @@ async function webgl(){
 }
 
 try {
+  await startup();
   await webgl();
   await landings();
   await laptop();
@@ -594,6 +667,7 @@ try {
   await phone();
   await sidewaysPhone();
   await tiltPhone();
+  await rideTiltButton();
   await firstRide();
   await offline();
   assert.deepEqual(issues,[]);
@@ -631,7 +705,11 @@ async function megaPark() {
   const before=Number((await text('score')).replaceAll(',',''));
   await key('e');
   await label('bankNote','Banked '+stake);
-  assert.ok(Number((await text('score')).replaceAll(',',''))>before);
+  // The key event posts the notice immediately. The next HUD frame
+  // reflects the full bonus in the score.
+  const banked=before+Number(stake.replaceAll(',',''));
+  await page.waitForFunction(min=>Number(document.getElementById('score').textContent.replaceAll(',',''))>=min,
+    banked,{timeout:1500});
   await key('q');
   await is('rewinding');
   await is('playing');
@@ -674,7 +752,13 @@ async function clockControls(page) {
     let t=0,id=0;
     const frames=new Map();
     performance.now=()=>t;
-    window.requestAnimationFrame=callback=>{frames.set(++id,callback);return id};
+    // Let the browser paint the loading screen before starting the
+    // deterministic clock for simulation and replay frames.
+    const paint=window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame=callback=>{
+      if(document.getElementById('app')?.dataset.state==='loading')return paint(callback);
+      frames.set(++id,callback);return id;
+    };
     window.cancelAnimationFrame=id=>frames.delete(id);
     window.tick=ms=>{
       const end=t+ms;
@@ -881,6 +965,59 @@ async function sidewaysPhone() {
   assert.deepEqual(await held(),[]);
   await page.close();
   console.log('✓ Landscape touch-only cork, trick slides, skid recovery, release and cancellation');
+}
+
+async function rideTiltButton() {
+  const {page,input,text,tap,to,ready,control,touch,held}=await landscapePhone();
+  await input.send('Emulation.setDeviceMetricsOverride',{mobile:true,width:864,height:351,deviceScaleFactor:1,
+    screenOrientation:{type:'landscapeSecondary',angle:270}});
+  await page.addInitScript(()=>{
+    DeviceOrientationEvent.requestPermission=async()=>{
+      window.requestedByTap=navigator.userActivation.isActive;
+      return 'granted';
+    };
+  });
+  await page.goto(url+'#bluebird-peak');
+  await input.send('DeviceOrientation.setDeviceOrientationOverride',{alpha:0,beta:0,gamma:42});
+  await tap('#play');await ready();
+  await to(3030);await tap('[data-hold=jump]');
+  await to(3170);await touch('touchStart','spin');await to(3500);
+  const score=await text('score'),distance=await text('distanceText');
+  await touch('touchEnd');
+  await tap('#tilt');
+  await page.waitForSelector('#tiltLive');
+  assert.equal(await page.evaluate(()=>window.requestedByTap),true);
+  assert.equal(await text('rideTilt'),'Resume');
+  await to(8500);
+  assert.equal(await page.getAttribute('#app','data-state'),'paused');
+  assert.equal(await text('score'),score);
+  assert.equal(await text('distanceText'),distance);
+  await tap('#centerTilt');await tap('#rideTilt');await ready();
+  assert.equal(await page.getAttribute('#tilt','aria-label'),'Tilt steering on');
+  assert.equal(await text('score'),score);
+  assert.deepEqual(await held(),[]);
+  await touch('touchStart','spin');await touch('touchStart','flip',2);
+  await to(8870);assert.deepEqual(await held(),['spin','flip']);
+  assert.ok((await control('spin').boundingBox()).x<300 && (await control('flip').boundingBox()).x>550);
+  await touch('touchEnd',null,2);await touch('touchEnd');
+  for(const [width,height] of [[864,351],[780,360],[667,375],[568,320],[320,568],[390,844]]) {
+    await page.setViewportSize({width,height});
+    const box=await page.locator('#tilt').boundingBox();
+    assert.ok(box && box.x>=0 && box.x+box.width<=width && box.y+box.height<=height);
+    for(const id of ['distance','score','sound','rewind','pause']){
+      const b=await page.locator('#'+id).boundingBox();
+      assert.ok(!b || box.x+box.width<=b.x || box.x>=b.x+b.width || box.y+box.height<=b.y || box.y>=b.y+b.height,
+        'Tilt must clear '+id+' at '+width+'×'+height);
+    }
+  }
+  await tap('#tilt');await page.waitForSelector('#tiltLive');
+  await tap('#tiltOff');await ready();
+  assert.ok(await page.isHidden('#trim'));
+  assert.equal(await page.getAttribute('#tilt','aria-label'),'Tilt steering');
+  await tap('#tilt');await page.waitForSelector('#tiltLive');
+  await tap('#close');await ready();
+  await page.close();
+  console.log('✓ Midair Tilt setup, resume, separate trick buttons, toolbar fit and return to arrows');
 }
 
 async function tiltPhone() {

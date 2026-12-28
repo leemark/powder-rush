@@ -1,0 +1,51 @@
+/* Inline in the document. No network request is needed to draw the lift. */
+html,body{margin:0;background:#06183b}
+#startup{position:fixed;inset:0;z-index:5;overflow:hidden;color:white;text-align:center;
+  font:800 14px/1.25 system-ui,sans-serif;isolation:isolate}
+.summit{position:absolute;inset:0;overflow:hidden;pointer-events:none;
+  background:linear-gradient(#0748ae 0%,#1682ea 26%,#8edfff 46%,#fff6db 58%,#06183b 60%)}
+/* Keep the unstyled cover image from expanding a phone's viewport. */
+#startup~#app{visibility:hidden;position:fixed;inset:0;overflow:hidden}
+#startup svg,.summit .peaks,#home .title{display:block;stroke:none;fill:none;pointer-events:none}
+.summit .sun{position:absolute;left:69%;top:32%;width:min(12vh,17vw);aspect-ratio:1;transform:translate(-50%,-50%);
+  border-radius:50%;background:#fffde8;box-shadow:0 0 5vh 1.4vh #fff5bdb0,0 0 14vh 5vh #ffefaf55}
+.summit .peaks{position:absolute;width:max(100%,158vh);height:100%;left:50%;transform:translateX(-50%)}
+#startup .cable{position:absolute;inset:6% 0 auto;height:min(27vw,24vh)}
+#startup .line{width:100%;height:100%}
+#startup .cab{position:absolute;inset:0;animation:climb 11s linear infinite -4.85s}
+#startup .cab:last-child{animation-delay:-10.35s}
+#startup .car{position:absolute;top:100%;left:0;width:min(19vh,26vw);height:auto;
+  transform-origin:50% 4%;animation:sway 2.6s ease-in-out infinite alternate}
+@keyframes climb{from{transform:translate(-17%,17%)}to{transform:translate(117%,-117%)}}
+@keyframes sway{from{transform:translate(-50%,-4%) rotate(-2deg)}to{transform:translate(-50%,-4%) rotate(2deg)}}
+#startup .sign{position:absolute;top:74%;left:50%;width:min(82vw,76vh,680px);transform:translate(-50%,-50%)}
+#startup .title{width:100%;height:auto;filter:drop-shadow(0 .65vh 0 #020d29)}
+#startup .message{font-size:clamp(12px,1.75vh,18px);font-weight:800;letter-spacing:.16em;text-transform:uppercase;
+  margin:clamp(12px,2.8vh,28px) 0 0;text-shadow:0 2px 0 #051433}
+.loadTrack{display:block;position:relative;overflow:hidden;transform:skew(-15deg);width:66%;margin:0 auto;
+  background:#29456a;border-radius:2px;height:clamp(6px,1vh,12px);box-shadow:0 0 0 3px #061839}
+.loadTrack:after{content:'';position:absolute;inset:0 -40px;
+  background:repeating-linear-gradient(90deg,#ffdf00 0 15px,transparent 15px 20px);animation:rushLoad .52s linear infinite}
+@keyframes rushLoad{to{transform:translateX(20px)}}
+#startup .loadTrack{margin-top:clamp(10px,1.8vh,18px)}
+#startup button{margin-top:12px;border:0;border-radius:6px;padding:0 1.5em;min-height:44px;
+  background:#ffdf00;color:#061839;font:bold 16px system-ui,sans-serif;cursor:pointer}
+#startup button:focus-visible{outline:3px solid white;outline-offset:3px}
+#startup.retry .sign{top:73%}
+#startup.retry .message{letter-spacing:.02em;text-transform:none}
+#startup.retry .loadTrack{display:none}
+@media(max-height:500px){
+  #startup.retry .sign{top:75%}
+  #startup.retry .message{margin-top:5px}
+  #startup.retry button{margin-top:7px}
+}
+@media(max-height:340px){#startup.retry .title{display:none}}
+@media(orientation:portrait){
+  .summit .sun{left:75%;top:28%}
+  #startup .cable{top:14%}
+  #startup .sign{top:70%}
+}
+@media(prefers-reduced-motion:reduce){
+  #startup .cab,#startup .car,.loadTrack:after{animation-play-state:paused}
+}
+#startup.still .cab,#startup.still .car,#startup.still .loadTrack:after{animation-play-state:paused}

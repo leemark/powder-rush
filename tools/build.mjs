@@ -27,7 +27,13 @@ for (const [name,path] of Object.entries(links)) {
 }
 const licenses = (await Promise.all(['three','@fontsource/anton','@fontsource/barlow','@fontsource/barlow-condensed']
   .map(async module => module + '\n\n' + await read('node_modules/' + module + '/LICENSE')))).join('\n\n');
-const template = await read('src/index.html');
+// The first frame has no dependencies. It paints even while the browser
+// is still waiting for the game stylesheet, fonts, artwork and bundle.
+const liftStyle = await read('src/lift.css');
+const lift = await read('src/lift.html');
+const template = (await read('src/index.html'))
+  .replace('<!-- lift styles -->', () => '<style>' + liftStyle + '</style>')
+  .replace('<!-- lift -->', () => lift);
 const css = await read('src/style.css');
 const {outputFiles} = await build({
   entryPoints:['src/main.js'],target:'es2020',format:'iife',bundle:true,minify:true,write:false,legalComments:'eof'
@@ -38,15 +44,22 @@ const replaceMedia = (s,inline) => s.replace(/media\/([a-z0-9.-]+\.(?:woff2|webp
   return inline?uris[key]:url+'?v='+revision(uris[key]);
 });
 const revision = data => createHash('sha256').update(data).digest('hex').slice(0,10);
+const siteCSS = replaceMedia(css,false);
 const dynamicMedia = Object.fromEntries(Object.entries(uris).filter(([k])=>/^(peak|aurora|sunset|clouds|halfpipe|pipe-city|mega-park|cliff|pines|rocks|snow|shell|surfaces|crowd|first-chair)\./.test(k)));
 const urls=Object.fromEntries(Object.entries(dynamicMedia).map(([k,v])=>[k,'media/'+k+'?v='+revision(v)]));
 function emitHTML(inline) {
-  const style = inline ? '<style>' + replaceMedia(css,true) + '</style>' : '<link rel="stylesheet" href="./style.css?v=' + revision(css) + '">';
+  const styleURL = './style.css?v=' + revision(siteCSS);
+  const gameURL = './game.js?v=' + revision(js);
+  const preload = inline ? '' : `<link rel="preload" as="script" href="${gameURL}" fetchpriority="high">
+  <link rel="preload" as="font" href="media/condensed-heavy.woff2" type="font/woff2" crossorigin>`;
+  const style = inline ? '<style>' + replaceMedia(css,true) + '</style>' :
+    `<link id="skin" rel="stylesheet" media="print" fetchpriority="high" href="${styleURL}">`;
   const game = inline ?
     '<script>window.embeddedMedia=' + JSON.stringify(dynamicMedia) + ';<\/script><script>' + js.replaceAll('</script','<\\/script') + '</script>' :
-    '<script>window.embeddedMedia=' + JSON.stringify(urls) + ';</script><script src="./game.js?v=' + revision(js) + '"></script>';
+    '<script>window.embeddedMedia=' + JSON.stringify(urls) + ';</script><script defer src="'+gameURL+'"></script>';
   const page = replaceMedia(template,inline);
-  return page.replace('<!-- styles -->', () => style)
+  return page.replace('<!-- preload -->', () => replaceMedia(preload,false))
+    .replace('<!-- styles -->', () => style)
     .replace('<!-- game -->', () => game)
     .replace('</body>', () => (inline ? '<!--\n'+ licenses.replaceAll('--','—') + '\n-->\n' : '') + '</body>');
 }
@@ -54,7 +67,7 @@ await Promise.all([
   writeFile(dest + '/index.html',emitHTML(false)),
   writeFile(dest + '/.nojekyll',''),
   writeFile(dest + '/licenses.txt',licenses),
-  writeFile(dest + '/style.css',css),
+  writeFile(dest + '/style.css',siteCSS),
   writeFile(dest + '/game.js',js),
   writeFile('dist/Powder-Rush.html',emitHTML(true))
 ]);

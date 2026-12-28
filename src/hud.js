@@ -48,7 +48,7 @@ function hint(r,held,touch,tilt) {
   }
   if(r.course.index!==0) return '';
   if(r.s<39 && !touch) return key('←') + key('→') + ' Carve  ·  ' + key('Space') + ' Jump';
-  if(r.s<39 && touch) return tilt?'Tilt to carve  ·  Tap Center to reset':'Steer with the arrows';
+  if(r.s<39 && touch) return tilt?'Tilt to carve  ·  Tap Center to reset':'Carve with the arrows or tap Tilt';
   if(r.s<56) return touch?'Tap Pop near the lip for more air':key('Space')+' Pop near the lip for more air';
   if(r.s>92 && r.s<132 && !r.rail) return 'Line up with the rail to slide';
   if(r.s>158 && r.s<195) return touch ? 'Tap Jump anywhere' : key('Space') + ' Jump anywhere';

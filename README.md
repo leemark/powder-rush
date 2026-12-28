@@ -148,12 +148,14 @@ The height display measures air above the lip. The moving dot marks your positio
 
 ### Ride with tilt
 
-1. Open [Bluebird Peak](https://leemark.github.io/powder-rush/#bluebird-peak) on your phone, turn it sideways and tap **Tilt**. Allow motion access if prompted.
+1. Open [Bluebird Peak](https://leemark.github.io/powder-rush/#bluebird-peak) on your phone and turn it sideways. Tap **Tilt** in the upper right. During a run, it’s just left of **Rewind**. Allow motion access if prompted.
 2. Hold the phone comfortably and tap **Center**. Lower the left edge to carve left or the right edge to carve right. Try the gauge before you **Drop in**. **Relaxed** takes a deeper tilt for a full turn. **Quick** takes less.
 3. Tap **Pop** at the lip. In the air, use your left thumb on **Spin** and your right on **Backflip** for a cork. Slide your right thumb to **Wild** while you keep spinning. Release both thumbs before landing in Sport.
 4. Level the phone to straighten the board. If the tail skids, tilt toward the highlighted arrow to save the combo. In Pipe City, hold a tilt off the lip to transfer, then level out and tilt again to skip a pipe.
 
-Tap **Center** during a run to change your neutral position. The arrows override tilt while held. To adjust sensitivity or switch back, open **Pause → Settings → Tilt steering**. The sensitivity setting is saved. Motion readings stay on the device and tilt is off when you load the page. Use a secure browser page for motion access.
+Tapping **Tilt** mid-run pauses you in place, even in the air. Choose **Center** and **Resume** to keep riding, or **Use arrows** to switch back. You can also open **Pause → Settings → Tilt steering**.
+
+While steering with tilt, tap **Center** beside the trick buttons to change your neutral position. The arrows override tilt while held. The game remembers the sensitivity setting. Motion readings stay on your device and tilt is off when you load the page. Use a secure browser page for motion access.
 
 ### Ride with touch buttons
 
@@ -216,6 +218,7 @@ Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It repo
 
 ## How it works
 
+- `src/lift.html` and `src/lift.css` draw the animated gondola in the initial HTML. The menu opens when the controls and styles are ready. It can reuse the mountains and title while the cover images finish loading.
 - `src/course.js` defines the seven courses and the shared collision surfaces.
 - `src/mega.js` defines the loop and corkscrew paths by distance traveled. `src/stunts.js` trades speed for height along those paths and launches the board across the gaps. `src/mega-park.js` draws the tracks and mountain faces.
 - `src/endless.js` plans the next exit from the last flight and keeps the same score and move streak as the terrain changes. `src/junction.js` blends the downhill banks into the five pipes. Each new stretch starts at the receiving lane so the game can reuse nearby scenery and keep world coordinates small.

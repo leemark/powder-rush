@@ -30,6 +30,8 @@ button:disabled{cursor:wait}
 @keyframes fall{0%{transform:translate(9vw,0) rotate(0deg);opacity:0}10%{opacity:var(--a)}90%{opacity:var(--a)}100%{transform:translate(-14vw,125vh) rotate(390deg);opacity:0}}
 #home h1{position:absolute;top:9.5%;left:5.5%;width:calc(43 * var(--unit));font-size:0;margin:0;transform-origin:46% 58%;animation:snap .42s cubic-bezier(.2,.8,.2,1.28) both}
 #home h1 img{width:100%;height:auto;filter:drop-shadow(0 7px 0 #04132e55)}
+#home h1 .title{width:100%;height:auto;margin-top:18%;transform:rotate(-6deg);filter:drop-shadow(0 4px 0 #061638)}
+#home h1 .title path{stroke:#061941;stroke-width:6px;paint-order:stroke;stroke-linejoin:round}
 @keyframes snap{from{transform:translateY(-10px) scale(.9);opacity:0}to{transform:none;opacity:1}}
 #actions{position:absolute;left:9.6%;top:57%;width:clamp(252px,23.1vw,420px);display:flex;gap:clamp(13px,2.05vh,27px);flex-direction:column;align-items:flex-start}
 .slab{--skew:-10deg;--radius:5px;--fill:var(--glass);--shadow:#041633;--color:white;--drop:4px;
@@ -84,8 +86,9 @@ height:clamp(65px,9vh,100px);width:clamp(303px,24vw,454px);font-size:clamp(20px,
 .round svg{width:1.06em;height:1.06em}
 @media(hover:hover){.round:hover{background:white;color:var(--ink);transform:scale(1.06)}}
 .round:active{transform:scale(.95)}
-#loading{display:flex;align-items:center;justify-content:center;gap:.54em;font:italic 900 clamp(23px,4vh,40px)/1 Race,sans-serif;text-transform:uppercase;background:#061637c9}
-#loading svg{color:var(--yellow);width:1.5em;height:1.5em;animation:bob .65s ease-in-out infinite alternate}
+#loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.54em;font:italic 900 clamp(23px,4vh,40px)/1 Race,sans-serif;text-transform:uppercase;background:#061637c9}
+#loading svg{color:var(--yellow);width:1.5em;height:1.5em;margin-right:.46em;animation:bob .65s ease-in-out infinite alternate}
+#loading .loadTrack{width:min(70vw,10em)}
 @keyframes bob{to{transform:translateY(-.18em)}}
 #toast{position:absolute;bottom:19%;left:50%;transform:translateX(-50%);background:var(--ink);border-radius:8px;padding:.7em 1.2em;text-align:center;pointer-events:none}
 @media(min-aspect-ratio:2/1){#home h1{left:9.2%;width:calc(45 * var(--unit))}#actions{left:13%}.art{object-fit:cover;object-position:50% 12%}}
@@ -817,10 +820,12 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #bank,#bankNote{font-size:clamp(11px,min(3.65vw,3.42vh),16px);margin-top:.48em;gap:.29em;padding:.46em}
   #rewind{padding:0 .46em}
 }
-@media(max-width:540px) {
+@media(max-width:540px),(pointer:coarse) and (max-width:630px) {
   #rewind span{display:none}
   #rewind{width:2.08em}
   #rewind svg{width:1.04em}
+}
+@media(max-width:540px) {
   #bank,#bankNote{max-width:36vw}
   #bank[aria-pressed=true] #bankLabel{font-size:0}
   #bank[aria-pressed=true] #bankLabel:before{font-size:14px}
@@ -1066,19 +1071,39 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #hud #pickup,#hud.pipe #pickup{left:36%;top:min(53%,100% - var(--pad-base) - 146px)}
 }
 
+/* Match the condensed face's digit width while the font is in flight. */
+#quickPipes .slab,#touch div:last-child button{font-size-adjust:ch-width .445}
+
 /* Tilt is opt-in. The setup gauge and the small in-run level show the
    same steering input, including the straight-ahead zone. */
-#tilt{display:flex;align-items:center;justify-content:center;width:auto;padding:0 .72em;gap:.42em;border-radius:2em}
+#tilt{display:flex;align-items:center;justify-content:center;width:auto;padding:0 .72em;gap:.42em;border-radius:2em;
+  border-color:#65ffdb;background:#051b3bed}
 #tilt svg{width:1.35em;height:1.2em;color:#65ffdb}
 #tilt:after{content:'';position:absolute;inset:-6px 0}
 #tilt span{font:italic 900 1em/1 Race,sans-serif;text-transform:uppercase;white-space:nowrap}
 #tilt.enabled,#tilt.enabled svg{color:var(--ink);background:#65ffdb}
-[data-state=playing] #tilt{display:none}
+[data-state=playing] #tilt{padding:0 .58em;gap:.32em}
 #tiltOption{width:100%}
 #tiltOption span{color:#65ffdb}
 #tiltOption svg{vertical-align:middle}
 @media(pointer:coarse) and (orientation:portrait){
-  #tilt{position:absolute;right:0;top:calc(100% + 10px);min-height:40px}
+  [data-state=home] #tilt{position:absolute;right:0;top:calc(100% + 10px);min-height:40px}
+}
+@media(pointer:coarse) and (max-width:800px){
+  [data-state=playing] #toolbar{gap:6px;font-size:clamp(16px,2.46vw,18px)}
+  [data-state=playing] #tilt{padding:0 .48em}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-width:820px){
+  #distance .progress{width:17vw}
+  #distance:not(.endless){left:45%}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-width:600px){
+  #distance:not(.endless){left:39%}
+  #difficulty span{display:none}
+}
+@media(pointer:coarse) and (max-width:540px){
+  [data-state=playing] #tilt svg{display:none}
+  [data-state=playing] #tilt{min-width:3.1em}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-width:740px){
   #difficulty small{display:none}
@@ -1129,6 +1154,15 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #tiltResponse button{padding:0 .2em}
   #tiltDial{font-size:1em;gap:1.38em}
   #centerTilt{font-size:1em}
+}
+@media(orientation:landscape) and (max-height:300px){
+  #panel[data-mode=tilt] .paper{--pad:11px;padding-inline:16px}
+  #panel[data-mode=tilt] h2{font-size:25px}
+  #tiltResponse{display:flex}
+  #tiltResponse button{padding:0 .55em;min-height:36px}
+  #tiltResponse b{margin-bottom:0}
+  #tiltHelp{margin:.42em 0}
+  .tiltActions{margin-top:.5em}
 }
 
 /* Two separate trick pads without moving the buttons in the DOM. Keep
