@@ -16,7 +16,7 @@ function pop(el,name='pop') {
   void el.offsetWidth;
   el.classList.add(name);
 }
-function hint(r,held,touch) {
+function hint(r,held,touch,tilt) {
   const action=r.difficulty==='pro'?'Tap ':'Hold ';
   if(r.flow){
     if(r.pipe)return '';
@@ -48,7 +48,7 @@ function hint(r,held,touch) {
   }
   if(r.course.index!==0) return '';
   if(r.s<39 && !touch) return key('←') + key('→') + ' Carve  ·  ' + key('Space') + ' Jump';
-  if(r.s<39 && touch) return 'Steer with the arrows';
+  if(r.s<39 && touch) return tilt?'Tilt to carve  ·  Tap Center to reset':'Steer with the arrows';
   if(r.s<56) return touch?'Tap Pop near the lip for more air':key('Space')+' Pop near the lip for more air';
   if(r.s>92 && r.s<132 && !r.rail) return 'Line up with the rail to slide';
   if(r.s>158 && r.s<195) return touch ? 'Tap Jump anywhere' : key('Space') + ' Jump anywhere';
@@ -172,7 +172,8 @@ export class HUD {
       const lost=e.lost && (r.flow||r.pipe)?'  ·  '+fmt(e.lost)+(e.lost===1?' move':' moves')+' lost':'';
       if(e.bonus)put($('bankNote'),'Lost '+fmt(e.bonus)+' bonus');
       const board=e.detached?'Board off!  ·  ':'';
-      const tip=e.recover==null?'Straighten sooner':!e.recover?'Let go of arrows':e.recover<0?'Tap ← sooner':'Tap → sooner';
+      const tip=e.recover==null?'Straighten sooner':!e.recover?(this.tilt?'Level your phone':'Let go of arrows'):
+        (this.tilt?'Tilt ':'Tap ')+(e.recover<0?'←':'→')+' sooner';
       this.popup(e.reason==='edge'?'Caught an edge!':e.rail?'Rail wipeout!':'Wipeout!',
         board+(e.reason==='edge'?e.angle+'°  ·  '+tip:why)+lost,this.touch?'Tap rewind to retry':'Q  Rewind   ·   Y  Replay');
     } else if(name==='pump' && this.pickupEnd<=now) this.pickup('Pumped!',now);
@@ -303,13 +304,13 @@ export class HUD {
     } else if(p.multi && air) {
       state=option===2?'skip':side;
       button=arrow;
-      action=(option===2?'Tap again · Skip to ':'Tap to pipe ')+(p.lane+1+p.direction*option);
+      action=(this.tilt?'Tilt':'Tap')+(option===2?' again · Skip to ':' to pipe ')+(p.lane+1+p.direction*option);
     } else if(p.multi && queued && !p.sweetSpot) {
       state='armed';button='✓';action=p.direction?'Rail to pipe '+(p.lane+1+p.direction):'Rail lined up';
     } else if(p.multi && !p.direction) {
-      state='start';button='← →';action='Hold to transfer';
+      state='start';button='← →';action=this.tilt?'Tilt to transfer':'Hold to transfer';
     } else if(p.multi && !p.sweetSpot && p.hasLane()) {
-      state=side;button=arrow;action='Hold to pipe '+(p.lane+1+p.direction);
+      state=side;button=arrow;action=(this.tilt?'Tilt':'Hold')+' to pipe '+(p.lane+1+p.direction);
     } else if(p.multi && !p.sweetSpot) {
       state='outer';button=this.touch?'Wild':'B';action='Outer wall · Trick';
     } else {
@@ -377,8 +378,8 @@ export class HUD {
         meter.dataset.balance=prompt;
         meter.dataset.cue='balance';
         $('hud').dataset.counter=prompt;
-        if(tap)$('landAction').innerHTML='Tap '+key(b.side>0?'←':'→')+' to save';
-        else put($('landAction'),b.leaning?'Let go of arrows':'Straightening');
+        if(tap)$('landAction').innerHTML=(this.tilt?'Tilt ':'Tap ')+key(b.side>0?'←':'→')+' to save';
+        else put($('landAction'),b.leaning?(this.tilt?'Level your phone':'Let go of arrows'):'Straightening');
       }
       const danger=tap || b.leaning;
       put($('landTime'),danger?b.left.toFixed(2)+' s':Math.ceil(Math.abs(b.angle)*180/Math.PI)+'°');
@@ -410,7 +411,8 @@ export class HUD {
     if(!state)return false;
     if(meter.dataset.cue!==state){
       meter.dataset.cue=state;
-      put($('landAction'),pro && state==='release'?this.releaseAndTap:this.landingLabels[state]);
+      put($('landAction'),state==='square' && this.tilt?'Level your phone':
+        pro && state==='release'?this.releaseAndTap:this.landingLabels[state]);
       button.classList.toggle('now',state==='stomp');
       put(button,failed(state)?'Miss':r.air.stomp?'Set':'Land');
     }
@@ -518,7 +520,7 @@ export class HUD {
     } else if (this.holdUntil<=time) {
       $('trick').hidden=true;
       if(this.flashUntil>time) this.popup('Rush!', 'Double points','',true);
-      else if(guide)tip=hint(r,k,this.touch);
+      else if(guide)tip=hint(r,k,this.touch,this.tilt);
     }
     if(this.landing(r) || r.crash)tip='';
     if(this.tipText!==tip){

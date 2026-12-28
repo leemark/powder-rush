@@ -146,7 +146,18 @@ The height display measures air above the lip. The moving dot marks your positio
 | R | Restart the run |
 | F / M | Toggle full screen / sound |
 
-On a phone, turn sideways for a wide view. Slide your left thumb between the arrows to carve or save a skid. With your right thumb, tap **Jump** and slide from **Spin** to **Backflip** in the air for a cork. Lift your thumb to release tricks. **Jump** and **Grind** require a fresh tap so you can slide past without triggering them.
+### Ride with tilt
+
+1. Open [Bluebird Peak](https://leemark.github.io/powder-rush/#bluebird-peak) on your phone, turn it sideways and tap **Tilt**. Allow motion access if prompted.
+2. Hold the phone comfortably and tap **Center**. Lower the left edge to carve left or the right edge to carve right. Try the gauge before you **Drop in**. **Relaxed** takes a deeper tilt for a full turn. **Quick** takes less.
+3. Tap **Pop** at the lip. In the air, use your left thumb on **Spin** and your right on **Backflip** for a cork. Slide your right thumb to **Wild** while you keep spinning. Release both thumbs before landing in Sport.
+4. Level the phone to straighten the board. If the tail skids, tilt toward the highlighted arrow to save the combo. In Pipe City, hold a tilt off the lip to transfer, then level out and tilt again to skip a pipe.
+
+Tap **Center** during a run to change your neutral position. The arrows override tilt while held. To adjust sensitivity or switch back, open **Pause → Settings → Tilt steering**. The sensitivity setting is saved. Motion readings stay on the device and tilt is off when you load the page. Use a secure browser page for motion access.
+
+### Ride with touch buttons
+
+Slide your left thumb between the arrows to carve or save a skid. With your right thumb, tap **Jump** and slide from **Spin** to **Backflip** in the air for a cork. Lift your thumb to release tricks. **Jump** and **Grind** require a fresh tap so you can slide past without triggering them.
 
 Touchscreens get buttons for carving, jumps, spins, grabs, flips in both directions and Wild. Pipe City and the pipe sections of Endless Mega Park add **Grind**. Tap **Charge** on the approach, then choose **Hop** or **Drop** on the rail. Tap for one move, or hold to repeat in Chill and Sport. In Chill you can hold trick keys across landings in Mega Park and both halfpipe trails. In Pro, release the tricks and tap **Land** on green. In the halfpipes you can also tap it above the blue line to start the move at takeoff.
 
@@ -214,6 +225,7 @@ Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It repo
 - `src/ride.js` runs the fixed 120 Hz simulation. `src/board.js` models edge grip, sideslip, speed over curved terrain, launch velocity and knee compression from the component of impact perpendicular to the surface.
 - `src/flight.js` carries momentum over bends with 9.81 m/s² gravity, drag and assisted steering. It checks the trajectory against banks, ramps and rails at the simulation rate on takeoff, steering changes and boosts. `src/tricks.js` uses that airtime for assisted rotations, grabs and specials.
 - `src/balance.js` compares board angle with the direction of travel, tracks countersteering and holds the trick score until the board grips or catches an edge.
+- `src/tilt.js` projects gravity onto the screen’s horizontal axis, filters hand motion and separates proportional carves from deliberate direction changes for tricks and transfers.
 - `src/landing.js` uses the same countdown for the on-screen meter and the landing rules. It checks trick release, rotation time and the first Pro landing tap. The clock updates on boosts and rail transfers.
 - `src/pose.js` supplies the rider's pose at impact. During a crash, `src/ragdoll.js` simulates 14 body points and, while strapped in, four board points using position-based dynamics. A hard impact releases the ankles and passes the deck to `src/loose-board.js`, which models its flight, spin and collisions. Recovery waits for sustained ground contact and low speed across the whole body. The fixed-step state drives the rider, camera, contact sounds and snow spray in both live play and replays.
 - `src/world.js` streams the mountain. `src/scenery.js` and `src/pipe-park.js` batch scenery and skip hidden lanes. `src/light.js` lights each trail and shades the snow and park surfaces. `src/software.js` renders the same geometry on machines without accelerated WebGL.

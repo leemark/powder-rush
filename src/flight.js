@@ -131,8 +131,11 @@ export function fly(r,direction,dt) {
   // than the flight path. A sustained turn lines up as velocity catches
   // up. Use the free trajectory so the boundary assist can't cause a fall.
   const weight=clamp((.95-a.remaining)/.44,0,1);
-  const lead=(.34+.61*weight)*(direction-clamp(a.vx/8.3,-1,1));
-  const target=Math.atan2(r.vx,r.speed)+(direction && !r.bankLock?clamp(lead,-1.45,1.45):0);
+  // As a phone levels out, release the edge progressively. A tiny trim
+  // shouldn't pivot the deck against the full momentum of a hard carve.
+  const load=Math.min(1,2*Math.abs(direction));
+  const lead=load*(.34+.61*weight)*(direction-clamp(a.vx/8.3,-1,1));
+  const target=Math.atan2(r.vx,r.speed)+(r.bankLock?0:clamp(lead,-1.45,1.45));
   r.yaw=damp(r.yaw,target,10,dt);
   r.edge=damp(r.edge,0,10,dt);
   r.skid=damp(r.skid,0,10,dt);

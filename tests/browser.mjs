@@ -36,6 +36,7 @@ async function laptop() {
   await page.addInitScript(()=>localStorage.setItem('powder.rush.v1',JSON.stringify({best:[12345,87,25],trail:0,plays:3})));
   await page.goto(url);
   assert.equal(await page.getAttribute('#sport','aria-pressed'),'true');
+  assert.ok(await page.isHidden('#tilt'));
   assert.equal(await text('best'),'0','old assisted scores stay separate');
   await click('chill');
   await is('home');
@@ -592,6 +593,7 @@ try {
   await railHops();
   await phone();
   await sidewaysPhone();
+  await tiltPhone();
   await firstRide();
   await offline();
   assert.deepEqual(issues,[]);
@@ -816,7 +818,7 @@ async function edgeSave() {
   console.log('✓ Keyboard and touch countersteering, saved Cork into Misty, edge catch, replay and rewind');
 }
 
-async function sidewaysPhone() {
+async function landscapePhone() {
   const page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
   const {text}=details(page);
   const {advance,ready}=await clockControls(page);
@@ -838,9 +840,17 @@ async function sidewaysPhone() {
     if(type==='touchEnd')fingers.delete(id);
   }
   const held=()=>page.locator('[data-hold].down').evaluateAll(list=>list.map(el=>el.dataset.hold));
+  const tap=async selector=>{
+    const {x,y,width,height}=await page.locator(selector).boundingBox();
+    await page.touchscreen.tap(x+width/2,y+height/2);
+  };
+  return {page,input,text,to,control,touch,held,tap,ready};
+}
+
+async function sidewaysPhone() {
+  const {page,text,to,control,touch,held,tap,ready}=await landscapePhone();
   await page.goto(url+'#bluebird-peak');
-  const play=await page.locator('#play').boundingBox();
-  await page.touchscreen.tap(play.x+play.width/2,play.y+play.height/2);
+  await tap('#play');
   await ready();
   await to(3030);await touch('touchStart','jump');await touch('touchEnd');
   await to(3150);await touch('touchStart','spin');
@@ -871,6 +881,78 @@ async function sidewaysPhone() {
   assert.deepEqual(await held(),[]);
   await page.close();
   console.log('✓ Landscape touch-only cork, trick slides, skid recovery, release and cancellation');
+}
+
+async function tiltPhone() {
+  const {page,input,text,to,control,touch,held,tap,ready}=await landscapePhone();
+  // Drive the browser's actual orientation events, including a sideways
+  // screen and two independently captured thumbs. No keyboard shortcuts.
+  const lean=async beta=>{
+    await input.send('DeviceOrientation.setDeviceOrientationOverride',{alpha:0,beta,gamma:-42});
+    await page.waitForFunction(b=>Math.abs(window.measuredBeta-b)<.01,beta,{polling:20});
+  };
+  await input.send('Emulation.setDeviceMetricsOverride',{mobile:true,width:844,height:390,deviceScaleFactor:1,
+    screenOrientation:{type:'landscapePrimary',angle:90}});
+  await page.goto(url+'#bluebird-peak');
+  await input.send('DeviceOrientation.setDeviceOrientationOverride',{alpha:0,beta:0,gamma:-42});
+  await tap('#tilt');
+  const meter=async()=>Number(await page.getAttribute('#tiltDial','aria-valuenow'));
+  await page.waitForSelector('#tiltLive',{state:'visible'});
+  await page.evaluate(()=>{
+    window.addEventListener('deviceorientation',e=>{window.measuredBeta=e.beta??NaN});
+  });
+  await lean(-12);
+  const normal=await meter();
+  assert.ok(normal<0 && normal>-100);
+  await tap('[data-range=quick]');assert.ok(await meter()<normal);
+  await tap('[data-range=normal]');
+  await lean(11);assert.ok(await meter()>0);
+  await lean(0);await tap('#centerTilt');assert.equal(await meter(),0);
+  await tap('#rideTilt');await ready();
+  const spin=await control('spin').boundingBox(),flip=await control('flip').boundingBox();
+  assert.ok(spin.x+spin.width<320 && flip.x>524,'trick buttons on opposite sides');
+  await to(3030);await tap('[data-hold=jump]');
+  await to(3150);await touch('touchStart','spin');await touch('touchStart','flip',2);
+  await to(3510);assert.deepEqual(await held(),['spin','flip']);
+  assert.match(await text('trickName'),/Cork/);
+  await to(4110);await touch('touchMove','wild',2);
+  await to(5250);await touch('touchEnd',null,2);await touch('touchEnd');
+  await to(5340);await lean(24);await to(5500);
+  assert.equal(await text('landAction'),'Level your phone');
+  await to(5790);assert.equal(await text('landAction'),'Tilt ← to save');
+  await lean(-15);await to(5880);await lean(0);
+  assert.equal(await text('landAction'),'Straightening');
+  await to(6250);
+  assert.match(await text('trickInfo'),/Saved!/);assert.match(await text('trickName'),/Cork.*Orbit/);
+  await tap('[data-hold=jump]');await to(6350);
+  await touch('touchStart','spin');await touch('touchStart','front',2);
+  await to(6800);await touch('touchEnd',null,2);await touch('touchEnd');await to(7780);
+  assert.equal(await text('combo'),'×2');assert.match(await text('trickName'),/Misty/);
+  await lean(-14);await to(7960);
+  const level=()=>page.locator('#trim').evaluate(el=>Number(el.style.getPropertyValue('--lean')));
+  assert.ok(await level()<0);
+  await tap('#trim');await to(8040);assert.equal(await level(),0);
+  await tap('#pause');await tap('#pauseSettings');await tap('#tiltOption');
+  await tap('#tiltOff');await tap('#resume');await ready();
+  assert.ok(await page.isHidden('#trim'));
+  assert.ok((await control('spin').boundingBox()).x>422);
+  await page.close();
+
+  const denied=await landscapePhone();
+  await denied.page.addInitScript(()=>{
+    window.requests=0;
+    DeviceOrientationEvent.requestPermission=async()=>{window.requests++;return 'denied'};
+  });
+  await denied.page.goto(url+'#bluebird-peak');
+  assert.equal(await denied.page.evaluate(()=>window.requests),0);
+  await denied.tap('#tilt');
+  assert.match(await denied.text('tiltHelp'),/Motion access is off/);
+  assert.equal(await denied.page.evaluate(()=>window.requests),1);
+  await denied.tap('#tiltOff');await denied.tap('#play');await denied.ready();
+  assert.ok(await denied.page.isHidden('#trim'));
+  await denied.touch('touchStart','left');assert.deepEqual(await denied.held(),['left']);
+  await denied.page.close();
+  console.log('✓ Tilt calibration, two-thumb cork and counter-tilt, mid-run switch and denied motion access');
 }
 
 async function endlessMega() {

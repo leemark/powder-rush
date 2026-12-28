@@ -414,9 +414,12 @@ export class Ride {
         if(this.bank.links)this.settleBank('coast');
       }
     }
-    const raw = this.crash ? 0 : Number(!!k.right) - Number(!!k.left);
+    // Gentle tilts can trim a line without committing to a transfer,
+    // changing a trick's direction or countersteering a skid.
+    const side = this.crash ? 0 : Number(!!k.right) - Number(!!k.left);
+    const raw = this.crash ? 0 : k.axis ?? side;
     if(this.balance){
-      const state=balanceStep(this.balance,raw,dt);
+      const state=balanceStep(this.balance,side,dt);
       if(state==='saved')this.saveSlide();
       else if(state==='edge')this.wipeout('edge');
     }

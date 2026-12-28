@@ -5,6 +5,7 @@ import { specials, summary } from './tricks.js';
 import { Rewind } from './rewind.js';
 import { Highlights, Replay } from './replay.js';
 import { levels } from './landing.js';
+import { Tilt, ranges } from './tilt.js';
 
 const $ = id => document.getElementById(id);
 const fmt = value => Math.round(value).toLocaleString('en-US');
@@ -97,6 +98,20 @@ import { HUD } from './hud.js';
 import { Sound } from './audio.js';
 const sound=new Sound(settings,media('first-chair.mp3'));
 const hud=new HUD(settings,hasTouch);
+const tilt=hasTouch?new Tilt(tiltState,previewTilt,settings.sensitivity):null;
+const trim=$('trim');
+let lastLean=0;
+if(tilt){
+  $('tilt').hidden=false;
+  $('tilt').onclick=tiltMenu;
+  let centerTimer;
+  trim.onclick=()=>{
+    if(state!=='playing' || !tilt.recenter())return;
+    clearTimeout(centerTimer);
+    trim.firstElementChild.textContent='Centered';
+    centerTimer=setTimeout(()=>trim.firstElementChild.textContent='Center',900);
+  };
+}
 const held=new Set(), touchKeys=new Map(), keys={};
 const panel=$('panel'), title=$('panelTitle'), body=$('panelBody');
 const btn=(id,text,cls='primary',lead='')=>`<button id="${id}" class="slab ${cls}">${lead?icon(lead):''}${text}</button>`;
@@ -138,6 +153,10 @@ specials.forEach(({id},i)=>{
 });
 function setState(name) {
   state=name;
+  if(tilt?.active) {
+    if(name==='playing' && !document.hidden)tilt.listen();
+    else tilt.suspend();
+  }
   $('app').dataset.state=name;
   $('home').hidden=!['home','loading'].includes(name);
   $('replay').hidden=name!=='replay';
@@ -204,9 +223,16 @@ function clearInput(keepHeld=false) {
   document.querySelectorAll('[data-hold]').forEach(b=>b.classList.remove('down'));
 }
 function closeGuide() {guide?.stop();guide=null}
-function closePanel() { closeGuide();if(panel.open)panel.close(); mode=''; }
-function menu(name,heading,html,actions,focusId) {
+function leaveMenu() {
   closeGuide();
+  if(mode==='tilt'){
+    if(tilt.active)tilt.suspend();
+    else if(tilt.state!=='off')tilt.stop();
+  }
+}
+function closePanel() { leaveMenu();if(panel.open)panel.close(); mode=''; }
+function menu(name,heading,html,actions,focusId) {
+  leaveMenu();
   mode=name;
   title.textContent=heading;
   body.innerHTML=html;
@@ -263,20 +289,21 @@ function how() {
   const park=current===mega;
   const pro=settings.difficulty==='pro';
   const playTricks=pro?'Tap':'Hold';
-  const intro=endlessMega?`${playTricks} ${hasTouch?'Wild + Spin':'B + Z'} in the air. Link tricks over canyons, on rails and across five giant halfpipes.`:park?'Ride straight through the pink gates for giant loops and the blue gates for corkscrews. Steer wide for side jumps and rails.':multi?`Start in pipe 3. Tap ${hasTouch?'Grind':'G'} to catch a rail. On the rail, aim with ← → and tap ${hasTouch?'Hop':'G again'} to flip onto the pink line. Chain up to five rails in one jump.`:pipe?'Pick a wall with an arrow. The board carries you across after each landing. Press the arrow toward the next wall to pump for more height.':`Carve with the arrows. Ease off to straighten out. Ramps launch you automatically. Tap ${hasTouch?'Pop':'Space'} near the lip for extra air.`;
+  const leaning=tilt?.active;
+  const intro=endlessMega?`${playTricks} ${hasTouch?'Wild + Spin':'B + Z'} in the air. Link tricks over canyons, on rails and across five giant halfpipes.`:park?'Ride straight through the pink gates for giant loops and the blue gates for corkscrews. Steer wide for side jumps and rails.':multi?`Start in pipe 3. Tap ${hasTouch?'Grind':'G'} to catch a rail. On the rail, aim with ${leaning?'a tilt':'← →'} and tap ${hasTouch?'Hop':'G again'} to flip onto the pink line. Chain up to five rails in one jump.`:pipe?`${leaning?'Tilt to choose a wall.':'Pick a wall with an arrow.'} The board carries you across after each landing. ${leaning?'Tilt':'Press the arrow'} toward the next wall to pump for more height.`:`${leaning?'Tilt to carve. Level the phone to straighten out.':'Carve with the arrows. Ease off to straighten out.'} Ramps launch you automatically. Tap ${hasTouch?'Pop':'Space'} near the lip for extra air.`;
   const advice=endlessMega?`<p>${icon('loop')}<span><b>Stay centered.</b> The gates lead into loops and corkscrews. ${hasTouch?'Tap Pop':'Press Space'} on gold for a bigger exit.</span></p>
       <p>${icon('city')}<span><b>Chain the rails.</b> Ride straight for the first grind. ${hasTouch?'Tap Hop':'Tap G'} on a rail to flip to the next one. ${hasTouch?'Hold Grind':'Hold G'} to catch more as you cross the pipes.</span></p>
-      <p>${icon('pipe')}<span><b>Pick a line.</b> Hold an arrow off the lip to transfer. The last wall sends you into the next lap.</span></p>`:park?`<p>${icon('loop')}<span><b>Time your exit.</b> Tap ${hasTouch?'Pop':'Space'} when the track turns gold for extra air. Hold ${hasTouch?'Nose press':'V'} to exit with a frontflip.</span></p>
+      <p>${icon('pipe')}<span><b>Pick a line.</b> ${leaning?'Keep tilting':'Hold an arrow'} off the lip to transfer. The last wall sends you into the next lap.</span></p>`:park?`<p>${icon('loop')}<span><b>Time your exit.</b> Tap ${hasTouch?'Pop':'Space'} when the track turns gold for extra air. Hold ${hasTouch?'Nose press':'V'} to exit with a frontflip.</span></p>
       <p>${icon('bolt')}<span><b>Cross the canyon.</b> Stay centered to hit all three rings. ${playTricks} ${hasTouch?'Wild and Spin':'B + Z'} to stack tricks, then boost after the last ring.</span></p>`:multi?`<p>${icon('bolt')}<span><b>Jump farther.</b> ${hasTouch?'Tap Hop':'Tap G'} on gold to clear an extra crossing. ${hasTouch?'Charge':'Space'} in the air powers up your next jump.</span></p>
       <p>${icon('pipe')}<span><b>Flip into the pipe.</b> Ride off the end, or ${hasTouch?'tap Drop':'release G and tap Space'}. Press ${hasTouch?'Nose press':'V'} for a frontflip. ${playTricks} ${hasTouch?'Spin + Wild':'Z + B'} to stack tricks.</span></p>
-      <p>${icon('city')}<span><b>Keep going.</b> ${hasTouch?'Hold Grind to take every rail.':'Hold G to catch each rail and tap Space to hop.'} To fly straight across, hold just an arrow off the lip. Tap again to skip a pipe.</span></p>`:pipe?`<p>${icon('pipe')}<span><b>Go higher.</b> Tap ${hasTouch?'Pop':'Space'} as you cross the blue line. Tap ${hasTouch?'Boost':'Space again'} in the air for extra lift.</span></p>
+      <p>${icon('city')}<span><b>Keep going.</b> ${hasTouch?'Hold Grind to take every rail.':'Hold G to catch each rail and tap Space to hop.'} To fly straight across, ${leaning?'tilt off the lip. Level out and tilt again':'hold just an arrow off the lip. Tap again'} to skip a pipe.</span></p>`:pipe?`<p>${icon('pipe')}<span><b>Go higher.</b> Tap ${hasTouch?'Pop':'Space'} as you cross the blue line. Tap ${hasTouch?'Boost':'Space again'} in the air for extra lift.</span></p>
       <p>${icon('bolt')}<span><b>Link walls.</b> ${playTricks} ${hasTouch?'Wild':'B'} on takeoff and add ${hasTouch?'a spin or flip':'Z + X'} in the air. Land a trick on every wall to keep your streak. Rush doubles your points.</span></p>
-      <p>${icon('pipe')}<span><b>Alley-oop.</b> Hold the arrow toward the opposite wall and tap ${hasTouch?'Spin':'Z'} to spin uphill.</span></p>`:
+      <p>${icon('pipe')}<span><b>Alley-oop.</b> ${leaning?'Tilt':'Hold the arrow'} toward the opposite wall and tap ${hasTouch?'Spin':'Z'} to spin uphill.</span></p>`:
     `<p>${icon('peak')}<span><b>Stack tricks.</b> ${playTricks} ${hasTouch?'Wild':'B'} to start a wild move. Add a flip or a spin. Release the buttons and try a new combination on the next jump.</span></p>
     <p>${icon('bolt')}<span><b>Build Rush.</b> Collect bolts, hit rings and mix up tricks for double points and a burst of speed. Try the same keys on rails.</span></p>`;
   const mobile=hasTouch;
   const controls=mobile?`<div class="controls">
-    <div><h3>On the snow</h3>${row(['←','→'],endlessMega?'Carve / transfer':multi?'Transfer':pipe?'Pump':'Carve')}${multi?row(['Grind'],'Catch / hop'):pipe||park?row(['Pop'],'Extra height'):row(['Jump'],'Ollie')}</div>
+    <div><h3>On the snow</h3>${row(leaning?['Tilt']:['←','→'],endlessMega?'Carve / transfer':multi?'Transfer':pipe?'Pump':'Carve')}${multi?row(['Grind'],'Catch / hop'):pipe||park?row(['Pop'],'Extra height'):row(['Jump'],'Ollie')}</div>
     <div><h3>In the air</h3>${row(['Wild'],'Tricks')}${row(['Boost'],'More air')}${pro?row(['Land'],'Touchdown'):''}</div>
   </div>`:`<div class="controls">
     <div><h3>On the snow</h3>
@@ -294,8 +321,8 @@ function how() {
     <p class="intro"><b>${levelName(settings.difficulty)} · ${instructions[settings.difficulty]}</b> ${intro}</p>
     ${controls}
     <div class="advice">
-      ${mobile?'<p>'+icon('next')+'<span><b>Ride with two thumbs.</b> Slide between arrows to steer. Slide from Spin to Backflip for a cork. Lift your thumb to release tricks.</span></p>':''}
-      <p>${icon('check')}<span><b>Save a skid.</b> ${settings.difficulty==='chill'?'Your board straightens itself on most skids.':'Let go of the arrows on a small skid. For a bigger one, tap the highlighted arrow to keep your combo.'} Land too far sideways and you’ll catch an edge.</span></p>
+      ${mobile?`<p>${icon('tilt')}<span><b>Ride with two thumbs.</b> ${leaning?'Tap Center in your usual riding position. Use Spin on the left and Backflip on the right for a cork. Arrows override tilt.':'Slide between arrows to steer. Slide from Spin to Backflip for a cork. Try Tilt in Settings to free both thumbs.'} Lift your thumbs to release tricks.</span></p>`:''}
+      <p>${icon('check')}<span><b>Save a skid.</b> ${settings.difficulty==='chill'?'Your board straightens itself on most skids.':leaning?'Level your phone on a small skid. For a bigger one, tilt toward the highlighted arrow to save your combo.':'Let go of the arrows on a small skid. For a bigger one, tap the highlighted arrow to keep your combo.'} Land too far sideways and you’ll catch an edge.</span></p>
       ${advice}
       <p>${icon('rewind')}<span><b>${hasTouch?'Tap Bank':'Press E'} to save your bonus.</b> ${endlessMega?'Banking keeps your combo going.':'Land more tricks to grow it up to 8×.'} Miss a trick and lose the bonus. ${hasTouch?'Tap the rewind button':'Press Q'} to retry the last five seconds.</span></p>
     </div>
@@ -324,6 +351,7 @@ function options() {
   const volume=(label,k)=>`<label class="setting">${label}<input id="opt-${k}" type="range" min="0" max="100" value="${Math.round(settings[k]*100)}"></label>`;
   menu('options','Settings',`
     <button class="setting" id="changeDifficulty">Difficulty<span>${levelName(settings.difficulty)} ${icon('next')}</span></button>
+    ${tilt?'<button class="setting" id="tiltOption">Tilt steering<span>'+(tilt.active?'On':'Off')+' '+icon('next')+'</span></button>':''}
     ${check('Sound','sound')}
     ${volume('Music','music')}
     ${volume('Riding sounds','effects')}
@@ -331,7 +359,7 @@ function options() {
     ${check('Reduce motion','lowMotion')}
     <label class="setting">Graphics<select id="quality">${['Auto','Low','High'].map(label=>'<option '+(settings.quality===label?'selected':'')+'>'+label+'</option>').join('')}</select></label>
     ${btn('saveOptions','Done')}
-  `,{saveOptions:goBack,changeDifficulty:difficultyMenu},'saveOptions');
+  `,{saveOptions:goBack,changeDifficulty:difficultyMenu,tiltOption:tilt&&tiltMenu},'saveOptions');
   for (const opt of ['sound','music','effects','hints','lowMotion']) {
     const el=$('opt-'+opt);
     el.oninput=()=>{
@@ -343,6 +371,77 @@ function options() {
     if(opt==='effects')el.onchange=()=>sound.play('ui');
   }
   $('quality').onchange=()=>{settings.quality=$('quality').value;save();mountain?.resize()};
+}
+function tiltMenu() {
+  menu('tilt','Tilt steering',`
+    <div id="tiltLive">
+      <div id="tiltDial" role="meter" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+        <b>Left</b>
+        <span class="tiltTrack"><i><svg viewBox="0 0 40 26"><rect x="2" y="2" width="36" height="22" rx="4"/><path d="M33 10v6"/><use href="#i-peak" x="10" y="5" width="18" height="15"/></svg></i></span>
+        <b>Right</b>
+      </div>
+      <button id="centerTilt">Center</button>
+    </div>
+    <p role="status" id="tiltHelp"></p>
+    <div id="tiltResponse" role="group" aria-label="Sensitivity">
+      <b>Sensitivity</b>
+      ${Object.keys(ranges).map(id=>'<button data-range="'+id+'">'+id+'</button>').join('')}
+    </div>
+    <div class="tiltActions">${btn('tiltOff','Use arrows','dark')}${btn('rideTilt','Drop in')}</div>
+  `,{centerTilt:()=>tilt.recenter(),tiltOff:()=>{tilt.stop();goBack()},
+    rideTilt:()=>{if(!tilt.active)tilt.enable();else if(state==='paused')resume();else start()}});
+  const choices=$('tiltResponse').querySelectorAll('button');
+  const select=()=>choices.forEach(b=>b.setAttribute('aria-pressed',ranges[b.dataset.range]===tilt.range));
+  for(const b of choices)b.onclick=()=>{
+    settings.sensitivity=b.dataset.range;
+    tilt.range=ranges[settings.sensitivity];
+    save();select();previewTilt(tilt.target);
+  };
+  select();
+  if(tilt.active){tiltState('on');tilt.listen()}
+  else tilt.enable();
+}
+function previewTilt(value) {
+  if(mode!=='tilt')return;
+  const dial=$('tiltDial');
+  dial.setAttribute('aria-valuenow',Math.round(value*100));
+  dial.style.setProperty('--lean',value.toFixed(3));
+  dial.dataset.side=value<0?'left':value>0?'right':'';
+}
+function tiltState(status) {
+  const active=tilt.active;
+  $('tilt').classList.toggle('enabled',active);
+  $('tilt').setAttribute('aria-label',active?'Tilt steering on':'Tilt steering');
+  $('tilt').querySelector('span').textContent=active?'Tilt on':'Tilt';
+  $('touch').classList.toggle('tilting',active);
+  trim.hidden=!active;
+  if(hud.tilt!==active){
+    hud.tilt=active;
+    // Controls can be switched in the middle of a paused landing.
+    $('landing').dataset.cue='';
+    delete $('landing').dataset.balance;
+    delete $('hud').dataset.counter;
+  }
+  if(mode!=='tilt'){
+    if(status==='silent'){
+      clearInput(true);
+      announce('Motion unavailable · Use arrows');
+    }
+    return;
+  }
+  const pending=status==='asking'||status==='waiting';
+  $('tiltHelp').textContent={
+    asking:'Allow motion access to steer. Readings stay on your phone.',
+    waiting:'Hold your phone still in your riding position.',
+    on:'Lower either edge to carve. Try Spin and Backflip together for a cork.',
+    denied:'Motion access is off. Allow motion for this site in your browser, then try again.',
+    silent:'No motion readings. Check motion access on your phone or use the arrows.',
+    unavailable:'Tilt needs a phone with motion sensors and a secure page. You can still ride with arrows.'
+  }[status]||'';
+  $('tiltLive').hidden=$('tiltResponse').hidden=!active;
+  $('rideTilt').hidden=pending||status==='unavailable';
+  $('rideTilt').textContent=active?state==='paused'?'Resume':'Drop in':'Try again';
+  previewTilt(0);
 }
 function watchReplay() {
   playClip(state==='results'?highlights.best||highlights.longest:highlights.playable(ride));
@@ -514,6 +613,7 @@ function event(name,detail) {
   hud.event(ride,name,detail);
   if(name==='finish') {
     state='finishing';
+    if(tilt?.active)tilt.suspend();
     saveScore();clearInput();
     hud.update(ride,keys);
     $('pumpCue').hidden=true;
@@ -529,9 +629,17 @@ function frame(now) {
   const elapsed=Math.max(0,(now-lastFrame)*.001);
   const dt=Math.min(.12,elapsed);
   lastFrame=now;
+  let input=keys;
+  if(tilt?.active && state==='playing'){
+    input=tilt.sample(dt,keys,ride);
+    if(tilt.axis!==lastLean){
+      lastLean=tilt.axis;
+      trim.style.setProperty('--lean',lastLean);
+    }
+  }
   remaining+=dt;
   while(remaining>=FIXED) {
-    ride.step(FIXED,keys);
+    ride.step(FIXED,input);
     highlights.record(ride);
     if(ride.finished)historyBuffer=null;
     else historyBuffer.record(ride,highlights);
@@ -542,7 +650,7 @@ function frame(now) {
   mountain.render(ride,dt);
   sound.update(ride);
   if (state==='playing') {
-    hud.update(ride,keys);
+    hud.update(ride,input);
   } else if(ride.tail>=1.15) {
     setState('results');sound.run(false,true);results();return;
   }
@@ -740,7 +848,12 @@ document.addEventListener('click',e=>{
 panel.addEventListener('cancel',e=>{e.preventDefault();goBack()});
 panel.addEventListener('click',e=>{if (e.target===panel && !['pause','results'].includes(mode))goBack()});
 window.addEventListener('blur',()=>{clearInput();replay?.pause();if(state==='playing')pause()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();replay?.pause();pause()}});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    clearInput();replay?.pause();pause();
+    if(tilt?.listening)tilt.suspend();
+  } else if(mode==='tilt')tilt.listen();
+});
 window.addEventListener('resize',()=>{
   mountain?.resize();
   if(replay)replay.seek(replay.time);
