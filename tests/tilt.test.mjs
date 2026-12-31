@@ -112,6 +112,28 @@ test('motion permissions fail closed and ignore approval after the panel closes'
   assert.equal(tilt.state,'off');assert.equal(tilt.target,0);
 });
 
+test('after rotation, keep tilt with fresh readings and restore arrows if the sensor goes silent',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const fresh of [false,true]){
+    const {host,tilt,lean}=phone();
+    await tilt.enable();
+    lean(18);
+    assert.ok(tilt.active);
+    host.screen.orientation.angle=0;
+    host.screen.orientation.dispatchEvent(new Event('change'));
+    assert.equal(tilt.target,0);
+    t.mock.timers.tick(150);
+    if(fresh)lean(0,0);
+    t.mock.timers.tick(2849);
+    assert.ok(tilt.active);
+    t.mock.timers.tick(1);
+    assert.equal(tilt.state,fresh?'on':'silent');
+    lean(0,22);
+    assert.equal(tilt.target,fresh?1:0);
+    tilt.stop();
+  }
+});
+
 test('center, pause, orientation change and switch-off never retain an old turn',async()=>{
   const {host,tilt,lean}=phone();
   host.DeviceOrientationEvent.requestPermission=()=>Promise.resolve('granted');

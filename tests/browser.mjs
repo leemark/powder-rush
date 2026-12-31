@@ -1084,6 +1084,14 @@ async function rideTiltButton() {
   await touch('touchStart','spin',1,.13,.78);await touch('touchStart','flip',2,.87,.22);
   await to(8870);assert.deepEqual(await held(),['spin','flip']);
   await touch('touchEnd',null,2);await touch('touchEnd');
+  // Changing the emulated viewport rotates the screen but Chromium
+  // sends no new gravity sample. Model a working sensor during layout
+  // checks, even on runners that need over three seconds to resize.
+  await page.evaluate(()=>{
+    window.levelSensor=setInterval(()=>window.dispatchEvent(
+      new DeviceOrientationEvent('deviceorientation',{beta:0,gamma:innerWidth>innerHeight?42:0})
+    ),100);
+  });
   for(const [width,height] of [[864,351],[780,360],[667,375],[568,320],[320,568],[390,844]]) {
     await page.setViewportSize({width,height});
     assert.equal(await arrows.count(),0);
@@ -1101,6 +1109,7 @@ async function rideTiltButton() {
         'Tilt must clear '+id+' at '+width+'×'+height);
     }
   }
+  await page.evaluate(()=>clearInterval(window.levelSensor));
   await tap('#tilt');await page.waitForSelector('#tiltLive');
   await tap('#tiltOff');await ready();
   assert.ok(await page.isHidden('#trim'));
