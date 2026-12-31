@@ -1074,8 +1074,7 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 /* Match the condensed face's digit width while the font is in flight. */
 #quickPipes .slab,#touch div:last-child button{font-size-adjust:ch-width .445}
 
-/* Tilt is opt-in. The setup gauge and the small in-run level show the
-   same steering input, including the straight-ahead zone. */
+/* The setup gauge and in-run level share the same straight-ahead zone. */
 #tilt{display:flex;align-items:center;justify-content:center;width:auto;padding:0 .72em;gap:.42em;border-radius:2em;
   border-color:#65ffdb;background:#051b3bed}
 #tilt svg{width:1.35em;height:1.2em;color:#65ffdb}
@@ -1104,6 +1103,9 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
 @media(pointer:coarse) and (max-width:540px){
   [data-state=playing] #tilt svg{display:none}
   [data-state=playing] #tilt{min-width:3.1em}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-width:540px){
+  #tilt svg{display:none}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-width:740px){
   #difficulty small{display:none}
