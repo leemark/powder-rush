@@ -1218,3 +1218,118 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
     --pad-base:max(3vh,env(safe-area-inset-bottom));--trick-type:clamp(14px,4.5vw,28px)}
   #hud.tilting :is(#speedBlock,#pipeHud){bottom:max(19.6vh,var(--pad-top))}
 }
+
+/* The Endless challenge occupies the score rail. Keeping the total on
+   Bank leaves both thumb pads and the centre of the jump unobstructed. */
+#dare{
+  --mint:#60ffde;--accent:var(--yellow);grid-column:1/-1;margin-top:.72em;
+  width:max-content;min-width:14em;max-width:32vw;padding:.53em .8em .62em .72em;
+  background:linear-gradient(105deg,#071a40f7,#081938d9);border-left:.25em solid var(--accent);
+  border-radius:.23em .38em .38em .23em;box-shadow:0 .17em 0 #05173978;
+  text-shadow:none;font:italic 800 clamp(13px,min(1.54vw,2.31vh),27px)/1.1 Race,sans-serif;
+  letter-spacing:.025em;transform:skew(-4deg)}
+#dare>div{display:flex;align-items:center;gap:.6em}
+#dare>div:first-child{justify-content:space-between;white-space:nowrap}
+#dare>div+div{margin-top:.43em}
+#dare b{font-weight:900}
+#dare>div:first-child b{color:var(--accent);font-size:.94em;letter-spacing:.045em}
+#dare #prize{color:var(--mint);font:italic 900 1.12em/1 Race;letter-spacing:.03em}
+#darePlace{color:#bcd6fc;font-size:.97em;white-space:nowrap;padding-right:.55em;border-right:1px solid #7fb3df8a}
+#dareGoal{font-size:1.16em;display:flex;align-items:center;flex-wrap:wrap;gap:.18em;letter-spacing:.02em}
+#dareGoal b{white-space:nowrap}
+#dareGoal b+b:before{content:'+';color:#addaff;margin-right:.2em}
+#dareGoal .done{color:var(--mint)}
+#dare.ready{--accent:var(--mint);background:linear-gradient(111deg,#005c5b,#041d34ef)}
+#dare.jackpot{--accent:#fff5b1;--mint:#ffec3a;background:linear-gradient(111deg,#864108,#261027);box-shadow:0 0 0 .14em #ffd432,0 0 1.4em #ffd432ad}
+#dare.ready #darePlace:before{content:'✓ ';font:800 .87em Body,sans-serif;color:var(--mint)}
+#dare.resolved[data-result=won]{animation:prizeGlow .68s ease-out}
+#dare.resolved[data-result=lost]{animation:prizeLoss .68s ease-out}
+@keyframes prizeGlow{from{box-shadow:0 0 0 .19em #75ffd2,0 0 1.65em #04f8b5}}
+@keyframes prizeLoss{from{background:#ae183b;box-shadow:0 0 0 .18em #ff476e}}
+#region{display:inline-block;font:italic 900 1em/1 Race,sans-serif;white-space:nowrap;
+  padding-left:.62em;border-left:1px solid #edf9ffa6;text-shadow:0 1px 3px #001636,0 0 4px #011637}
+#hud.mixed #distance{border-radius:.27em;padding:.37em .81em .4em;background:#061c41d9;
+  font-size:clamp(14px,min(1.64vw,2.45vh),30px);letter-spacing:.035em;top:var(--top)}
+#pumpCue[data-cue=secret]{background:#075156;box-shadow:0 .13em 0 #091939,0 0 0 .09em #58ffe3}
+#pumpCue[data-cue=secret] kbd{background:#66ffdb;box-shadow:0 .14em 0 #038877}
+#pumpCue[data-cue=secret] #railTrack{display:none}
+@media (orientation:landscape) and (max-height:600px),(orientation:landscape) and (max-width:830px){
+  #hud.mixed .scoreBlock{display:grid;align-items:center;grid-template-columns:max-content 1fr;column-gap:.24em}
+  #hud.mixed .scoreBlock :is(.label,#bank,#bankNote){grid-column:1/-1}
+  #hud.mixed #chain{margin:0;justify-self:start}
+  #hud.mixed #distance{font-size:clamp(11px,min(3.5vh,1.93vw),15px);padding:.41em .59em}
+  #dare{font-size:clamp(10px,min(1.82vw,3.22vh),15px);margin-top:.53em;padding:.44em .55em .5em;min-width:13.15em}
+  #dare>div+div{margin-top:.27em}
+}
+@media (orientation:portrait){
+  #hud.mixed #distance{display:grid;font-size:min(3.53vw,1.93vh);gap:.38em;grid-template-columns:max-content 1fr;
+    top:calc(var(--top) + min(13.8vw,67px) + 6px)}
+  #region{grid-column:1/-1;text-align:center;border:0;padding:0;letter-spacing:.06em}
+  #dare{font-size:clamp(10px,min(2.96vw,1.68vh),16px);padding:.44em .51em;min-width:0;max-width:52vw}
+  #dare>div{gap:.4em}
+  #dare>div+div{margin-top:.31em}
+  #dareGoal{font-size:1.05em}
+  #hud.mixed #trick,#hud.mixed #trick.air{top:24%;font-size:min(8vw,4.12vh)}
+  #hud.mixed #tip{top:26%}
+}
+.parkLog{color:#d3e8ff;font:italic 800 1em/1.34 Race,sans-serif;letter-spacing:.02em;text-wrap:balance;
+  text-align:center;text-transform:uppercase;margin:0 auto .75em;break-inside:avoid}
+.parkLog b{color:#6bffdd;font-weight:900}
+@media (max-width:920px),(pointer:coarse){
+  #dare.long #darePlace{display:none}
+  #dare.long #dareGoal{font-size:1.04em}
+}
+@media (pointer:coarse) and (orientation:landscape){
+  #hud.mixed.city #rushLabel{bottom:18%;left:calc(100% + .48em)}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-width:820px){
+  #hud.mixed #distance{left:43%}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-width:600px){
+  #hud.mixed #distance{font-size:10.2px;letter-spacing:.012em}
+}
+@media (orientation:portrait) and (max-height:615px){
+  #hud.mixed #trick,#hud.mixed #trick.air,#hud.mixed #tip{top:28%}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:320px){
+  #hud.mixed .scoreBlock .label{display:none}
+  #hud.mixed #dare{margin-top:.34em}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:600px){
+  #hud.mixed #dare{font-size:clamp(10px,min(1.93vw,3.46vh),15px)}
+}
+
+/* Put a long trick and its bonus above the replay button in the
+   second column, leaving the first for the run and route totals. */
+@media (max-height:675px) and (min-aspect-ratio:4/3){
+  #app.endlessMega #panel[data-mode=results] :is(.bankStats,.parkLog+.bestMove){break-before:column}
+  #app.endlessMega #panel[data-mode=results] :is(.bankStats,.bestMove)+.menuButtons{break-before:auto;padding-top:3.1vh}
+}
+@media (min-height:551px) and (max-height:675px) and (min-aspect-ratio:4/3){
+  #app.endlessMega #panel[data-mode=results]{width:min(890px,96vw)}
+  #app.endlessMega #panel[data-mode=results] #panelBody{columns:2;column-gap:3vw;margin-top:2.6vh}
+  #app.endlessMega #panel[data-mode=results] .menuButtons{break-before:column;gap:2.7vh;padding-top:4vh}
+  #app.endlessMega #panel[data-mode=results] .menuButtons .slab{height:clamp(43px,9.65vh,64px)}
+}
+@media (max-height:400px) and (min-aspect-ratio:4/3){
+  #app.endlessMega #panel[data-mode=results] #panelBody{font-size:12px}
+  #app.endlessMega #panel[data-mode=results] .stats{margin:.55em 0;padding:.54em 0}
+  #app.endlessMega #panel[data-mode=results] .parkLog{margin-bottom:0}
+}
+@media (max-height:363px) and (min-aspect-ratio:4/3){
+  #app.endlessMega #panel[data-mode=results] .paper{--pad:10px}
+  #app.endlessMega #panel[data-mode=results] .runInfo{margin-bottom:.44em}
+  #app.endlessMega #panel[data-mode=results] .cityStats{margin-bottom:.42em}
+  #app.endlessMega #panel[data-mode=results] .landingStats{margin-bottom:.53em}
+}
+@media (orientation:portrait) and (max-height:860px){
+  #app.endlessMega #panel[data-mode=results]{padding:6px;width:min(570px,99vw)}
+  #app.endlessMega #panel[data-mode=results] .paper{--pad:clamp(12px,2.2vh,20px)}
+  #app.endlessMega #panel[data-mode=results] #panelBody{font-size:clamp(12px,1.96vh,15px)}
+  #app.endlessMega #panel[data-mode=results] h2{font-size:clamp(25px,4.85vh,46px)}
+  #app.endlessMega #panel[data-mode=results] .stats{margin:.53em auto;padding:.6em 0}
+  #app.endlessMega #panel[data-mode=results] :is(.landingStats,.parkLog,.cityStats,.bankStats,.bestMove){margin-bottom:.56em}
+  #app.endlessMega #panel[data-mode=results] .runInfo{margin:.53em auto}
+  #app.endlessMega #panel[data-mode=results] .bigScore{font-size:8.2vh}
+  #app.endlessMega #panel[data-mode=results] .bestMove b{font-size:1.27em}
+}

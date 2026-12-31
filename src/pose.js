@@ -59,8 +59,9 @@ export class Pose {
     const airborne=a && !half ? ease(clamp((a.remaining??1)/.28,0,1)) : 0;
     const pitch = r.rail?.bridge ? grind.pitch : half ? Math.atan(up)+(a?Math.cos(half.angle)*clamp(r.vh*.013,-.1,.39):0) :
       mix(Math.atan(grade),clamp(r.vh*.023,-.24,.32),airborne);
-    this.slide = approach(this.slide, r.rail?1:0,19,dt);
-    this.rise = approach(this.rise, a ? half?1:airborne:0,14,dt);
+    const hop=grind?.loft||0;
+    this.slide = approach(this.slide, r.rail?1-hop:0,19,dt);
+    this.rise = approach(this.rise, a ? half?1:airborne:hop,14,dt);
     this.tilt = approach(this.tilt, pitch,22,dt);
     this.lean = half ? half.angle-.045*r.turn*Math.cos(half.angle) :
       approach(this.lean,mix(clamp(Math.atan(bank),-.98,.98),r.turn*.09,airborne),22,dt);

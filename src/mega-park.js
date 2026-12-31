@@ -1,3 +1,4 @@
+import { landmarks } from './landmarks.js';
 import { Geo, panelUV, tint } from './geometry.js';
 import { GOLD, MEGA_GRADE, entryBlend } from './mega.js';
 
@@ -167,6 +168,8 @@ export function ridge(g,cliffs,c,from,length,rand,pine,boulder,pennant,stripe) {
   }
   const clear=(s,pad)=>c.gaps.every(gap=>s+pad<gap.s||s-pad>gap.end);
   for(const side of [-1,1]){
+    landmarks(g,c,from,length,side);
+    const open=(s,pad)=>clear(s,pad)&&c.routes.every(o=>side!==o.hand||s+pad<o.s||s-pad>o.s+o.len);
     const snow=s=>onSnow(side*32,s,c.bank(side*32,s));
     for(let s=from;s<to;s+=2){
       if(c.inGap(s+1))continue;
@@ -181,18 +184,19 @@ export function ridge(g,cliffs,c,from,length,rand,pine,boulder,pennant,stripe) {
     // Broken rock shoulders soften the edge of the groomed run.
     for(let i=0;i<6;i++){
       const s=from+7+i*13.1+3.6*Math.sin(i*13+side*3+from);
-      if(clear(s,5))boulder(g,c,()=>.5+.5*Math.cos(s*.9),side*(31+3.2*Math.cos(s)),s,
+      if(open(s,5))boulder(g,c,()=>.5+.5*Math.cos(s*.9),side*(31+3.2*Math.cos(s)),s,
         3.1+1.5*Math.sin(s*.38),6.4+3.1*Math.cos(s*.47));
     }
     for(let i=0;i<17;i++) {
       const s=from+(i+rand())*length/17,x=side*(20.5+rand()*9);
-      if(!clear(s,6))continue;
+      if(!open(s,6))continue;
+      if(c.region && ['caldera','afterglow','icefalls'].includes(c.region.sky) && i%3)continue;
       if(i%4===0)boulder(g,c,rand,x,s,1.7+rand()*1.7,3+rand()*4.7);
-      else pine(g,c,rand,x,s,4+rand()*9.5);
+      else pine(g,c,rand,x,s,(4+rand()*9.5)*(c.region?.sky==='moonwood'?1.39:1));
     }
     for(let i=0;i<4;i++){
       const s=from+i*20;
-      if(!clear(s,4) || c.gaps.some(gap=>gap.s>s&&gap.s-s<32))continue;
+      if(!open(s,4) || c.gaps.some(gap=>gap.s>s&&gap.s-s<32))continue;
       pennant(g,c,side*17.65,s,-side,i%2?c.flags:c.second,i%2===1);
       if(clear(s+8,9))stripe(g,c,side*16.5,side*16.69,s+1,14,c.second,.13);
     }

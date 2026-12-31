@@ -305,9 +305,11 @@ export class Spray {
     const cut=r.pipe?clamp(Math.abs(r.turn)+r.brake*.9+Math.abs(Math.sin(r.pipe.angle))*.35,0,1):
       clamp(Math.abs(r.edge)*.7+slide,0,1);
     const skid=r.fall?Math.min(120,15*r.boardSpeed):(66+cut*156)*clamp(r.speed/11,0,1);
-    this.freq+= dt*(r.rail?67:contact?skid:r.rush?22:0)*(lowMotion?.48:1);
+    const grinding=r.rail && !r.grind.loft;
+    this.freq+= dt*(grinding?67:contact?skid:r.rush?22:0)*(lowMotion?.48:1);
     if(this.freq>1){
-      this.spray(r,Math.floor(this.freq),r.rail?.65:.79+cut*.79,r.rail?'rail':r.rush?'rush':'edge');
+      const kind=grinding?(r.grind.snow?'snow':'rail'):r.rush?'rush':'edge';
+      this.spray(r,Math.floor(this.freq),grinding?.65:.79+cut*.79,kind);
       this.freq%=1;
     }
     const half=r.fall?.44:r.pipe?.206+.18*cut:.154+.05*cut+.34*slide;

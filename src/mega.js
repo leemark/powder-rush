@@ -57,6 +57,11 @@ function makeTrack(kind,name,s,radius,hand,turns=1) {
     // Keep the tips exactly on the surface, even at sin(2π).
     path[n].x=path[n].h=0;
   }
+  return measure({type:'stunt',kind,name,x:0,s,len,hand,turns,path,loop,stunt:true});
+}
+
+function measure(track) {
+  const {path}=track;
   let length=0;
   for(let i=0;i<path.length;i++){
     const p=path[i],a=path[i-1]||p,b=path[i+1]||p;
@@ -66,7 +71,58 @@ function makeTrack(kind,name,s,radius,hand,turns=1) {
     p.side=cross(p.tangent,p.up);
     p.up=cross(p.side,p.tangent);
   }
-  return {type:'stunt',kind,name,x:0,s,len,hand,turns,path,length,loop,stunt:true};
+  track.length=length;
+  return track;
+}
+
+export const ROUTES=[
+  {secret:'lift',name:'Skywire',action:'Hop to gondola',move:'Gondola hop',height:21},
+  {secret:'ice',name:'Ice Vault',action:'Ride the ceiling',move:'Ice inversion',height:11},
+  {secret:'roofs',name:'Rooftop Run',action:'Jump the chimney',move:'Chimney hop',height:13},
+  {secret:'slide',name:'Avalanche Alley',action:'Beat the slide',move:'Avalanche escape',height:16}
+];
+export const FORK=.32;
+export const DIAMOND_RANGE=90;
+
+// Both paths have identical entrance geometry. A pop before the fork
+// commits to the high line. Measure each path independently so it costs
+// real travel time to go over a roof or turn upside down in the cave.
+function secretRoute(rail,hand,x,route){
+  const info=ROUTES[route],s=rail.s,len=rail.len+32;
+  const part=(t,start,end)=>smooth(Math.max(0,Math.min(1,(t-start)/(end-start))));
+  const line=high=>{
+    const path=[];
+    for(let i=0;i<=100;i++){
+      const u=i/100;
+      const inRun=part(u,0,.32),outRun=part(u,.62,1);
+      let dx=(Math.abs(x)+(31-Math.abs(x))*inRun)*(1-outRun);
+      let h=info.height*part(u,0,.28)*(1-part(u,.65,1));
+      const up=[0,1,MEGA_GRADE];
+      if(u>=FORK && u<=.76){
+        const v=(u-FORK)/(.76-FORK);
+        if(info.secret==='ice'){
+          // The low line carves both banks of the enclosed pipe. The
+          // other follows a full turn around the same circular cross-section.
+          const angle=high?tau*smooth(v):-Math.sin(v*tau)*1.33*Math.sin(v*Math.PI);
+          dx+=6.8*Math.sin(angle);
+          h+=6.8*(1-Math.cos(angle));
+          up[0]=-hand*Math.sin(angle);
+          up[1]=Math.cos(angle);
+        }else if(high){
+          const jump=Math.min(1,Math.min(v,1-v)/.405);
+          const across=smooth(jump);
+          const lift=info.secret==='lift';
+          dx+=(lift?6.6:info.secret==='slide'?10:4)*across;
+          h+=(lift?3.8:info.secret==='slide'?7:5.7)*jump+4*jump*(1-jump)*(lift?2.45:3);
+        }
+      }
+      path.push({x:hand*dx,s:s+len*u,h,up});
+    }
+    return measure({type:'stunt',stunt:true,...info,route,x,s,len,hand,path,turns:1});
+  };
+  const low=line(false);
+  low.high=line(true);
+  return low;
 }
 
 // Interpolate the contact point on exactly the same segment as the mesh.
@@ -150,7 +206,7 @@ function endlessLayout(lap,random) {
 
 export function megaFeatures(add,objects,lap,random) {
   const {tracks,jumps,...route}=lap?endlessLayout(lap,random):classicLayout();
-  const gaps=[];
+  const gaps=[],routes=[];
   if(lap>1)add('boost',0,12,{len:11,w:8});
   const line=(s,x,n,step)=>{
     for(let i=0;i<n;i++)add('bolt',x,s+i*step,{h:1.14});
@@ -167,6 +223,10 @@ export function megaFeatures(add,objects,lap,random) {
         const lip=rail.s+(rail.loop?61:14);
         add('ramp',x,lip,{w:6.85,len:16,mega:true,height:4.5});
         add('hoop',x,lip+26,{radius:2.85,h:13.1});
+      } else if(lap) {
+        const path=secretRoute(rail,side,x,(lap-1+routes.length*2)%ROUTES.length);
+        routes.push(path);
+        objects.push(path);
       } else {
         add('rail',x,rail.s+5,{len:rail.len*.68,curve:true});
       }
@@ -184,5 +244,5 @@ export function megaFeatures(add,objects,lap,random) {
       add('hoop',0,s+offset,{h,radius:4.15,gap});
     }
   }
-  return {...route,tracks,gaps,inGap:s=>gaps.some(g=>s>g.s&&s<g.end)};
+  return {...route,tracks,gaps,routes,inGap:s=>gaps.some(g=>s>g.s&&s<g.end)};
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PIPE, pipeProfile, clamp, rng } from './course.js';
 import { Geo, paint, poly, tint } from './geometry.js';
 import { pipeLight } from './light.js';
+import { landmarks } from './landmarks.js';
 import { gapBridges } from './rail-park.js';
 
 const {radius,flat,rim,arc}=PIPE;
@@ -338,6 +339,7 @@ function buildLane(c,idx,materials,length,pine,lodge,lane,outer,root){
     }
     barriers(g,panels,c,from,length,side);
     foothills(g,c,from,length,side,rng(c.seed+idx*413+side*13));
+    landmarks(g,c,from,length,side);
     const offset=side===1?0:13;
     for(let z=7;z<length;z+=40)floodlight(g,c,from+z+offset,side);
     const short=length<80;

@@ -1,5 +1,5 @@
 import { clearEdges, rideSurface } from './board.js';
-import { GOLD, trackPoint } from './mega.js';
+import { FORK, GOLD, trackPoint } from './mega.js';
 import { GRAVITY, clamp, damp } from './course.js';
 import { grindState, updateGrind, transferGrind } from './tricks.js';
 
@@ -12,10 +12,10 @@ export function catchStunt(r,track) {
   r.rail=track;
   const g=r.grind=grindState();
   g.distance=g.progress=0;
-  g.offset=r.x;
+  g.offset=r.x-track.x;
   // A short accelerator at the gate supplies enough energy to crest
   // the tallest loop. Climbing uses that speed, and descending returns it.
-  g.startSpeed=Math.max(track.loop?36:29,r.speed+3.5);
+  g.startSpeed=track.secret?31:Math.max(track.loop?36:29,r.speed+3.5);
   r.vh=r.vx=0;
   r.h=0;
   r.s=track.s;
@@ -35,6 +35,18 @@ export function rideStunt(r,k,dt) {
   const p=trackPoint(rail,g.distance,g.offset);
   r.vx=(p.x-r.x)/dt;
   r.vh=(p.h-r.h)/dt;
+  if(rail.secret){
+    const u=g.progress=(p.s-rail.s)/rail.len;
+    // Briefly release the stance, grinding sound and sparks over the
+    // gaps. Keep the same path for scoring, collision and replay.
+    const ridge=rail.secret==='slide';
+    if(g.shortcut && rail.secret!=='ice'){
+      const start=ridge?.43:.5,end=ridge?.65:.58;
+      const arc=(a,b)=>u>a && u<b?Math.sin(Math.PI*(u-a)/(b-a)):0;
+      g.loft=arc(FORK,start)+arc(end,.76);
+    }
+    g.snow=g.shortcut && ridge && u>=.43 && u<=.65;
+  }
   r.s=p.s;
   r.x=p.x;
   r.h=p.h;
@@ -42,6 +54,18 @@ export function rideStunt(r,k,dt) {
   if(k.front || r.taps.front)g.outFlip='front';
   else if(k.flip || r.taps.flip)g.outFlip='flip';
   updateGrind(r,k,dt);
+  if(rail.high && g.progress<=FORK && r.taps.jump){
+    // This segment is common to both routes, including distance and
+    // velocity. Only future geometry changes, so replay has no cut.
+    r.rail=rail.high;
+    g.shortcut=true;
+    r.taps.jump=0;
+    r.emit('shortcut',rail);
+  }
+  if(g.shortcut && !g.caught && g.progress>=.5){
+    g.caught=true;
+    r.emit('secretMove',rail);
+  }
   if(r.taps.jump) {
     const sweet=g.progress>=GOLD;
     if(!g.pop || sweet&&!g.sweet)r.emit('stuntCharge',{sweet});
@@ -50,7 +74,7 @@ export function rideStunt(r,k,dt) {
     r.taps.jump=0;
   }
   if(g.distance<rail.length)return;
-  r.speed=clamp(r.speed*.89,25,31);
+  r.speed=rail.secret?25:clamp(r.speed*.89,25,31);
   r.vx=0;
   r.stats.jumps++;
   r.launch('stunt',g.sweet?14.2:g.pop?12.2:10.1,true,{sweet:g.sweet,stunt:rail});
@@ -60,6 +84,15 @@ export function rideStunt(r,k,dt) {
   a.entry.sweet=!!g.sweet;
   a.entry.parts.unshift(rail.name);
   a.entry.count+=rail.turns;
+  if(rail.secret){
+    a.entry.points+=1250;
+    if(g.shortcut){
+      a.entry.parts.splice(1,0,rail.move);
+      a.entry.points+=2500;
+      a.entry.count++;
+      a.entry.shortcut=true;
+    }
+  }
   a.entry.points+=Math.round(g.distance*5)+(g.sweet?1150:g.pop?380:0);
   a.combo=a.entry.count;
   r.taps[g.outFlip||'flip']=.32;

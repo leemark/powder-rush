@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { slopeLight, sun } from './light.js';
 import { SECTION } from './mega.js';
+import { buildSecret } from './secret-park.js';
 import { stuntTrack, ridge } from './mega-park.js';
 import { junction } from './junction.js';
 import { pipePark } from './pipe-park.js';
@@ -71,7 +72,7 @@ function pine(g,c,rand,x,s,h,near=true) {
   const u0=rand()<.5?.002:.502, u1=u0+.496;
   const lean=Math.sign(x)*(.37+rand()*.51);
   const [sx,sy,sz]=sun(c);
-  const dusk=c.index===1||c.megaPark;
+  const dusk=c.region?c.region.light===6||c.region.light===1:c.index===1||c.megaPark;
   const light=tint(c.snow,c.shade,near?.21:rand()*.49+.22);
   const shade=tint(c.shade,c.shadeDeep,.39);
   const bright=dusk?'#ffd5ae':c.snow;
@@ -393,7 +394,8 @@ export function buildSection(c,idx,materials,span=SECTION) {
   if(!c.megaPark && c.index!==3 && idx>=0 && (idx===0 || idx%5===0) && from<c.length-130) gondolas(g,c,from+73,materials,root);
   for(const o of c.objects) {
     if(o.s<from || o.s>=from+SECTION) continue;
-    if(o.type==='stunt') stuntTrack(g,terrain,o);
+    if(o.secret)buildSecret(g,terrain,o,materials,root);
+    else if(o.type==='stunt')stuntTrack(g,terrain,o);
     if(o.type==='ramp') kicker(g,c,o,terrain);
     if(o.type==='rail') rail(g,c,o);
     if(o.type==='boost') boost(g,c,o);

@@ -5,9 +5,10 @@ import { fly, startFlight } from './flight.js';
 import { assess, balanceStep, countersteer, savedFlight, STRAIGHT } from './balance.js';
 import { Halfpipe } from './pipe.js';
 import { newRun, linkLanding, advancePark } from './endless.js';
+import { closePot, settleChallenge } from './double.js';
 import { levels, timed, stomp, trickInput, resetApproach, failed, BONUS } from './landing.js';
 import { startFall, stepFall } from './ragdoll.js';
-import { progress } from './mega.js';
+import { DIAMOND_RANGE, progress } from './mega.js';
 import { coastToRail } from './gap-rails.js';
 import { clamp, damp, rampContact, railHeight, railContact, PIPE, GRAVITY } from './course.js';
 
@@ -55,11 +56,12 @@ export class Ride {
   }
   get endless() {return !!this.flow || !!this.pipe?.endless}
   get bankMultiplier() {return Math.min(BANK_MAX,this.bank.links)}
-  get atStake() {return this.bank.pool*this.bankMultiplier}
+  get atStake() {return this.bank.pool*this.bankMultiplier+(this.flow?.pot||0)}
   // Standard trick points always count. The bonus alone rides on the
   // next landing. Its multiplier applies to the entire accumulated pool.
   settleBank(reason='manual') {
     const b=this.bank,pts=this.atStake,links=b.links;
+    closePot(this,reason==='miss');
     b.pool=b.links=0;
     b.queued=false;
     if(!pts)return;
@@ -83,7 +85,10 @@ export class Ride {
       if(trickKeys.includes(key))trickInput(this.air,this.remainingAir);
     }
     if(key==='bank'){
-      if(this.air || this.rail || this.balance)this.bank.queued=!this.bank.queued;
+      // Take the last completed Double or Nothing prize before committing
+      // to the next touchdown. Never pay for a trick still in flight.
+      if(this.flow?.pot)this.settleBank();
+      else if(this.air || this.rail || this.balance)this.bank.queued=!this.bank.queued;
       else this.settleBank();
       return;
     }
@@ -260,7 +265,11 @@ export class Ride {
     const style = n>0 && fullName!==this.lastName;
     if(a.entry?.stunt){
       this.stats.rails++;
-      this.parkStats[a.entry.stunt.loop?'loops':'spirals']++;
+      if(a.entry.stunt.secret){
+        this.flow.secrets++;
+        this.flow.discovered|=1<<a.entry.stunt.route;
+        if(a.entry.shortcut)this.flow.shortcuts++;
+      }else this.parkStats[a.entry.stunt.loop?'loops':'spirals']++;
       if(a.entry.sweet)this.parkStats.gold++;
     }
     if(a.gap){
@@ -295,6 +304,7 @@ export class Ride {
       this.gain(scale * (.035 + Math.min(4,n) * .043 + (style ? .04 : 0) + (a.hoop ? .05 : 0)));
       this.lastName = fullName;
     }
+    if(this.flow)settleChallenge(this,a);
     if(n>0){
       // Calculate the stake before Rush and the normal score multiplier.
       this.bank.pool+=Math.round(base/BANK_MAX);
@@ -479,6 +489,15 @@ export class Ride {
       updateGrind(this,k,dt);
       if (this.taps.jump || this.s > this.rail.s + this.rail.len) this.exitRail(!!this.taps.jump);
     } else if(!this.air) {
+      // Match the whole range of the steering cue. Full tilt or a held
+      // arrow should not bounce off the side bank before the entrance.
+      if(this.flow)for(const o of c.routes){
+        if(o.s<prevS || o.s-this.s>DIAMOND_RANGE)continue;
+        const side=o.hand;
+        if(this.x*side>9 && this.vx*side>0){
+          this.vx=side*Math.min(this.vx*side,Math.max(0,(13.45-this.x*side)*5));
+        }
+      }
       this.x = clamp(this.x + this.vx * dt, -c.half, c.half);
     }
     const turn=clamp(this.vx/13,-1,1);
@@ -495,7 +514,7 @@ export class Ride {
       if (ds > (c.megaPark?34:25)) break;
       if (this.collected.has(o.key)) continue;
       if(o.type==='stunt' && !this.rail && ds<=19 && prevS<=o.s){
-        if(ds<=0 && Math.abs(this.x)<4.5 && this.h<=.25){
+        if(ds<=0 && dx<4.5 && this.h<=.25){
           catchStunt(this,o);
           return;
         }

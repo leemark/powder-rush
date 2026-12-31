@@ -68,7 +68,7 @@ function forecast(r) {
       } else if(o.type==='rail' && o.s-s<3.6 && o.s+o.len>s) {
         const vh=vy-GRAVITY*t-r.gradeAt(s)*speed/(1+drag*speed*t);
         if(railContact(o,s,x,h,vh)!==null){hit=o;break}
-      } else if(o.type==='stunt' && crossing && Math.abs(x)<4.5 && h<=.25){
+      } else if(o.type==='stunt' && crossing && Math.abs(x-o.x)<4.5 && h<=.25){
         hit=o;
         break;
       }

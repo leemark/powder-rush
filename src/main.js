@@ -1,4 +1,7 @@
 import { trails, makeCourse, rankFor, rng } from './course.js';
+import { ROUTES } from './mega.js';
+import { regions } from './regions.js';
+import { JACKPOT, LAST_ROUND } from './double.js';
 import { Ride, FIXED } from './ride.js';
 import { trickBook } from './guide.js';
 import { specials, summary } from './tricks.js';
@@ -74,7 +77,7 @@ function drawSelection() {
       index===city?'Grind or jump between five giant halfpipes':'Ride the 18-wall halfpipe';
     shortcut.setAttribute('aria-label',selected?'Endless '+course.name:'Ride '+course.name);
   }
-  const comboBest=stats.megaCombo?fmt(stats.megaCombo):'Loops + gaps';
+  const comboBest=stats.megaCombo?fmt(stats.megaCombo):regions.length+' regions';
   $('length').textContent = endlessMega?comboBest:trail.pipe ? lengthText(trail) : Number(trail.length / 1000).toFixed(2).replace(/0$/,'') + ' km';
   $('best').textContent = fmt(endlessMega?stats.megaBest:stats.best[current]);
   $('best').classList.toggle('long',$('best').textContent.length>9);
@@ -293,10 +296,11 @@ function how() {
   const pro=settings.difficulty==='pro';
   const playTricks=pro?'Tap':'Hold';
   const leaning=tilt?.active;
-  const intro=endlessMega?`${playTricks} ${hasTouch?'Wild + Spin':'B + Z'} in the air. Link tricks over canyons, on rails and across five giant halfpipes.`:park?'Ride straight through the pink gates for giant loops and the blue gates for corkscrews. Steer wide for side jumps and rails.':multi?`Start in pipe 3. Tap ${hasTouch?'Grind':'G'} to catch a rail. On the rail, aim with ${leaning?'a tilt':'← →'} and tap ${hasTouch?'Hop':'G again'} to flip onto the pink line. Chain up to five rails in one jump.`:pipe?`${leaning?'Tilt to choose a wall.':'Pick a wall with an arrow.'} The board carries you across after each landing. ${leaning?'Tilt':'Press the arrow'} toward the next wall to pump for more height.`:`${leaning?'Tilt to carve. Level the phone to straighten out.':'Carve with the arrows. Ease off to straighten out.'} Ramps launch you automatically. Tap ${hasTouch?'Pop':'Space'} near the lip for extra air.`;
-  const advice=endlessMega?`<p>${icon('loop')}<span><b>Stay centered.</b> The gates lead into loops and corkscrews. ${hasTouch?'Tap Pop':'Press Space'} on gold for a bigger exit.</span></p>
+  const intro=endlessMega?`${playTricks} ${hasTouch?'Wild + Spin':'B + Z'} in the air. A new landscape starts after each set of halfpipes. Keep your combo across all six.`:park?'Ride straight through the pink gates for giant loops and the blue gates for corkscrews. Steer wide for side jumps and rails.':multi?`Start in pipe 3. Tap ${hasTouch?'Grind':'G'} to catch a rail. On the rail, aim with ${leaning?'a tilt':'← →'} and tap ${hasTouch?'Hop':'G again'} to flip onto the pink line. Chain up to five rails in one jump.`:pipe?`${leaning?'Tilt to choose a wall.':'Pick a wall with an arrow.'} The board carries you across after each landing. ${leaning?'Tilt':'Press the arrow'} toward the next wall to pump for more height.`:`${leaning?'Tilt to carve. Level the phone to straighten out.':'Carve with the arrows. Ease off to straighten out.'} Ramps launch you automatically. Tap ${hasTouch?'Pop':'Space'} near the lip for extra air.`;
+  const advice=endlessMega?`<p>${icon('loop')}<span><b>Double or Nothing.</b> Land the moves on the card for 5,000. Each win doubles the prize. Miss a goal and lose the prize. Eight wins pay 640,000 automatically.</span></p>
+      <p>${icon('peak')}<span><b>Find four secret routes.</b> ${leaning?'Tilt':'Carve'} left at the first loop for the cyan diamond. ${hasTouch?'Tap Hop':'Press Space'} at the entrance for the high line, then again on gold for a bigger exit.</span></p>
       <p>${icon('city')}<span><b>Chain the rails.</b> Ride straight for the first grind. ${hasTouch?'Tap Hop':'Tap G'} on a rail to flip to the next one. ${hasTouch?'Hold Grind':'Hold G'} to catch more as you cross the pipes.</span></p>
-      <p>${icon('pipe')}<span><b>Pick a line.</b> ${leaning?'Keep tilting':'Hold an arrow'} off the lip to transfer. The last wall sends you into the next lap.</span></p>`:park?`<p>${icon('loop')}<span><b>Time your exit.</b> Tap ${hasTouch?'Pop':'Space'} when the track turns gold for extra air. Hold ${hasTouch?'Nose press':'V'} to exit with a frontflip.</span></p>
+      <p>${icon('pipe')}<span><b>Pick a line.</b> Ride through the center gates for loops and spins. ${leaning?'Keep tilting':'Hold an arrow'} off a halfpipe lip to transfer.</span></p>`:park?`<p>${icon('loop')}<span><b>Time your exit.</b> Tap ${hasTouch?'Pop':'Space'} when the track turns gold for extra air. Hold ${hasTouch?'Nose press':'V'} to exit with a frontflip.</span></p>
       <p>${icon('bolt')}<span><b>Cross the canyon.</b> Stay centered to hit all three rings. ${playTricks} ${hasTouch?'Wild and Spin':'B + Z'} to stack tricks, then boost after the last ring.</span></p>`:multi?`<p>${icon('bolt')}<span><b>Jump farther.</b> ${hasTouch?'Tap Hop':'Tap G'} on gold to clear an extra crossing. ${hasTouch?'Charge':'Space'} in the air powers up your next jump.</span></p>
       <p>${icon('pipe')}<span><b>Flip into the pipe.</b> Ride off the end, or ${hasTouch?'tap Drop':'release G and tap Space'}. Press ${hasTouch?'Nose press':'V'} for a frontflip. ${playTricks} ${hasTouch?'Spin + Wild':'Z + B'} to stack tricks.</span></p>
       <p>${icon('city')}<span><b>Keep going.</b> ${hasTouch?'Hold Grind to take every rail.':'Hold G to catch each rail and tap Space to hop.'} To fly straight across, ${leaning?'tilt off the lip. Level out and tilt again':'hold just an arrow off the lip. Tap again'} to skip a pipe.</span></p>`:pipe?`<p>${icon('pipe')}<span><b>Go higher.</b> Tap ${hasTouch?'Pop':'Space'} as you cross the blue line. Tap ${hasTouch?'Boost':'Space again'} in the air for extra lift.</span></p>
@@ -327,7 +331,7 @@ function how() {
       ${mobile?`<p>${icon('tilt')}<span><b>Ride with two thumbs.</b> ${leaning?`Tap Center in your usual riding position. ${playTricks} Spin on the left and Backflip on the right for a cork. Slide your right thumb to Wild to add a trick.`:'Slide between arrows to steer. Slide from Spin to Backflip for a cork. Tap Tilt in the upper right to free both thumbs.'} Lift your thumbs to release tricks.</span></p>`:''}
       <p>${icon('check')}<span><b>Save a skid.</b> ${settings.difficulty==='chill'?'Your board straightens itself on most skids.':leaning?'Level your phone on a small skid. For a bigger one, tilt toward the highlighted arrow to save your combo.':'Let go of the arrows on a small skid. For a bigger one, tap the highlighted arrow to keep your combo.'} Land too far sideways and you’ll catch an edge.</span></p>
       ${advice}
-      <p>${icon('rewind')}<span><b>${hasTouch?'Tap Bank':'Press E'} to save your bonus.</b> ${endlessMega?'Banking keeps your combo going.':'Land more tricks to grow it up to 8×.'} Miss a trick and lose the bonus. ${hasTouch?'Tap the rewind button':'Press Q'} to retry the last five seconds.</span></p>
+      <p>${icon('rewind')}<span><b>${hasTouch?'Tap Bank':'Press E'} to save your bonus.</b> ${endlessMega?'Take the prize and your regular bonus together, even in midair. Your combo continues. A crash costs both.':'Land more tricks to grow it up to 8×. Miss a trick and lose the bonus.'} ${hasTouch?'Tap the rewind button':'Press Q'} to retry the last five seconds.</span></p>
     </div>
     <p class="aliases">${mobile?'Pause to replay tricks or finish an endless ride.':'WASD to ride &nbsp; · &nbsp; 1–8 for specials &nbsp; · &nbsp; Y to replay &nbsp; · &nbsp; Esc to pause &nbsp; · &nbsp; R to restart'}</p>
     <div class="helpButtons">${btn('helpBook','Trick book','light','book')}${btn('okHow',state==='home'?'Drop in':'Resume','primary','play')}</div>
@@ -486,10 +490,16 @@ function playClip(clip) {
     else pauseMenu();
   },(hit,rate)=>sound.play('tumble',{...hit,rate}));
 }
+function discoveries(flow) {
+  const mask=(settings.secretRoutes|0)|flow.discovered;
+  return ROUTES.filter((route,i)=>mask&(1<<i));
+}
 function pauseMenu() {
   const endless=ride.endless;
+  const region=ride.pipe?.ending && ride.course.tail?ride.course.tail.city.region:ride.course.region;
   menu('pause','Paused',`
   <p class="runInfo"><button class="pauseLevel" id="pauseLevel" title="Change difficulty">${levelName(ride.difficulty)}${icon('next')}</button>${icon(ride.course.icon)} ${(endless?'Endless ':'')+ride.course.name} <b>·</b> ${fmt(ride.score)} pts</p>
+  ${ride.flow?`<p class="parkLog">${region.name} · ${discoveries(ride.flow).length}/${ROUTES.length} secret routes · ${ride.flow.streak}/${LAST_ROUND} wins</p>`:''}
   <div class="menuButtons">
    ${btn('resume','Resume','primary','play')}
    <div>${btn('rewindPaused','Rewind 5s','dark','rewind')}${highlights.last?btn('seeLast',highlights.last.fall?'View wipeout':'Replay trick','dark','film'):''}</div>
@@ -507,7 +517,10 @@ function saveScore() {
     if(endless)records[endlessKey(current)]=ride.score;
     else records.best[current]=ride.score;
   }
-  if(ride.flow)records.megaCombo=Math.max(records.megaCombo,ride.flow.best);
+  if(ride.flow){
+    records.megaCombo=Math.max(records.megaCombo,ride.flow.best);
+    settings.secretRoutes=(settings.secretRoutes|0)|ride.flow.discovered;
+  }
   settings.plays++;
   save();
 }
@@ -546,9 +559,11 @@ function results() {
   ].filter(Boolean).join(' &nbsp; · &nbsp; '):'';
   const park=ride.parkStats;
   const count=(n,label)=>fmt(n)+' '+label+(n===1?'':'s');
-  const parkStats=flow?[count(park.loops+park.spirals,'stunt'),count(park.gaps,'gap'),
+  const parkStats=flow?[count(park.loops+park.spirals+flow.secrets,'stunt'),...(flow.shortcuts?[count(flow.shortcuts,'high line')]:[]),count(park.gaps,'gap'),
     count(flow.rails,'crossing rail'),count(flow.transfers,'transfer')].join(' &nbsp; · &nbsp; '):park?`${park.loops+park.spirals} / 6 stunts &nbsp; · &nbsp; ${park.gold} gold exits &nbsp; · &nbsp; ${park.gaps} / 4 gaps &nbsp; · &nbsp; ${park.perfect} perfect`:'';
   const bank=ride.bank;
+  const found=flow && discoveries(flow);
+  const bonuses=bank.total+(flow?.jackpots||0)*JACKPOT;
   const combo=flow&&records.megaCombo?'Combo record &nbsp; '+count(records.megaCombo,'move')+' &nbsp; · &nbsp; ':
     !flow&&p?.bestPoints?'Best combo &nbsp; '+fmt(p.bestPoints)+' &nbsp; · &nbsp; ':'';
   menu('results',rank,`
@@ -559,7 +574,9 @@ function results() {
     <div class="stats">${stats.map(([n,t])=>`<span><b>${n}</b>${t}</span>`).join('')}</div>
     <p class="landingStats">${ride.difficulty!=='chill'?count(st.perfectLandings,'perfect landing')+' &nbsp; · &nbsp; ':''}${st.saves?count(st.saves,'save')+' &nbsp; · &nbsp; ':''}${count(st.crashes,'wipeout')}${watchFall}</p>
     ${cityStats||parkStats?`<p class="cityStats">${cityStats||parkStats}</p>`:''}
-    ${bank.total?`<p class="bankStats">Banked bonus &nbsp; <strong>+${fmt(bank.total)}</strong>${bank.count>1?' &nbsp; · &nbsp; Best bank '+fmt(bank.best):''}</p>`:''}
+    ${flow?`<div class="parkLog"><b>Double or Nothing</b> · ${count(flow.wins,'win')} · Best streak ${flow.bestStreak} · Secured +${fmt(flow.cashed)}
+      <br><b>${found.length}/${ROUTES.length} secret routes</b> · ${found.map(o=>o.name).join(' · ')||'Find the cyan diamonds'}</div>`:''}
+    ${bonuses?`<p class="bankStats">${flow?'Total bonuses':'Banked bonus'} &nbsp; <strong>+${fmt(bonuses)}</strong>${flow?.jackpots?' &nbsp; · &nbsp; '+count(flow.jackpots,'jackpot'):bank.count>1?' &nbsp; · &nbsp; Best bank '+fmt(bank.best):''}</p>`:''}
     ${st.bestMove?'<p class="bestMove">'+combo+'Best move &nbsp; +'+fmt(top?.pts||st.bestMove)+'<b>'+topParts+'</b></p>':''}
     <div class="menuButtons">${btn('retry','Ride again','primary','restart')}
       <div>${highlights.best?btn('seeBest','Replay best','dark','film'):''}${swap}</div>

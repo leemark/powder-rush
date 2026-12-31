@@ -1,5 +1,6 @@
 import { GOLD_START, LINE_LIMIT } from './gap-rails.js';
-import { GOLD, progress, SECTION } from './mega.js';
+import { challenge, FIRST_PRIZE, JACKPOT, progressOf } from './double.js';
+import { DIAMOND_RANGE, FORK, GOLD, progress, SECTION } from './mega.js';
 import { skew } from './balance.js';
 import { PIPE } from './course.js';
 import { RUSH_TIME } from './ride.js';
@@ -21,7 +22,12 @@ function hint(r,held,touch,tilt) {
   if(r.flow){
     if(r.pipe)return '';
     const c=r.course;
-    if(r.s<43 && c.lap===1)return touch?action+'Wild + Spin':action+key('B')+' + '+key('Z')+' to link tricks';
+    const door=c.routes.find(o=>o.s>=r.s && o.s-r.s<=DIAMOND_RANGE);
+    if(door && !r.ramp){
+      const arrow=door.hand<0?'←':'→';
+      return (tilt?'Tilt ':touch?'Carve ':'')+(touch?arrow:key(arrow))+' for the cyan diamond';
+    }
+    if(r.flow.pot && !r.ramp && r.s<c.pipeStart-115)return (touch?'Tap Bank':key('E')+' Bank')+' or risk the next landing';
     if(r.s>c.pipeStart-110)return r.flow.armed||held.grind?'Rail lined up':
       touch?'First rail lined up':'First rail automatic  ·  '+key('G')+' to hop';
     if(r.ramp && c.objects[r.ramp.id].gap)return 'Aim through all three rings';
@@ -88,7 +94,9 @@ export class HUD {
   }
   reset() {
     this.holdUntil=0; this.pickupEnd=0; this.tipText='';
-    this.flashUntil=this.noteEnd=0;
+    this.flashUntil=this.noteEnd=this.jackpotEnd=0;
+    this.offer=this.region=null;
+    $('dare').hidden=$('region').hidden=true;
     this.pipeMode=null;this.cue='';this.mapState='';
     for(const el of this.arrows)el.classList.remove('aim');
     this.fallUntil=0;
@@ -161,7 +169,18 @@ export class HUD {
       put(label,lost?(this.touch?'Bonus lost · Rewind?':'Bonus lost · Q to retry'):'Banked +'+fmt(e.pts));
       show(label,true);
       pop(label);
-    } else if(name==='lap')this.pickup('Lap '+fmt(e)+'!',now);
+    } else if(name==='dareWin' || name==='dareMiss'){
+      const won=name==='dareWin';
+      if(won || e.pts){
+        const points=fmt(e.pts);
+        if(e.jackpot)this.jackpotEnd=now+1.58;
+        this.pickup(won?(e.jackpot?'Jackpot +':e.pts===FIRST_PRIZE?'Prize ':'Doubled! ')+points:'Lost '+points,now);
+        $('dare').dataset.result=won?'won':'lost';
+        pop($('dare'),'resolved');
+      }
+    } else if(name==='stunt' && e.secret)this.pickup('Secret route!',now);
+    else if(name==='secretMove')this.pickup(e.move+'!',now);
+    else if(name==='lap')this.pickup(r.course.region.name+'!',now);
     else if(name==='stuntCharge')this.pickup(e.sweet?'Gold exit!':'Pop loaded!',now);
     else if(name==='gap')this.pickup(e.width+' m gap!',now);
     else if(name==='perfectCatch')this.pickup('Perfect rail +'+BONUS*100+'%!',now);
@@ -220,7 +239,7 @@ export class HUD {
       $('pipeHud').dataset.direction=p.direction>0?'right':p.direction<0?'left':'';
     }
     const dot=$('cityDot');
-    dot.setAttribute('cx',(90+(r.x+(p.ending&&r.flow?r.course.tail.x:0))/2).toFixed(2));
+    dot.setAttribute('cx',(90+(r.x+(p.ending&&r.flow&&r.course.tail?r.course.tail.x:0))/2).toFixed(2));
     dot.setAttribute('cy',(34-13*Math.min(1,r.h/PIPE.radius)-15*Math.sqrt(p.height/PIPE.boostedMax)).toFixed(2));
   }
   pipe(r,k) {
@@ -326,7 +345,43 @@ export class HUD {
     put(cue.firstElementChild,button);
     put($('cueText'),action);
   }
+  double(r) {
+    const f=r.flow,box=$('dare');
+    show(box,!r.crash);
+    if(box.hidden)return;
+    const {where,goals}=challenge(r);
+    const prize=n=>n/1000+'k';
+    const jackpot=r.time<this.jackpotEnd;
+    box.classList.toggle('jackpot',jackpot);
+    put($('dareTitle'),jackpot?'Jackpot banked!':'Double or Nothing');
+    put($('prize'),jackpot?'+'+prize(JACKPOT):f.pot?prize(f.pot)+' → '+prize(2*f.pot):'+'+prize(FIRST_PRIZE));
+    put($('darePlace'),where);
+    if(this.offer!==goals){
+      this.offer=goals;
+      box.classList.toggle('long',goals.map(g=>g.label).join(' + ').length>=19);
+      this.tasks=goals.map(goal=>{
+        const span=document.createElement('b');
+        span.textContent=goal.label;
+        return span;
+      });
+      $('dareGoal').replaceChildren(...this.tasks);
+    }
+    const a=r.air||r.balance?.air;
+    const active=a?.entry?.stunt || a?.gap || a?.wall || a?.kind==='mega' || r.rail?.stunt || r.rail?.bridge;
+    const progress=progressOf(goals,active?a:null,active?r.grind:null);
+    this.tasks.forEach((el,i)=>el.classList.toggle('done',progress[i]));
+    box.classList.toggle('ready',progress.every(Boolean));
+  }
   endlessPark(r) {
+    this.double(r);
+    const region=r.pipe?.ending && r.course.tail?r.course.tail.city.region:r.course.region;
+    if(this.region!==region){
+      this.region=region;
+      const label=$('region');
+      put(label,region.name);
+      show(label,true);
+      label.style.color=region.accent;
+    }
     const g=r.grind,p=r.pipe;
     // A transfer is already counted on approach. Count each landing
     // just once when the airborne moves are committed to the run.
@@ -337,7 +392,7 @@ export class HUD {
       put($('linkCount'),'Combo');
       put($('linkMoves'),fmt(moves)+(moves===1?' move':' moves'));
     }
-    const lap=r.course.lap-Number(!!p?.ending);
+    const lap=r.course.lap-Number(!!(p?.ending && r.course.tail));
     const d=r.flow.distance;
     const distance=d<1000?Math.floor(d)+' m':(d/1000).toFixed(2)+' km';
     put($('distanceText'),'Lap '+fmt(lap)+'  ·  '+distance);
@@ -350,10 +405,11 @@ export class HUD {
     show($('grindOffer'),false);
     show($('railTrack'),true);
     fill($('railTrack'),g.progress);
-    const state=ready?'gold':'grinding';
+    const fork=!!r.rail.high && g.progress<=FORK;
+    const state=fork?'secret':ready?'gold':'grinding';
     if(this.cue!==state)this.cue=cue.dataset.cue=state;
-    put(cue.firstElementChild,g.sweet?'✓':this.touch?'Pop':'Space');
-    put($('cueText'),g.sweet?'Gold exit!':ready?'Pop now!':g.pop?'Tap again on gold':'Pop on gold');
+    put(cue.firstElementChild,g.sweet?'✓':this.touch?fork?'Hop':'Pop':'Space');
+    put($('cueText'),fork?r.rail.action:g.sweet?'Gold exit!':ready?'Pop now!':g.pop?'Tap again on gold':'Pop on gold');
   }
   bank(r) {
     const b=r.bank,button=$('bank');
@@ -364,7 +420,7 @@ export class HUD {
     if(button.hidden)return;
     const queued=b.queued?'true':'false';
     if(button.getAttribute('aria-pressed')!==queued)button.setAttribute('aria-pressed',queued);
-    put($('bankLabel'),r.balance?(b.queued?'On save':'Bank on save'):b.queued?'On landing':first?'Bank on landing':'Bank');
+    put($('bankLabel'),r.flow?.pot?'Bank':r.balance?(b.queued?'On save':'Bank on save'):b.queued?'On landing':first?'Bank on landing':'Bank');
     put($('stake'),r.atStake?'+'+fmt(r.atStake):'');
     put($('factor'),b.links?'×'+r.bankMultiplier:'');
   }
@@ -513,9 +569,12 @@ export class HUD {
       const base=r.rail.stunt?r.rail.name:r.rail.bridge?'Rail '+r.grind.number+'/'+LINE_LIMIT+' · '+r.rail.name:r.rail.curve?'Rainbow slide':'Boardslide';
       const parts=grindParts(r.grind,true);
       const distance=Math.floor(r.grind.distance??Math.max(0,r.s-r.rail.s))+' m';
-      const label=parts.length?parts.slice(-2).join(' + '):r.rail.bridge?'Boardslide':base;
+      const secret=r.rail.secret;
+      const featured=secret && r.grind.shortcut && r.grind.progress<.74;
+      const label=featured?r.rail.move:parts.length?parts.slice(-2).join(' + '):r.rail.bridge?'Boardslide':base;
       const exit=r.rail.bridge||r.rail.stunt?(r.grind.outFlip==='front'?'Frontflip':'Backflip')+' ready':'';
-      const info=parts.length||r.rail.bridge?base+'  ·  '+distance:distance;
+      const info=secret?(featured?base:'Secret route')+'  ·  '+distance:
+        parts.length||r.rail.bridge?base+'  ·  '+distance:distance;
       this.popup(label,info,exit,true);
     } else if (this.holdUntil<=time) {
       $('trick').hidden=true;
@@ -544,8 +603,9 @@ export class HUD {
     }
     const ramp=r.ramp && !r.course.objects[r.ramp.id].gap;
     const pop=grinding || !!r.pipe || ramp;
-    const now=ready || ramp && r.ramp.ready && r.ramp.power<1 || (r.rail?.stunt?r.grind.progress>=GOLD:r.rail?.bridge ? r.grind.progress>=GOLD_START : !a && r.pipe?.sweetSpot && r.pipe.pop!==2);
-    const space=r.rail?.bridge?r.grind.next && k.grind?'Hop':'Drop':charging?(ready?'Charge':'Ready'):ready?(this.touch?'Boost':'Air boost'):a?'Used':pop?'Pop':'Jump';
+    const fork=r.rail?.high && r.grind.progress<=FORK;
+    const now=fork || ready || ramp && r.ramp.ready && r.ramp.power<1 || (r.rail?.stunt?r.grind.progress>=GOLD:r.rail?.bridge ? r.grind.progress>=GOLD_START : !a && r.pipe?.sweetSpot && r.pipe.pop!==2);
+    const space=fork?'Hop':r.rail?.bridge?r.grind.next && k.grind?'Hop':'Drop':charging?(ready?'Charge':'Ready'):ready?(this.touch?'Boost':'Air boost'):a?'Used':pop?'Pop':'Jump';
     if(this.touch) {
       put(jump,space);
       jump.classList.toggle('ready',!!now);

@@ -34,7 +34,7 @@ The board follows your line across the snow. A diagonal landing is clean when yo
 
 - **Small skid** — Let go of the arrows. The rider bends their knees and straightens the board. Tap the opposite arrow to recover faster.
 - **Bigger skid** — In Sport or Pro, tap the highlighted **←** or **→** before the timer runs out. **A** and **D** work too. If the board swings too far sideways, the edge bites immediately.
-- **Saved!** — You keep the trick and combo, with a little less speed and no perfect landing bonus. Pressing **E** during the skid queues your bank until the board grips again.
+- **Saved!** — You keep the trick and combo, with a little less speed and no perfect landing bonus. Pressing **E** during the skid queues your bank until the board grips again. If you already have a Double or Nothing prize, you can collect it immediately.
 
 Chill helps you straighten out. Pro gives you less time to react, but a well-timed landing tap lets you slide out the last few degrees of a spin. A sideways boardslide on a rail is safe.
 
@@ -58,6 +58,40 @@ A wipeout ends your combo and Rush and costs you the unbanked bonus. You keep yo
 4. Land a trick on every jump. The combo has no timer or move limit. The multiplier tops out at **10×**, or **20×** in Rush. Press **E** to bank the bonus without ending the combo. **Q** lets you retry a missed landing, even across a lap change.
 5. Press **Esc** and choose **End ride & save score**. Your best endless score and longest landed combo are saved separately from classic Mega Park. A jump still in progress only counts after you land it.
 
+### Double or Nothing
+
+Watch the card under your score. The goals turn mint as you do them. You have until the landing at the named feature. On the opening lap, try this line in Chill or release the tricks on green in Sport.
+
+| Feature | What to do | Prize at risk after landing |
+| --- | --- | ---: |
+| First stunt | Spin with **Z** on the loop, a secret route or the jump out | 5,000 |
+| Canyon | Pass through at least two rings and land a flip with **X** or **V** | 10,000 |
+| First wall | Ride the automatic rail, then tap **G** or **Hop** for a second rail | 20,000 |
+
+**Press E or tap Bank** to take the prize and your regular bonus together. Once you have a prize, this works even on a rail or in midair. Your combo continues. Leave the prize riding and the next win doubles it. The eighth win deposits **640,000** automatically and starts a fresh round.
+
+Missing a goal costs the prize. If you land another trick, you keep your normal bonus and combo. A crash or empty landing risks both. Your scoreboard points are safe.
+
+### Secret routes
+
+Carve or tilt **left at the first loop**. Ride through the cyan diamond, then press **Space** or tap **Hop** while the entrance prompt is up. This takes the high line. Stay on the lower line to explore at your own pace. On either line, pop again on gold for a big jump back to the main slope. Land it to record the discovery. Pause to check your progress and finish the ride to save it.
+
+<details>
+<summary>What’s behind the four diamonds?</summary>
+
+| Route | High line |
+| --- | --- |
+| Skywire | Leave the lift cable, land on a moving gondola, then hop back. |
+| Ice Vault | Follow the turquoise rails right up the wall and across the ceiling. |
+| Rooftop Run | Ride above the cabins and clear the chimney. |
+| Avalanche Alley | Jump out onto the snow ridge and outrun the slide. |
+
+</details>
+
+### The evolving mountain
+
+Each time you leave the pipes the light, weather and scenery change. Ride from **Alpine Dawn** through **Whiteout**, **Moonlit Forest**, **Neon Heights**, **Frozen Falls** and **Caldera**. The six regions repeat with new course layouts. Your combo, bank and Double or Nothing prize all travel with you. Rewind can take you back across a region change. **Reduce motion** turns off the falling snow and embers.
+
 ## Mega Park
 
 [Open Mega Park](https://leemark.github.io/powder-rush/#mega-park) and press **Enter**, or choose the pink **Mega Park** shortcut from the menu. Leave the steering keys alone for the center route. You’ll ride three giant loops and three corkscrew rails, two of which turn you upside down twice. Carve around a gate for a side jump or a grind instead.
@@ -70,7 +104,7 @@ A wipeout ends your combo and Rush and costs you the unbanked bonus. You keep yo
 
 A successful trick landing adds points to your score and puts an extra bonus up for grabs. Each new trick landing increases the multiplier on the whole bonus, up to **8×**. The green button shows what it’s worth now.
 
-- Press **E** or tap **Bank** on the snow to collect the bonus. In the air or on a rail, the same action schedules it for the next successful landing. Press again before touchdown to cancel.
+- Press **E** or tap **Bank** on the snow to collect the bonus. In the air or on a rail, the same action schedules it for the next successful landing. Press again before touchdown to cancel. With a live Double or Nothing prize in Endless Mega Park, the bank pays out immediately for all completed tricks.
 - A wipeout or landing without a trick costs the pending bonus. The points already on the scoreboard stay safe. The game banks the bonus at the finish, when you end an endless ride, or when your downhill chain timer runs out.
 - Press **Q** or tap the rewind button to retry the last five seconds. Rewind again to reach up to 15 seconds back in total. Your trick, score, bonus, pickups and replay return to that moment too. **Reduce motion** skips the reverse animation.
 
@@ -139,7 +173,7 @@ The height display measures air above the lip. The moving dot marks your positio
 | B or O | Cycle through wild tricks |
 | 1–8 during a ride | Do a specific wild trick. Chill can queue several |
 | T | Open the animated Trick Book |
-| E | Bank the bonus, or queue or cancel a bank on landing |
+| E | Collect a live Double or Nothing prize, bank the bonus, or queue or cancel a bank on landing |
 | Q | Rewind up to five seconds |
 | Y | Replay your last trick or wipeout. On the results screen, watch your best trick or, if none landed, your longest tumble. |
 | P or Esc | Pause or resume |
@@ -231,6 +265,8 @@ Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It repo
 - `src/tilt.js` projects gravity onto the screen’s horizontal axis, filters hand motion and separates proportional carves from deliberate direction changes for tricks and transfers.
 - `src/landing.js` uses the same countdown for the on-screen meter and the landing rules. It checks trick release, rotation time and the first Pro landing tap. The clock updates on boosts and rail transfers.
 - `src/pose.js` supplies the rider's pose at impact. During a crash, `src/ragdoll.js` simulates 14 body points and, while strapped in, four board points using position-based dynamics. A hard impact releases the ankles and passes the deck to `src/loose-board.js`, which models its flight, spin and collisions. Recovery waits for sustained ground contact and low speed across the whole body. The fixed-step state drives the rider, camera, contact sounds and snow spray in both live play and replays.
+- `src/double.js` checks Double or Nothing goals against the current tricks and settles the prize on landing. `src/endless.js` carries the prize, discoveries and combo across laps. `src/mega.js` measures both branches of each secret route, and `src/secret-park.js` builds the scenery around those paths.
+- `src/regions.js` describes the six landscapes. `src/weather.js` loads one sky ahead and blends through the pipe exit. `src/landmarks.js` adds towers, ice formations and volcanic rock to existing scenery batches.
 - `src/world.js` streams the mountain. `src/scenery.js` and `src/pipe-park.js` batch scenery and skip hidden lanes. `src/light.js` lights each trail and shades the snow and park surfaces. `src/software.js` renders the same geometry on machines without accelerated WebGL.
 - `src/rider.js` and `src/outerwear.js` fit the board, boots and clothing to the rider. `src/shadow.js` projects the pose onto the snow using a small, reusable mask. `src/effects.js` handles tracks, powder and sparks.
 - The packed snow texture is included in `assets/`. To regenerate it with ImageMagick installed, run `node tools/snow.mjs` from the repository root.

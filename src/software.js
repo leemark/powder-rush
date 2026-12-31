@@ -64,7 +64,8 @@ export class SoftwareRenderer {
     const w=this.width,h=this.height;
     const sw=Math.ceil(w/map.repeat.x);
     const sh=Math.ceil(h/map.repeat.y);
-    if(this.sky!==map.image || this.sw!==sw || this.sh!==sh) {
+    if(this.sky!==map.image || this.skyVersion!==map.version || this.sw!==sw || this.sh!==sh) {
+      this.skyVersion=map.version;
       this.sky=map.image;
       this.skyData=pixels(this.sky,sw,sh);
       this.sw=sw;this.sh=sh;

@@ -8,9 +8,10 @@ const directions=[
   [5.6,4.7,-4.3],[-6,3.55,-3.3],[4.5,6,-3],[5.2,6,-3.7],
   [5.6,6,-3],[-5.8,4.6,-3.5],[-6,4.35,-3.6]
 ];
-export const sun=c=>directions[c.index];
+const lightIndex=c=>c.region?.light??c.index;
+export const sun=c=>directions[lightIndex(c)];
 export function illuminate(m,c) {
-  const dusk=c.index===1||c.index>=5,night=c.index===2||c.index===4;
+  const index=lightIndex(c),dusk=index===1||index>=5,night=index===2||index===4;
   const {key,back,ambient}=m;
   key.position.set(...sun(c));
   key.color.set(c.sun);
@@ -53,7 +54,7 @@ export class Haze {
   update(c,camera,sky){
     const {mist}=this;
     mist.visible=false;
-    const source=sources[c.index];
+    const source=c.region?c.region.glow:sources[c.index];
     if(!source)return;
     const [u,v,size,color,weight]=source;
     const x=(u-sky.offset.x)/sky.repeat.x-.5;
@@ -79,11 +80,11 @@ export function slopeLight(c,x,s){
   const drift=.036*Math.sin(.31*x-.097*s)+.034*Math.sin(.17*x+.268*s);
   const cloud=.5+.28*Math.cos(.181*x+.076*s)+.22*Math.sin(.114*x-.126*s);
   const grove=ease(clamp((edge-5)/14,0,1));
-  const sky=c.index===2?.55:c.index===1?.22:.23;
+  const sky=lightIndex(c)===2?.55:lightIndex(c)===1?.22:.23;
   let shade=sky+drift+cloud*(.11+.13*grove);
   shade+=grove*(.23+.077*Math.sin(s*.31))+(side>0?.44:-.35)*lip;
   if(c.index===1||c.megaPark)shade+=.26*ease(clamp((cloud-.56)*2.6,0,1));
-  if(c.index===2)shade-=.38*Math.exp(-((s%80-39)**2/250+x*x/110));
+  if(lightIndex(c)===2)shade-=.38*Math.exp(-((s%80-39)**2/250+x*x/110));
   return tint(c.snow,c.shade,clamp(shade,0,1));
 }
 
@@ -95,7 +96,7 @@ export function pipeLight(c,x,h,angle,s){
   const visible=ease(clamp((clear+4)/8,0,1));
   const normal=Math.cos(angle)*sy-Math.sin(angle)*sx;
   const direct=clamp(normal/Math.hypot(sx,sy),0,1);
-  const lamp=c.index===4?.18*Math.cos(s*.157-x*.058):0;
+  const lamp=lightIndex(c)===4?.18*Math.cos(s*.157-x*.058):0;
   const shade=.92-(.2+.69*direct)*visible+lamp+.035*Math.sin(s*.32+x*.25);
   return tint(c.snow,c.shade,clamp(shade,0,1));
 }

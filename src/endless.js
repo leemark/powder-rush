@@ -2,11 +2,13 @@ import { clearEdges } from './board.js';
 import { PIPE, clamp, damp, makeCourse } from './course.js';
 import { Halfpipe } from './pipe.js';
 import { BAY } from './gap-rails.js';
+import { passGates } from './double.js';
 
 // A run is a continuous score and a small rolling piece of mountain.
 // All counters live on the ride, outside the replaceable course geometry.
 export function newRun() {
-  return {distance:0,moves:0,best:0,walls:0,transfers:0,hops:0,rails:0,armed:false,next:null};
+  return {distance:0,moves:0,best:0,walls:0,transfers:0,hops:0,rails:0,armed:false,next:null,
+    stop:0,pot:0,streak:0,bestStreak:0,wins:0,cashed:0,jackpots:0,secrets:0,discovered:0,shortcuts:0};
 }
 
 export function linkLanding(r,a,carry) {
@@ -70,6 +72,7 @@ function nextStretch(r) {
   const p=r.pipe,tail=r.flow.next.tail;
   const {x,s}=tail;
   r.course=r.flow.next;
+  r.flow.stop=0;
   r.flow.next=null;
   r.x-=x;
   r.s-=s;
@@ -80,6 +83,7 @@ function nextStretch(r) {
 }
 
 export function advancePark(r,k,dt) {
+  passGates(r);
   const p=r.pipe;
   if(!p){
     if(r.s>=r.course.pipeStart && !r.air && !r.rail)enterPipes(r,k);

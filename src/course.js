@@ -1,3 +1,4 @@
+import { regionAt } from './regions.js';
 import { megaFeatures, MEGA_GRADE, SECTION } from './mega.js';
 
 // Distances are metres along the fall line. x is measured from the centre
@@ -145,7 +146,8 @@ function makePipe(trail,index) {
 // halfpipes. A short tail can show the preceding pipe behind the rider.
 // Only the pipe description is retained, never a linked list of laps.
 export function makeCourse(index=0,{lap=0,tail=null}={}) {
-  const trail = trails[index];
+  const region=lap&&trails[index].megaPark?regionAt(lap):null;
+  const trail=region?{...trails[index],...region.paint,region}:trails[index];
   if(trail.pipe)return makePipe(trail,index);
   const objects = [];
   const add = (type, x, s, props) => objects.push({ type, x, s, ...props });
@@ -234,6 +236,7 @@ export function makeCourse(index=0,{lap=0,tail=null}={}) {
   objects.forEach((o,i) => o.key = i);
   const course={...trail,...park,index,seed,half,center,slope,floor,bank,objects};
   if(city)Object.assign(course,{lap,city,tail,blend,length:Infinity,
+    stops:[...park.tracks,...park.gaps].sort((a,b)=>a.s-b.s),
     centers:city.centers,colors:city.colors,pipes:city.pipes});
   return course;
 }

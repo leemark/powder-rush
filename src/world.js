@@ -7,6 +7,7 @@ import { BAY, railPoint } from './gap-rails.js';
 import { guideRail } from './rail-park.js';
 import { SoftwareRenderer } from './software.js';
 import { Haze, illuminate, snowShader, parkShader } from './light.js';
+import { Weather } from './weather.js';
 import { SunShadow } from './shadow.js';
 import { Rider } from './rider.js';
 import { snow } from './loose-board.js';
@@ -247,13 +248,14 @@ export class Mountain {
     if(stadium && !this.crowd){
       this.crowd=texture('crowd').then(map=>{this.materials.crowd.map=map});
     }
-    if(!this.backgrounds.has(c.id))this.backgrounds.set(c.id,texture(c.id));
+    const skyName=c.region?.sky||c.id;
+    if(!this.backgrounds.has(skyName))this.backgrounds.set(skyName,texture(skyName));
     try {
-      [this.sky]=await Promise.all([this.backgrounds.get(c.id),this.surfaces,
+      [this.sky]=await Promise.all([this.backgrounds.get(skyName),this.surfaces,
         c.pipe?null:this.details,c.megaPark?this.cliff:null,stadium?this.crowd:null]);
     } catch(error) {
       // Let the existing Try Again action fetch assets after reconnecting.
-      this.backgrounds.delete(c.id);
+      this.backgrounds.delete(skyName);
       this.surfaces=this.details=null;
       if(c.megaPark)this.cliff=null;
       if(stadium)this.crowd=null;
@@ -264,6 +266,8 @@ export class Mountain {
     this.rider.reflect(this.sky);
     this.scene.fog=new THREE.Fog(c.fog,35,232);
     illuminate(this,c);
+    if(c.region)(this.weather??=new Weather(this)).prepare(c,texture);
+    else if(this.weather)this.weather.flakes.visible=false;
     this.rider.tilt=this.rider.lean=this.rider.slide=this.rider.rise=0;
     this.spray.reset();this.trails.reset();
     this.cameraState={};
@@ -324,7 +328,7 @@ export class Mountain {
     const multi=c.pipes>1;
     // A stunt mesh lives in the section containing its entrance. Keep
     // it until its exit is safely behind the chase camera.
-    const active=c.megaPark && c.tracks.find(o=>s>=o.s && s<=o.s+o.len+16);
+    const active=c.megaPark && c.tracks.find(o=>s>=o.s && s<=o.s+o.len+(c.city?48:16));
     const back=s-(c.city&&!replay?34:multi?182:replay||c.pipe?156:16);
     const first=active?Math.min(back,active.s):back;
     const end=s+(replay && !multi?150:182);
@@ -474,6 +478,30 @@ export class Mountain {
     const radius=(replay?.82:1)*Math.max(1,.79/aspect);
     const y=r.course.slope(s)+h,hand=rail.hand;
     const swing=replay?(view===0?Math.sin(g.progress*Math.PI*2)*.28:view===2?-.21:.1):0;
+    if(rail.secret){
+      // Stay inside the bore on the inverted path. Look a few metres
+      // down the actual line so the return to the main piste is legible.
+      const tunnel=rail.secret==='ice';
+      const back=tunnel?4.8:7;
+      const behind=trackPoint(rail,Math.max(0,g.distance-back));
+      const ahead=trackPoint(rail,Math.min(rail.length,g.distance+4.5));
+      const boom=(tunnel?0:1.86)*hand;
+      const pos=camera.position;
+      const look=this.aim;
+      if(replay)look.set(x,y+.72,-s);
+      else camera.getWorldDirection(look).multiplyScalar(7).add(pos);
+      const lift=tunnel?2.65:3.45;
+      const shoulder=tunnel?0:boom*(replay?view===1?-1.77:view===0?1.32:-.48:.94);
+      pos.x=mix(pos.x,behind.x+shoulder+lift*nx,blend);
+      pos.y=mix(pos.y,r.course.slope(behind.s)+behind.h+lift*ny+(tunnel?.26:.84),blend);
+      pos.z=mix(pos.z,-behind.s+lift*nz,blend);
+      look.x=mix(look.x,mix(x,ahead.x,.25)+nx*.73,blend);
+      look.y=mix(look.y,mix(y,r.course.slope(ahead.s)+ahead.h,.21)+ny*.7+.54,blend);
+      look.z=mix(look.z,mix(-s,-ahead.s,.25),blend);
+      camera.lookAt(look);
+      camera.fov=mix(camera.fov,(tunnel?78:65)+Math.max(0,1-aspect)*10,blend);
+      return;
+    }
     const angle=rail.loop?1.47+swing:.13+swing;
     const distance=radius*(rail.loop?7.2:6.6);
     const side=Math.sin(angle)*hand*distance,back=Math.cos(angle)*distance;
@@ -683,7 +711,7 @@ export class Mountain {
     if(stunt && r.rail?.stunt && r.grind.distance<21){
       // On wide or tall displays the orbit can look through an entry
       // pylon. Follow the rider between them before swinging to the side.
-      spin=mix(-Math.atan2(r.x,5),spin,smooth(clamp((r.grind.distance-8)/13,0,1)));
+      spin=mix(-Math.atan2(r.x-r.rail.x,5),spin,smooth(clamp((r.grind.distance-8)/13,0,1)));
     }
     if(r.pipe)spin=angle===0?(.28+2.55*t)*side:angle===1?1.45*side:.52*side;
     if(transfer) {
@@ -715,6 +743,7 @@ export class Mountain {
     // Orbit above the rim through the dips. Keep the camera radius fixed
     // and derive the clearance from position, even if the clip is scrubbed.
     let reach=d, lift=height;
+    if(stunt?.secret && angle===2)lift+=Math.max(0,.82/this.aspect-1)*1.65;
     if(transfer?.rail){
       const line=r.rail||r.air?.transfer?.rail||transfer.rail;
       const gap=smooth(clamp(1+Math.min(s-line.s,line.s+line.len-s)/11,0,1))*
@@ -754,6 +783,8 @@ export class Mountain {
     if(name==='transfer') fx.spray(r,e.steps===2?65:32,1.3,'rush');
     if(name==='alley') fx.spray(r,15,.99,'rush');
     if(name==='specialDone') fx.spray(r,12,.74,'gold');
+    if(name==='secretMove')fx.spray(r,54,1.56,'rush');
+    if(name==='dareWin')fx.spray(r,e.jackpot?90:32,1.45,'gold');
     if(name==='hoop') fx.spray(r,37,1.69,'gold');
     if(name==='bolt') fx.spray(r,14,.75,'gold');
     if(name==='rush') fx.spray(r,40,1.33,'rush');
@@ -762,7 +793,7 @@ export class Mountain {
   // including the corkscrew and the upside-down half of each loop.
   grindContact(r) {
     const patch=this.grindShadow;
-    patch.visible=!!r.rail;
+    patch.visible=!!r.rail && !r.grind.loft;
     if(!patch.visible)return;
     const {stunt,bridge,loop}=r.rail;
     const {root,slope}=this.rider;
@@ -775,9 +806,13 @@ export class Mountain {
     patch.material.opacity=bridge?.85:.72;
   }
   draw(r) {
+    if(r.course.region)this.weather?.update(r);
     if(this.sections){
       if(r.course.pipes>1)cullPipes(this.sections,this.camera.position);
-      else for(const section of this.sections.values())section.userData.lift?.(r.time);
+      for(const {userData} of this.sections.values()){
+        userData.lift?.(r.time);
+        userData.ride?.(r);
+      }
     }
     if(this.grindShadow)this.grindContact(r);
     this.sunShadow?.update(r,this.rider,this.shadow,this.key);

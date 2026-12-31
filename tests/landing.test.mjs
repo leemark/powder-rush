@@ -293,8 +293,13 @@ test('rewind removes a wipeout film and restores a perfect landing, including th
   assert.equal(clips.longest,null);
   assert.equal(r.stats.crashes,0);
   assert.equal(r.atStake,stake);
-  until(()=>r.air && r.remainingAir<.32,combo);
+  // The next Double or Nothing offer also requires a canyon flip.
+  // Retrying the lost landing should pay the doubled prize exactly once.
+  assert.equal(r.flow.pot,5000);
+  r.press('flip');
+  until(()=>r.air && r.remainingAir<.32,{...combo,flip:true});
   until(()=>!r.air);
+  assert.equal(r.flow.pot,10000);
   assert.equal(r.stats.perfectLandings,2);
   assert.ok(r.atStake>stake && !clips.last.fall);
 });

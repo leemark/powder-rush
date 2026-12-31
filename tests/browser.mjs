@@ -616,6 +616,16 @@ async function offline() {
   await key('q');
   await label('spaceLabel','Jump');
   await label('tip','Go straight for the loop');
+  await key('Escape');
+  await click('quit');
+  await click('quickEndless');
+  await is('playing');
+  await page.keyboard.down('ArrowLeft');
+  await label('spaceLabel','Hop');
+  await page.keyboard.up('ArrowLeft');
+  await key('Space');
+  await label('trickName','Gondola hop');
+  assert.equal(await page.locator('#region').textContent(),'Alpine Dawn');
   assert.deepEqual(requests,[]);
   await page.close();
   console.log('✓ Offline HTML, no network requests, reduced motion, halfpipes, automatic flips and Mega Park rewind');
@@ -660,6 +670,7 @@ try {
   await edgeSave();
   await megaPark();
   await endlessMega();
+  await endlessPhone();
   await halfpipe();
   await pipeCity();
   await railTransfer();
@@ -1126,6 +1137,10 @@ async function tiltPhone() {
   await lean(11);assert.ok(await meter()>0);
   await lean(0);await tap('#centerTilt');assert.equal(await meter(),0);
   await tap('#rideTilt');await ready();
+  // The menu and the run have separate sensor listeners. Chrome only
+  // sends a reading when its override changes. Give the new listener a
+  // level reading before rendering the first five seconds of the run.
+  await lean(1);await lean(0);
   const spin=await control('spin').boundingBox(),flip=await control('flip').boundingBox();
   assert.ok(spin.x+spin.width<320 && flip.x>524,'trick buttons on opposite sides');
   await to(3030);await tap('[data-hold=jump]');
@@ -1184,10 +1199,70 @@ async function tiltPhone() {
   console.log('✓ Tilt calibration, two-thumb cork and counter-tilt, mid-run switch and denied motion access');
 }
 
+async function endlessPhone() {
+  const {page,input,text,to,control,touch,tap,ready}=await landscapePhone();
+  await page.addInitScript(()=>{
+    delete DeviceOrientationEvent.requestPermission;
+    delete DeviceMotionEvent.requestPermission;
+    addEventListener('deviceorientation',e=>window.measuredBeta=e.beta??NaN);
+  });
+  await input.send('Emulation.setDeviceMetricsOverride',{mobile:true,width:864,height:351,deviceScaleFactor:1,
+    screenOrientation:{type:'landscapePrimary',angle:90}});
+  const lean=async beta=>{
+    await input.send('DeviceOrientation.setDeviceOrientationOverride',{alpha:0,beta,gamma:-43});
+    await page.waitForFunction(b=>Math.abs(window.measuredBeta-b)<.01,beta,{polling:20});
+  };
+  await page.goto(url+'#mega-endless');
+  await lean(0);await page.waitForSelector('#tilt.enabled');
+  await tap('#chill');await tap('#play');await ready();
+  await to(300);
+  assert.ok(await control('left').isHidden());
+  await lean(-23);await to(2800);
+  assert.equal(await text('cueText'),'Hop to gondola');
+  assert.equal(await control('jump').textContent(),'Hop');
+  assert.equal(await text('prize'),'+5k');
+  await lean(0);await tap('[data-hold=jump]');
+  await touch('touchStart','spin');await to(4650);
+  assert.equal(await text('trickName'),'Gondola hop');
+  assert.equal(await page.locator('#dareGoal .done').count(),1);
+  await to(6800);
+  assert.equal(await text('cueText'),'Pop now!');
+  await touch('touchStart','jump',2);await touch('touchEnd',null,2);
+  await to(10950);
+  assert.match(await text('trickInfo'),/Gold exit/);
+  assert.equal(await text('prize'),'5k → 10k');
+  assert.equal(await text('darePlace'),'Canyon');
+  await touch('touchEnd');await to(12300);
+  await touch('touchStart','flip');await to(15100);
+  assert.equal(await page.locator('#dareGoal .done').count(),2);
+  await to(17000);await touch('touchEnd');
+  assert.equal(await text('prize'),'10k → 20k');
+  assert.equal(await text('dareGoal'),'Link 2 rails');
+  const stake=await text('stake'),combo=await text('linkMoves');
+  await tap('#bank');await to(17300);
+  assert.equal(await text('prize'),'+5k');
+  assert.equal(await text('bankNote'),'Banked '+stake);
+  assert.equal(await text('linkMoves'),combo);
+  await tap('#pause');
+  assert.match(await text('panelBody'),/1\/4 secret routes/);
+  await page.locator('#quit').evaluate(el=>el.click());
+  assert.match(await text('panelBody'),/Skywire/);
+  assert.match(await text('panelBody'),/1 high line/);
+  assert.match(await text('panelBody'),/Secured \+10,000/);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')).secretRoutes),1);
+  await page.close();
+  console.log('✓ Tilt into Skywire, two-thumb gold exit, doubled canyon prize, cash-out and saved discovery');
+}
+
 async function endlessMega() {
   const page=await browser.newPage({viewport:{width:1024,height:576}});
   const {key,down,text}=details(page);
   const {advance,click,ready}=await clockControls(page);
+  const landscapes=[];
+  page.on('request',req=>{
+    const sky=req.url().match(/media\/(whiteout|moonwood|afterglow|icefalls|caldera)\.webp/);
+    if(sky)landscapes.push(sky[1]);
+  });
   const count=async()=>parseInt(await text('linkMoves'),10);
   await page.goto(url+'#mega-endless');
   await key('1'); // Exercise original hold-through-landing assists on Chill.
@@ -1200,7 +1275,12 @@ async function endlessMega() {
   await ready();
   await down('b');
   await down('z');
-  await advance(18400);
+  await advance(300);
+  assert.equal(await text('region'),'Alpine Dawn');
+  assert.equal(await text('dareGoal'),'Spin');
+  assert.deepEqual(landscapes,[],'future skies do not delay the first drop');
+  await advance(18100);
+  assert.deepEqual(landscapes,['whiteout'],'load just one lap ahead');
   assert.match(await text('distanceText'),/^Lap 1/);
   assert.equal(await text('factor'),'×2');
   const landed=await count();
@@ -1213,6 +1293,7 @@ async function endlessMega() {
   assert.match(await text('trickInfo'),/Rail 2\/5/);
   await advance(20700);
   assert.match(await text('distanceText'),/^Lap 2/);
+  assert.equal(await text('region'),'Whiteout');
   assert.equal(await text('factor'),'×5');
   assert.ok(await count()>landed+40);
   assert.ok(await page.locator('#cityMap').isHidden());
@@ -1221,10 +1302,13 @@ async function endlessMega() {
   await key('q');
   await advance(500);
   assert.match(await text('distanceText'),/^Lap 1/);
+  assert.equal(await text('region'),'Alpine Dawn');
   assert.equal(await text('factor'),'×4');
   assert.ok(await page.locator('#cityMap').isVisible());
   await advance(5000);
+  assert.equal(await text('region'),'Whiteout');
   assert.equal(await text('stake'),stake);
+  assert.equal(landscapes.filter(sky=>sky==='whiteout').length,1,'rewind reuses the sky');
   assert.equal(await text('linkMoves'),combo);
   await key('e');
   await advance(100);
@@ -1263,6 +1347,7 @@ async function endlessMega() {
   await click('otherTrail');
   await ready();
   assert.equal(await text('distanceText'),'2,290 m');
+  assert.ok(await page.isHidden('#dare') && await page.isHidden('#region'));
   await key('Escape');
   await click('quit');
   assert.equal(await text('best'),'777');

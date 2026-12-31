@@ -45,7 +45,7 @@ const replaceMedia = (s,inline) => s.replace(/media\/([a-z0-9.-]+\.(?:woff2|webp
 });
 const revision = data => createHash('sha256').update(data).digest('hex').slice(0,10);
 const siteCSS = replaceMedia(css,false);
-const dynamicMedia = Object.fromEntries(Object.entries(uris).filter(([k])=>/^(peak|aurora|sunset|clouds|halfpipe|pipe-city|mega-park|cliff|pines|rocks|snow|shell|surfaces|crowd|first-chair)\./.test(k)));
+const dynamicMedia = Object.fromEntries(Object.entries(uris).filter(([k])=>/^(peak|aurora|sunset|clouds|halfpipe|pipe-city|mega-park|whiteout|moonwood|afterglow|icefalls|caldera|cliff|pines|rocks|snow|shell|surfaces|crowd|first-chair)\./.test(k)));
 const urls=Object.fromEntries(Object.entries(dynamicMedia).map(([k,v])=>[k,'media/'+k+'?v='+revision(v)]));
 function emitHTML(inline) {
   const styleURL = './style.css?v=' + revision(siteCSS);

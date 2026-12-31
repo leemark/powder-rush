@@ -99,6 +99,7 @@ export class Sound {
     if(!this.ctx || !this.settings.sound)return;
     const c=this.ctx,t=c.currentTime+delay;
     const src=c.createBufferSource();src.buffer=this.noise;
+    src.loop=duration>1;
     const filt=c.createBiquadFilter(),level=c.createGain();
     filt.type='bandpass';filt.Q.value=1.3;
     filt.frequency.setValueAtTime(hz,t);filt.frequency.exponentialRampToValueAtTime(to,t+duration);
@@ -117,11 +118,18 @@ export class Sound {
     switch(name) {
       case 'ui': this.beep(590,850,.09,.096,0,'triangle');break;
       case 'rewind': this.swish(6200,190,.4,.27);this.beep(1300,130,.35,.08,0,'triangle');break;
+      case 'dareWin': this.beep(630,info.jackpot?2650:1570,.3,.062,.08);break;
+      case 'dareMiss': if(info.pts)this.beep(318,139,.27,.055,.06,'triangle');break;
+      case 'shortcut': this.swish(420,2900,.32,.26);break;
+      case 'secretMove': this.beep(510,1720,.25,.11);this.swish(1210,3500,.33,.13);break;
       case 'banked': this.beep(530,1740,.22,.083);this.beep(950,2020,.24,.063,.081);break;
       case 'bankLost': this.beep(280,92,.27,.077,0,'triangle');break;
       case 'landNow': this.beep(570,920,.11,.072,0,'triangle');break;
       case 'perfectCatch': this.beep(1400,2050,.22,.072,.04);break;
-      case 'stunt': this.swish(170,4100,.56,.31);break;
+      case 'stunt':
+        this.swish(170,4100,.56,.31);
+        if(info.secret==='slide')this.swish(62,380,2.6,.38,.4);
+        break;
       case 'stuntCharge': this.beep(340,info.sweet?1480:740,.23,.078);break;
       case 'go': this.swish(250,4900,.42,.29);this.beep(127,560,.32,.13,0,'triangle');break;
       case 'pump': this.swish(170,1400,.38,.23);this.beep(112,250,.24,.086,0,'triangle');break;
@@ -201,9 +209,10 @@ export class Sound {
   update(r) {
     if(!this.playing || !this.ctx)return;
     const v=Math.min(1.58,r.velocity/(r.pipe?106:80));
-    const airborne=r.air || (r.fall && r.fall.centroid.y+r.fall.clearance>.55);
+    const airborne=r.air || r.grind?.loft || (r.fall && r.fall.centroid.y+r.fall.clearance>.55);
     const texture=r.balance?.4+1.45*Math.abs(r.balance.angle):r.pipe?Math.abs(r.turn)+r.brake:.78*Math.abs(r.edge)+1.23*r.skid;
-    this.activity(v*(airborne?1.12:.82),airborne||r.rail?0:v*(.38+texture),r.rail?1:0);
+    const grind=r.rail && !r.grind.snow;
+    this.activity(v*(airborne?1.12:.82),airborne||grind?0:v*(.38+texture),grind&&!airborne?1:0);
     this.music.gain.setTargetAtTime(this.settings.music*(r.air?.67:.86),this.ctx.currentTime,.14);
   }
 }

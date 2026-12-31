@@ -255,7 +255,7 @@ export function transferGrind(a,g) {
   const parts=grindParts(g);
   const count=g.moves.length+g.spin.count;
   const points=g.moves.length*180+(g.handDone?285:0)+g.spin.count*210;
-  a.entry={parts,count,points};
+  a.entry={parts,count,points,spins:g.spin.count,handplant:g.handDone,grab:g.moves.includes('Grab slide')};
   a.entryPress=g.press;
   if(g.spin.duration)a.spin={...g.spin,count:0,positive:0};
   if(g.special) {
