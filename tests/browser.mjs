@@ -666,6 +666,7 @@ try {
   await railHops();
   await phone();
   await sidewaysPhone();
+  await defaultTiltPhone();
   await tiltPhone();
   await rideTiltButton();
   await firstRide();
@@ -746,7 +747,7 @@ async function clockControls(page) {
   // Feed deterministic frame times to the unmodified game. A single
   // tick is shorter than its frame cap so no simulation steps are lost.
   await page.addInitScript(()=>{
-    localStorage.setItem('powder.rush.v1',JSON.stringify({
+    if(!localStorage.getItem('powder.rush.v1'))localStorage.setItem('powder.rush.v1',JSON.stringify({
       trail:6,best:[0,0,0,0,0,0,777],sound:false,quality:'Low',plays:5
     }));
     let t=0,id=0;
@@ -967,6 +968,68 @@ async function sidewaysPhone() {
   console.log('✓ Landscape touch-only cork, trick slides, skid recovery, release and cancellation');
 }
 
+async function defaultTiltPhone() {
+  const {page,input,tap,ready,control,to}=await landscapePhone();
+  // Simulate browsers that stream readings without a permission gesture.
+  await page.addInitScript(()=>{
+    delete DeviceOrientationEvent.requestPermission;
+    delete DeviceMotionEvent.requestPermission;
+  });
+  await input.send('Emulation.setDeviceMetricsOverride',{mobile:true,width:864,height:351,deviceScaleFactor:1,
+    screenOrientation:{type:'landscapePrimary',angle:90}});
+  const lean=beta=>input.send('DeviceOrientation.setDeviceOrientationOverride',{alpha:0,beta,gamma:-43});
+  await page.goto(url+'#bluebird-peak');
+  // Don't calibrate the whole run to the angle of the phone on the menu.
+  await lean(16);await page.waitForSelector('#tilt.enabled');
+  await lean(0);await tap('#play');await ready();await to(150);
+  assert.ok(await page.isVisible('#trim') && await control('left').isHidden());
+  assert.equal(await page.isVisible('#panel'),false);
+  await lean(16);
+  await page.waitForFunction(()=>{
+    window.tick(50);
+    return Number(document.querySelector('#trim').style.getPropertyValue('--lean'))>.2;
+  },null,{polling:20});
+  await tap('#tilt');await tap('#tiltOff');await ready();
+  await page.reload();await lean(0);await tap('#play');await ready();await to(250);
+  assert.ok(await control('left').isVisible() && await page.isHidden('#trim'),'Remember Use arrows');
+  await tap('#tilt');await page.waitForSelector('#tiltLive');await tap('#rideTilt');await ready();
+  await page.reload();await lean(1);await page.waitForSelector('#tilt.enabled');
+  await tap('#quickCity');await ready();
+  assert.ok(await control('grind').isVisible() && await control('left').isHidden(),'Re-enable across visits');
+  await page.close();
+
+  const gated=await landscapePhone();
+  await gated.page.addInitScript(()=>{
+    window.requests=[];
+    DeviceOrientationEvent.requestPermission=()=>{
+      window.requests.push(navigator.userActivation.isActive);
+      return new Promise(resolve=>window.answerMotion=resolve);
+    };
+  });
+  const requests=()=>gated.page.evaluate(()=>window.requests);
+  await gated.page.goto(url+'#bluebird-peak');
+  assert.equal(await gated.text('tilt'),'Auto tilt');
+  await gated.tap('#chill');assert.deepEqual(await requests(),[]);
+  await gated.tap('#quickEndless');
+  assert.deepEqual(await requests(),[true]);
+  assert.equal(await gated.page.getAttribute('#app','data-state'),'loading');
+  await gated.page.evaluate(()=>window.answerMotion('granted'));
+  await gated.ready();
+  assert.ok(await gated.control('right').isVisible(),'Permission alone does not prove motion support');
+  await gated.touch('touchStart','right');await gated.touch('touchStart','spin',2);
+  await gated.page.evaluate(()=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{beta:0,gamma:0})));
+  assert.deepEqual(await gated.held(),['right','spin']);
+  await gated.touch('touchEnd');
+  assert.ok(await gated.control('right').isVisible(),'Keep the layout stable while a thumb is down');
+  await gated.touch('touchEnd',null,2);
+  await gated.page.waitForSelector('#trim');
+  assert.ok(await gated.control('right').isHidden());assert.deepEqual(await gated.held(),[]);
+  await gated.tap('#pause');await gated.tap('#resume');await gated.ready();
+  assert.deepEqual(await requests(),[true]);
+  await gated.page.close();
+  console.log('✓ Automatic tilt, real steering, saved arrow choice and first-tap permission on an endless run');
+}
+
 async function rideTiltButton() {
   const {page,input,text,tap,to,ready,control,touch,held}=await landscapePhone();
   await input.send('Emulation.setDeviceMetricsOverride',{mobile:true,width:864,height:351,deviceScaleFactor:1,
@@ -979,7 +1042,10 @@ async function rideTiltButton() {
   });
   await page.goto(url+'#bluebird-peak');
   await input.send('DeviceOrientation.setDeviceOrientationOverride',{alpha:0,beta:0,gamma:42});
+  await tap('#tilt');await page.waitForSelector('#tiltLive');await tap('#tiltOff');
+  await page.reload();
   await tap('#play');await ready();
+  assert.equal(await page.evaluate(()=>window.requestedByTap),undefined,'Arrow preference skips the prompt');
   const arrows=page.locator('#touch [data-hold=left]:visible,#touch [data-hold=right]:visible');
   assert.equal(await arrows.count(),2);
   const normal=await control('spin').boundingBox();
@@ -1104,10 +1170,14 @@ async function tiltPhone() {
   });
   await denied.page.goto(url+'#bluebird-peak');
   assert.equal(await denied.page.evaluate(()=>window.requests),0);
+  await denied.tap('#play');await denied.ready();
+  assert.ok(await denied.control('left').isVisible() && await denied.page.isHidden('#trim'));
+  await denied.tap('#pause');await denied.tap('#quit');await denied.tap('#play');await denied.ready();
+  assert.equal(await denied.page.evaluate(()=>window.requests),1,'No permission loop on retry');
   await denied.tap('#tilt');
   assert.match(await denied.text('tiltHelp'),/Motion access is off/);
-  assert.equal(await denied.page.evaluate(()=>window.requests),1);
-  await denied.tap('#tiltOff');await denied.tap('#play');await denied.ready();
+  assert.equal(await denied.page.evaluate(()=>window.requests),2);
+  await denied.tap('#tiltOff');await denied.ready();
   assert.ok(await denied.page.isHidden('#trim'));
   await denied.touch('touchStart','left');assert.deepEqual(await denied.held(),['left']);
   await denied.page.close();

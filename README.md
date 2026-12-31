@@ -148,14 +148,14 @@ The height display measures air above the lip. The moving dot marks your positio
 
 ### Ride with tilt
 
-1. Open [Bluebird Peak](https://leemark.github.io/powder-rush/#bluebird-peak) on your phone and turn it sideways. Tap **Tilt** in the upper right. During a run, it’s just left of **Rewind**. Allow motion access if prompted.
-2. Hold the phone comfortably and tap **Center**. Lower the left edge to carve left or the right edge to carve right. Try the gauge before you **Drop in**. **Relaxed** takes a deeper tilt for a full turn. **Quick** takes less.
+1. Open [Bluebird Peak](https://leemark.github.io/powder-rush/#bluebird-peak) on your phone, turn it sideways and tap **Drop in**. Tilt steering starts automatically on supported phones. If you see **Auto tilt**, the browser checks motion access on your first run. Allow access if prompted.
+2. When **Tilt on** appears, lower the left edge to carve left or the right edge to carve right. Tap **Center** above **Grab** to set a comfortable neutral position. Tap **Tilt on** to try the steering gauge. **Relaxed** takes a deeper tilt for a full turn. **Quick** takes less.
 3. Tap **Pop** at the lip. In the air, use your left thumb on **Spin** and your right on **Backflip** for a cork. Slide your right thumb to **Wild** while you keep spinning. Release both thumbs before landing in Sport.
 4. Level the phone to straighten the board. If the tail skids, tilt toward the highlighted arrow to save the combo. In Pipe City, hold a tilt off the lip to transfer, then level out and tilt again to skip a pipe.
 
-Tapping **Tilt** mid-run pauses you in place, even in the air. Choose **Center** and **Resume** to keep riding, or **Use arrows** to switch back. You can also open **Pause → Settings → Tilt steering**.
+If motion readings are unavailable or you decline access, you can ride with the arrows right away. To switch manually, tap the tilt button beside **Rewind** or open **Pause → Settings → Tilt steering**. The game pauses in place, even in the air. Choose **Use arrows** to keep arrow steering on future visits, or tap **Tilt** and allow motion to turn it back on. Your steering preference and sensitivity are saved in this browser. Motion readings stay on your device.
 
-With tilt on, the steering arrows disappear. Use your left thumb for **Spin** and **Grab** and your right for **Backflip**, **Frontflip**, **Wild** and **Jump**. In Pipe City, **Grind** and **Hop** appear above **Spin**. Tap **Center** above **Grab** to reset your neutral position. The game remembers the sensitivity setting. Motion readings stay on your device and tilt is off when you load the page. Use a secure browser page for motion access.
+With tilt on, the steering arrows disappear. Use your left thumb for **Spin** and **Grab** and your right for **Backflip**, **Frontflip**, **Wild** and **Jump**. In Pipe City, **Grind** and **Hop** appear above **Spin**.
 
 ### Ride with touch buttons
 

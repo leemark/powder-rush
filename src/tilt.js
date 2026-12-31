@@ -79,14 +79,18 @@ export class Tilt {
     this.value=null;
     this.filtered=this.axis=this.side=0;
   }
-  async enable() {
+  async enable({prompt=true}={}) {
     const w=this.host;
     if(!w.isSecureContext || !(w.DeviceOrientationEvent||w.DeviceMotionEvent)){this.stop('unavailable');return}
+    if(this.active || this.state==='waiting'){this.listen();return}
+    if(this.state==='asking')return;
     const session=++this.session;
-    this.setState('asking');
-    // iOS requires the call itself to happen during the initiating tap.
+    // A passive home-screen check must never consume a permission prompt.
+    // iOS requires requestPermission itself to run in the initiating tap.
     const sensor=w.DeviceOrientationEvent?.requestPermission?w.DeviceOrientationEvent:w.DeviceMotionEvent;
     if(typeof sensor?.requestPermission==='function'){
+      if(!prompt){this.setState('auto');return}
+      this.setState('asking');
       let granted;
       try{granted=await sensor.requestPermission()}catch{/* denied or blocked */}
       if(this.session!==session)return;
@@ -95,8 +99,16 @@ export class Tilt {
     this.setState('waiting');
     this.listen();
   }
-  listen() {
-    if(this.listening || this.host.document?.hidden || !(this.active || this.state==='waiting'))return;
+  listen({dropIn=false}={}) {
+    // A slow first render can outlast the sensor timeout. Give an already
+    // authorized stream a full window once the course is actually playable.
+    if(dropIn && this.state==='silent')this.setState('waiting');
+    if(this.host.document?.hidden || !(this.active || this.state==='waiting'))return;
+    if(!this.listening || (dropIn && this.timeout)){
+      clearTimeout(this.timeout);
+      this.timeout=setTimeout(()=>this.stop('silent'),3000);
+    }
+    if(this.listening)return;
     const w=this.host;
     this.listening=true;
     if(this.rotation!==this.angle())this.center=null;
@@ -111,7 +123,6 @@ export class Tilt {
       if(!w.DeviceOrientationEvent || this.source==='devicemotion')listenMotion();
       else this.fallback=setTimeout(listenMotion,1100);
     }
-    this.timeout=setTimeout(()=>this.stop('silent'),3000);
   }
   suspend() {
     const w=this.host;

@@ -101,6 +101,7 @@ const hud=new HUD(settings,hasTouch);
 const tilt=hasTouch?new Tilt(tiltState,previewTilt,settings.sensitivity):null;
 const trim=$('trim');
 let lastLean=0,tiltFromRun=false;
+let tryTiltOnDrop=!!tilt && settings.tilt!==false;
 if(tilt){
   $('tilt').hidden=false;
   $('tilt').onclick=tiltMenu;
@@ -152,9 +153,10 @@ specials.forEach(({id},i)=>{
   bindings['Digit'+(i+1)]=bindings['Numpad'+(i+1)]=id;
 });
 function setState(name) {
+  const dropIn=state==='loading';
   state=name;
-  if(tilt?.active) {
-    if(name==='playing' && !document.hidden)tilt.listen();
+  if(tilt) {
+    if(name==='playing')tilt.listen({dropIn});
     else tilt.suspend();
   }
   $('app').dataset.state=name;
@@ -217,6 +219,7 @@ function announce(text) {
 function clearInput(keepHeld=false) {
   if(!keepHeld)held.clear();
   touchKeys.clear();
+  finishTiltSwitch();
   for (const action in keys) keys[action]=false;
   if(keepHeld)for(const code of held)keys[bindings[code]]=true;
   if(ride) for (const action in ride.taps) ride.taps[action]=0;
@@ -351,7 +354,7 @@ function options() {
   const volume=(label,k)=>`<label class="setting">${label}<input id="opt-${k}" type="range" min="0" max="100" value="${Math.round(settings[k]*100)}"></label>`;
   menu('options','Settings',`
     <button class="setting" id="changeDifficulty">Difficulty<span>${levelName(settings.difficulty)} ${icon('next')}</span></button>
-    ${tilt?'<button class="setting" id="tiltOption">Tilt steering<span>'+(tilt.active?'On':'Off')+' '+icon('next')+'</span></button>':''}
+    ${tilt?'<button class="setting" id="tiltOption">Tilt steering<span>'+(tilt.active?'On':tilt.state==='auto'?'Auto':'Off')+' '+icon('next')+'</span></button>':''}
     ${check('Sound','sound')}
     ${volume('Music','music')}
     ${volume('Riding sounds','effects')}
@@ -375,6 +378,7 @@ function options() {
 function tiltMenu() {
   // Freeze the current line, including a landing in progress. Stay in
   // the tap handler so Safari can ask for motion permission immediately.
+  tryTiltOnDrop=false;
   tiltFromRun=state==='playing';
   if(tiltFromRun)pauseRide();
   menu('tilt','Tilt steering',`
@@ -392,7 +396,7 @@ function tiltMenu() {
       ${Object.keys(ranges).map(id=>'<button data-range="'+id+'">'+id+'</button>').join('')}
     </div>
     <div class="tiltActions">${btn('tiltOff','Use arrows','dark')}${btn('rideTilt','Drop in')}</div>
-  `,{centerTilt:()=>tilt.recenter(),tiltOff:()=>{tilt.stop();goBack()},
+  `,{centerTilt:()=>tilt.recenter(),tiltOff:()=>{settings.tilt=false;save();tilt.stop();goBack()},
     rideTilt:()=>{if(!tilt.active)tilt.enable();else if(state==='paused')resume();else start()}});
   const choices=$('tiltResponse').querySelectorAll('button');
   const select=()=>choices.forEach(b=>b.setAttribute('aria-pressed',ranges[b.dataset.range]===tilt.range));
@@ -402,7 +406,7 @@ function tiltMenu() {
     save();select();previewTilt(tilt.target);
   };
   select();
-  if(tilt.active){tiltState('on');tilt.listen()}
+  if(tilt.active || tilt.state==='waiting'){tiltState(tilt.state);tilt.listen()}
   else tilt.enable();
 }
 function previewTilt(value) {
@@ -412,14 +416,22 @@ function previewTilt(value) {
   dial.style.setProperty('--lean',value.toFixed(3));
   dial.dataset.side=value<0?'left':value>0?'right':'';
 }
+// A slow sensor can wake up while someone is holding an arrow or a trick.
+// Keep the current layout and input until they lift both thumbs.
+function finishTiltSwitch() {
+  if(!touchKeys.size && tilt?.active && !hud.tilt)tiltState('on');
+}
 function tiltState(status) {
-  const active=tilt.active;
+  const active=tilt.active,wasActive=hud.tilt,automatic=status==='auto';
+  if(active && !wasActive && touchKeys.size)return;
+  // A successful manual switch reverses a saved "Use arrows" choice.
+  if(active && settings.tilt===false){settings.tilt=true;save()}
   $('tilt').classList.toggle('enabled',active);
-  $('tilt').setAttribute('aria-label',active?'Tilt steering on':'Tilt steering');
-  $('tilt').querySelector('span').textContent=active?'Tilt on':'Tilt';
+  $('tilt').setAttribute('aria-label',active?'Tilt steering on':automatic?'Automatic tilt steering on drop-in':'Tilt steering');
+  $('tilt').querySelector('span').textContent=active?'Tilt on':automatic?'Auto tilt':'Tilt';
   $('hud').classList.toggle('tilting',active);
   trim.hidden=!active;
-  if(hud.tilt!==active){
+  if(wasActive!==active){
     hud.tilt=active;
     // Controls can be switched in the middle of a paused landing.
     $('landing').dataset.cue='';
@@ -427,7 +439,10 @@ function tiltState(status) {
     delete $('hud').dataset.counter;
   }
   if(mode!=='tilt'){
-    if(status==='silent'){
+    // One reading confirms support. Learn neutral in the riding position,
+    // even if the phone was at an angle when the home screen opened.
+    if(active && state==='home'){tilt.suspend();tilt.center=null}
+    if(status==='silent' && wasActive && state==='playing'){
       clearInput(true);
       announce('Motion unavailable · Use arrows');
     }
@@ -637,7 +652,7 @@ function frame(now) {
   const dt=Math.min(.12,elapsed);
   lastFrame=now;
   let input=keys;
-  if(tilt?.active && state==='playing'){
+  if(hud.tilt && state==='playing'){
     input=tilt.sample(dt,keys,ride);
     if(tilt.axis!==lastLean){
       lastLean=tilt.axis;
@@ -678,6 +693,10 @@ async function beginRun(endless) {
   if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
   sound.unlock();sound.run(false,true);sound.play('go');
   setState('loading');
+  // All the launch shortcuts arrive here within the original tap. Load
+  // the mountain while the browser asks. Never wait for a sensor reading.
+  const permission=tryTiltOnDrop && !tilt.active?tilt.enable():null;
+  tryTiltOnDrop=false;
   endlessMega=settings.endlessMega=current===mega && endless;
   settings.trail=current;
   save();
@@ -702,6 +721,7 @@ async function beginRun(endless) {
     firstTrail=null;
     await mountain.prepare(c,images);
     mountain.render(ride,.18);
+    if(permission)await permission;
   } catch(error) {
     console.error('Unable to start the run',error);
     goHome();
@@ -826,7 +846,7 @@ function touchAction(id,action) {
   if(action){
     updateKey(action);
     ride.press(action,keys);
-  }
+  } else finishTiltSwitch();
 }
 for(const b of document.querySelectorAll('[data-hold]')) {
   b.addEventListener('pointerdown',e=>{
@@ -866,7 +886,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     clearInput();replay?.pause();pause();
     if(tilt?.listening)tilt.suspend();
-  } else if(mode==='tilt')tilt.listen();
+  } else if(mode==='tilt' || (state==='home' && tryTiltOnDrop && !tilt.active))tilt.listen();
 });
 window.addEventListener('resize',()=>{
   mountain?.resize();
@@ -876,3 +896,4 @@ window.addEventListener('resize',()=>{
 
 // Reveal the menu only once its touch and keyboard handlers are attached.
 $('startup').dispatchEvent(new Event('ready'));
+if(tryTiltOnDrop)tilt.enable({prompt:false});

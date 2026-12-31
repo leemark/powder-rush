@@ -50,16 +50,58 @@ test('motion fallback infers accelerometer polarity, ignores jolts and releases 
   assert.equal(gravityRoll({x:null,y:0,z:10},0),null);
 });
 
-test('sensors require opt-in, fail closed and ignore permission granted after the panel closes',async()=>{
+test('passive detection waits for a usable sample and never opens a permission prompt',async()=>{
+  const {host,tilt,lean}=phone();
+  delete host.DeviceOrientationEvent;
+  await tilt.enable({prompt:false});
+  assert.equal(tilt.state,'unavailable');
+  host.DeviceOrientationEvent={};
+  await tilt.enable({prompt:false});
+  lean(null);lean(NaN);
+  assert.equal(tilt.state,'waiting');
+  lean(0);assert.ok(tilt.active);
+  tilt.stop();
+  let calls=0;
+  host.DeviceMotionEvent={requestPermission(){calls++;return 'granted'}};
+  await tilt.enable({prompt:false});lean(5);
+  assert.equal(tilt.state,'auto');
+  assert.equal(calls,0);assert.ok(!tilt.listening && !tilt.active);
+  await tilt.enable();lean(5);
+  assert.equal(calls,1);assert.ok(tilt.active);
+  tilt.stop();
+});
+
+test('a slow course load gives late readings time to arrive without a second prompt',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const duration of [2900,4000]){
+    const {host,tilt,lean}=phone();
+    let prompts=0;
+    host.DeviceOrientationEvent.requestPermission=()=>{prompts++;return 'granted'};
+    await tilt.enable();
+    t.mock.timers.tick(duration);
+    assert.equal(tilt.state,duration<3000?'waiting':'silent');
+    tilt.listen({dropIn:true});
+    t.mock.timers.tick(500);lean(0);
+    assert.ok(tilt.active);assert.equal(prompts,1);
+    tilt.stop();
+    tilt.listen({dropIn:true});lean(0);
+    assert.ok(!tilt.active && !tilt.listening);
+  }
+});
+
+test('motion permissions fail closed and ignore approval after the panel closes',async()=>{
   const {host,tilt,lean}=phone();
   let calls=0;
   host.DeviceOrientationEvent.requestPermission=()=>{calls++;return 'denied'};
+  await tilt.enable({prompt:false});
   lean(10);assert.equal(calls,0);
   host.isSecureContext=false;
   await tilt.enable();
   assert.equal(tilt.state,'unavailable');assert.equal(calls,0);
   host.isSecureContext=true;
   await tilt.enable();assert.equal(tilt.state,'denied');
+  tilt.listen({dropIn:true});lean(0);
+  assert.equal(tilt.state,'denied');assert.equal(calls,1);
   host.DeviceOrientationEvent.requestPermission=()=>{throw Error('blocked')};
   await tilt.enable();assert.equal(tilt.state,'denied');
   let allow;
