@@ -7,8 +7,8 @@
   <meta name="description" content="Ride seven snowboard trails in Powder Rush. Choose Chill, Sport or Pro and link loops, canyon jumps and rail transfers across five halfpipes in Endless Mega Park.">
   <title>Powder Rush — Snowboarding</title>
   <link rel="icon" type="image/svg+xml" href="media/icon.svg?v=224de2b167">
-  <link rel="preload" as="style" href="./style.css?v=75ebe00fd0">
-  <link rel="preload" as="script" href="./game.js?v=019d18d6c2" fetchpriority="high">
+  <link rel="preload" as="style" href="./style.css?v=7aecd56b1a">
+  <link rel="preload" as="script" href="./game.js?v=a31e377b5c" fetchpriority="high">
   <style>/* Inline in the document. No network request is needed to draw the lift. */
 html,body{margin:0;background:#06183b}
 #startup{position:fixed;inset:0;z-index:5;overflow:hidden;color:white;text-align:center;
@@ -223,8 +223,10 @@ html,body{margin:0;background:#06183b}
     stop();
     coverUntilLoaded('#home .art','.summit');
     coverUntilLoaded('#home h1 img','.title');
-    document.getElementById('app').removeAttribute('inert');
+    const app=document.getElementById('app');
+    app.removeAttribute('inert');
     lift.remove();
+    app.dispatchEvent(new Event('menuReady'));
   }
   window.addEventListener('error',failed,true);
   lift.addEventListener('ready',codeReady);
@@ -232,7 +234,7 @@ html,body{margin:0;background:#06183b}
 })();
 </script>
 
-<link id="skin" rel="stylesheet" media="print" href="./style.css?v=75ebe00fd0">
+<link id="skin" rel="stylesheet" media="print" href="./style.css?v=7aecd56b1a">
 <svg id="symbols" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9Z" fill="currentColor"/><path d="M16 8c2 2 2 6 0 8m3-11c3.8 3.9 3.8 10.1 0 14"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9Z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
@@ -301,6 +303,7 @@ html,body{margin:0;background:#06183b}
         <svg id="trailIcon"><use href="#i-sun"/></svg>
         <span aria-live="polite"><strong id="trailName">Bluebird Peak</strong><span class="trailmeta"><i></i><span id="level">Easy</span><b></b><span id="length">1.6 km</span></span></span>
       </button>
+      <button id="chooseRegion" title="Choose where to start Endless Mega Park (R)" aria-label="Choose an Endless Mega Park region" aria-keyshortcuts="R" hidden><svg><use href="#i-peak"/></svg>Regions</button>
       <button id="next" aria-label="Next trail" aria-keyshortcuts="ArrowRight"><svg><use href="#i-next"/></svg></button>
     </div>
   </section>
@@ -398,6 +401,6 @@ html,body{margin:0;background:#06183b}
   </dialog>
   <div id="toast" role="status" hidden></div>
 </main>
-<script>window.embeddedMedia={"afterglow.webp":"media/afterglow.webp?v=cf58e841d3","aurora.webp":"media/aurora.webp?v=4bbf366d9e","caldera.webp":"media/caldera.webp?v=39d72ea324","cliff.webp":"media/cliff.webp?v=11668a4363","clouds.webp":"media/clouds.webp?v=2d4aac5561","crowd.webp":"media/crowd.webp?v=59ceae12c7","first-chair.mp3":"media/first-chair.mp3?v=5ac83b14b1","halfpipe.webp":"media/halfpipe.webp?v=d6287c2b00","icefalls.webp":"media/icefalls.webp?v=ca3dfe7769","mega-park.webp":"media/mega-park.webp?v=b091b49aab","moonwood.webp":"media/moonwood.webp?v=d1a40988bd","peak.webp":"media/peak.webp?v=7a48eaaa8f","pines.webp":"media/pines.webp?v=d26a26778f","pipe-city.webp":"media/pipe-city.webp?v=fd7ae14b44","rocks.webp":"media/rocks.webp?v=0bc6317bda","shell.webp":"media/shell.webp?v=aa6db993a9","snow.webp":"media/snow.webp?v=8d52550193","sunset.webp":"media/sunset.webp?v=5e7dcfc9d0","surfaces.webp":"media/surfaces.webp?v=f39471f45f","whiteout.webp":"media/whiteout.webp?v=1ffb49de31"};</script><script defer src="./game.js?v=019d18d6c2"></script>
+<script>window.embeddedMedia={"afterglow.webp":"media/afterglow.webp?v=cf58e841d3","aurora.webp":"media/aurora.webp?v=4bbf366d9e","caldera.webp":"media/caldera.webp?v=39d72ea324","cliff.webp":"media/cliff.webp?v=11668a4363","clouds.webp":"media/clouds.webp?v=2d4aac5561","crowd.webp":"media/crowd.webp?v=59ceae12c7","first-chair.mp3":"media/first-chair.mp3?v=5ac83b14b1","glaze.webp":"media/glaze.webp?v=ef0687012c","halfpipe.webp":"media/halfpipe.webp?v=d6287c2b00","icefalls.webp":"media/icefalls.webp?v=ca3dfe7769","magma.webp":"media/magma.webp?v=31be7b513d","mega-park.webp":"media/mega-park.webp?v=b091b49aab","moonwood.webp":"media/moonwood.webp?v=d1a40988bd","peak.webp":"media/peak.webp?v=7a48eaaa8f","pines.webp":"media/pines.webp?v=d26a26778f","pipe-city.webp":"media/pipe-city.webp?v=fd7ae14b44","rocks.webp":"media/rocks.webp?v=0bc6317bda","shell.webp":"media/shell.webp?v=aa6db993a9","snow.webp":"media/snow.webp?v=8d52550193","sunset.webp":"media/sunset.webp?v=5e7dcfc9d0","surfaces.webp":"media/surfaces.webp?v=f39471f45f","whiteout.webp":"media/whiteout.webp?v=1ffb49de31"};</script><script defer src="./game.js?v=a31e377b5c"></script>
 </body>
 </html>

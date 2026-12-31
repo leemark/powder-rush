@@ -1333,3 +1333,56 @@ h3{color:var(--yellow);font:italic 800 clamp(20px,3vh,27px)/1 Race,sans-serif;te
   #app.endlessMega #panel[data-mode=results] .bigScore{font-size:8.2vh}
   #app.endlessMega #panel[data-mode=results] .bestMove b{font-size:1.27em}
 }
+
+/* Match the timed control to the gold rails and the third lava ring. */
+#keyline .vent kbd,#hud #touch button[data-hold=jump].vent,#trickInfo.signal{
+  background:var(--yellow);color:var(--ink);border-color:var(--yellow);
+  box-shadow:0 0 0 2px #fff,0 0 1em #ff7b19;
+}
+
+/* Direct access to all six endless starts, including on short screens. */
+#chooseRegion{display:flex;flex-direction:column;justify-content:center;align-items:center;
+  gap:.25em;color:#61ffce;flex:0 0 19%;font:italic 900 .59em/1 Race,sans-serif;letter-spacing:.04em}
+#chooseRegion svg{height:1.35em;width:1.45em;stroke-width:2.7}
+#app[data-trail="6"] :is(#previous,#next){flex-basis:11%}
+#app[data-trail="6"] #trailIcon{display:none}
+#goRegions:before{background:#0b5758}
+#panel[data-mode=trails] .trailActions:has(#goRegions){gap:.55em}
+#panel[data-mode=trails] .trailActions:has(#goRegions) .slab{font-size:clamp(15px,2.6vh,28px)}
+#panel[data-mode=regions]{width:min(860px,98vw);padding:9px;max-height:98dvh}
+#panel[data-mode=regions] .paper{--pad:clamp(19px,4.25vh,36px)}
+#panel[data-mode=regions] .courses{grid-template-columns:1fr 1fr;margin:1.36em 0 0;gap:.85em}
+.regionLead{text-align:center;color:#d4eeff;margin-top:.82em;font:italic 700 1.21em/1.2 Race,sans-serif;
+  text-wrap:balance;text-transform:uppercase;letter-spacing:.038em}
+.regionLead b{color:#61ffce}
+.choice.drop{min-height:clamp(90px,15vh,163px);border:1px solid #8ebaff7a;padding:1.1em;
+  align-items:flex-end;box-shadow:0 4px 0 #010e28;font-size:clamp(14px,min(2.23vh,1.95vw),21px)}
+.choice.drop:hover,.choice.drop:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.choice.drop:before{background:linear-gradient(65deg,#021437fa,#021437b8 44%,#02143706 88%)}
+.choice.drop img{object-position:50% 40%}
+.choice.drop span{filter:drop-shadow(0 2px 2px #00133599);font-size:1.83em}
+.choice.drop em{font:italic 800 .56em/1 Race,sans-serif;display:block;color:var(--accent);letter-spacing:.08em;margin-bottom:.33em}
+.choice.drop small{font-size:.55em;letter-spacing:.05em}
+.choice.drop b{position:absolute;top:.61em;right:.63em;line-height:0}
+.choice.drop b svg{background:#61ffce;font-size:1.71em}
+@media(orientation:landscape) and (max-height:550px){
+  #panel[data-mode=regions]{padding:5px;max-height:100dvh}
+  #panel[data-mode=regions] .paper{--pad:clamp(10px,3.9vh,20px)}
+  #panel[data-mode=regions] #close{top:11px;right:13px;font-size:14px}
+  #panel[data-mode=regions] h2{font-size:clamp(23px,7.1vh,38px)}
+  #panel[data-mode=regions] .courses{grid-template-columns:repeat(3,1fr);margin:2.9vh 0 0;gap:2.8vh}
+  .regionLead{font-size:clamp(11px,3.9vh,17px);margin-top:1.6vh}
+  .choice.drop{font-size:clamp(11px,min(3.73vh,1.96vw),18px);padding:.76em;min-height:29.6vh}
+  .choice.drop small{font-size:.54em;line-height:1.14;letter-spacing:.025em}
+  .choice.drop em{font-size:.6em}
+}
+@media(max-width:570px) and (orientation:portrait){
+  #panel[data-mode=regions]{padding:5px}
+  #panel[data-mode=regions] .paper{--pad:clamp(12px,4vw,20px)}
+  #panel[data-mode=regions] h2{font-size:min(8.3vw,4.5vh)}
+  #panel[data-mode=regions] .courses{grid-template-columns:1fr;gap:1.21vh;margin:1.5vh 0 0}
+  .regionLead{font-size:min(4.2vw,2.21vh);margin-top:.75em}
+  .choice.drop{min-height:10.65vh;padding:.41em .9em;font-size:min(3.47vw,1.86vh)}
+  .choice.drop em,.choice.drop small{margin:.22em 0;font-size:.6em}
+  #panel[data-mode=trails] .trailActions:has(#goRegions) svg{display:none}
+}
