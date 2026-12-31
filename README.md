@@ -58,9 +58,26 @@ A wipeout ends your combo and Rush and costs you the unbanked bonus. You keep yo
 4. Land a trick on every jump. The combo has no timer or move limit. The multiplier tops out at **10×**, or **20×** in Rush. Press **E** to bank the bonus without ending the combo. **Q** lets you retry a missed landing, even across a lap change.
 5. Press **Esc** and choose **End ride & save score**. Your best endless score and longest landed combo are saved separately from classic Mega Park. A jump still in progress only counts after you land it.
 
+### Six signature jumps
+
+[Choose a region](https://leemark.github.io/powder-rush/#mega-endless/regions), press **R** on the home screen, or select **Mega Park → Regions**. Each card begins a fresh endless ride. The usual Alpine Dawn start has a loop first. The other five starts put the regional jump first.
+
+Each signature adds **one move and 2,500 base points** to the combo when you land. You can complete the Double or Nothing card on the same jump. Choose **End ride & save score** to keep your checkmarks in the region picker.
+
+| Start | Obstacle | Signature move |
+| --- | --- | --- |
+| [Alpine Dawn](https://leemark.github.io/powder-rush/#mega-endless/alpine-dawn) | Glacier Express | **Train flip** · Complete a backflip (**X**) or frontflip (**V**) by the middle ring above the moving train. |
+| [Whiteout](https://leemark.github.io/powder-rush/#mega-endless/whiteout) | Storm Eye | **Wind lift** · Hold **Grab** (**C**) through the centre of the turbine to catch an updraft beyond the third ring. |
+| [Moonlit Forest](https://leemark.github.io/powder-rush/#mega-endless/moonlit-forest) | Timberline | **Branch hop** · Tap **Hop** (**Space**) on the way onto the cedar. Cross to the upper branch and pop again on gold for more air. |
+| [Neon Heights](https://leemark.github.io/powder-rush/#mega-endless/neon-heights) | Neon Break | **Pixel smash** · **Spin** (**Z**) through the light board between the towers to burst the pixels outwards. |
+| [Frozen Falls](https://leemark.github.io/powder-rush/#mega-endless/frozen-falls) | Icefall | **Ice slingshot** · Grind down the frozen waterfall, then tap **Pop** (**Space**) on the gold strip to launch across the ice gorge. |
+| [Caldera](https://leemark.github.io/powder-rush/#mega-endless/caldera) | Lava River | **Eruption** · Save **Boost** (**Space**) until the third ring. Tap when the control turns gold to ride the plume over the river. |
+
+The ramps and grind entrances catch you automatically. Follow the middle of the rings. Clipping the sides knocks you off line and cancels the signature. Ease off the turn to straighten out. If you touch down in a deep skid, follow the countersteer cue to save your combo.
+
 ### Double or Nothing
 
-Watch the card under your score. The goals turn mint as you do them. You have until the landing at the named feature. On the opening lap, try this line in Chill or release the tricks on green in Sport.
+Watch the card under your score. The goals turn mint as you do them. You have until the landing at the named feature. On the default Alpine Dawn opening lap, try this line in Chill or release the tricks on green in Sport.
 
 | Feature | What to do | Prize at risk after landing |
 | --- | --- | ---: |
@@ -90,7 +107,7 @@ Carve or tilt **left at the first loop**. Ride through the cyan diamond, then pr
 
 ### The evolving mountain
 
-Each time you leave the pipes the light, weather and scenery change. Ride from **Alpine Dawn** through **Whiteout**, **Moonlit Forest**, **Neon Heights**, **Frozen Falls** and **Caldera**. The six regions repeat with new course layouts. Your combo, bank and Double or Nothing prize all travel with you. Rewind can take you back across a region change. **Reduce motion** turns off the falling snow and embers.
+Each time you leave the pipes the light, weather and scenery change. Ride from **Alpine Dawn** through **Whiteout**, **Moonlit Forest**, **Neon Heights**, **Frozen Falls** and **Caldera**. The six regions repeat with new course layouts. Your combo, bank and Double or Nothing prize all travel with you. Rewind can take you back across a region change. **Reduce motion** stills the train, rotor, river and drifting particles.
 
 ## Mega Park
 
@@ -246,9 +263,9 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, an S-turn into a timed pop and rail, difficulty selection, landing timing, sideways saves, edge catches, wipeouts, boost rescues, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, Mega Park exits, banking, rewinding between laps, endless records, texture loading and offline play.
+The browser tests use a local Chromium installation when available. Set `CHROME_PATH` to choose another Chromium executable. They cover keyboard and touch input, an S-turn into a timed pop and rail, difficulty selection, landing timing, sideways saves, edge catches, wipeouts, boost rescues, previews, replay controls, older saved scores, single and multi-pipe runs, direct transfers, multi-rail combos, aiming, gold hops and pops, Mega Park exits, banking, rewinding between laps, endless records, regional starts, signature moves, texture loading and offline play.
 
-Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It reports average, median and 95th-percentile frame times and triangle counts on each course, plus a longer run with rail hops and an Endless Mega Park lap change. Compare builds on the same machine, with the same renderer. WebGL timings include a pixel readback to wait for the GPU. These figures exclude menus, audio and the browser's frame limiter.
+Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It reports average, median and 95th-percentile frame times and triangle counts on each course, plus a longer run with rail hops and an Endless Mega Park lap change. Use `npm run benchmark -- --regions` to measure the six obstacles from approach to landing. Compare builds on the same machine, with the same renderer. WebGL timings include a pixel readback to wait for the GPU. These figures exclude menus, audio and the browser's frame limiter.
 
 ## How it works
 
@@ -266,7 +283,8 @@ Run `npm run benchmark` to time the 3D scene in Chromium at 1024 × 576. It repo
 - `src/landing.js` uses the same countdown for the on-screen meter and the landing rules. It checks trick release, rotation time and the first Pro landing tap. The clock updates on boosts and rail transfers.
 - `src/pose.js` supplies the rider's pose at impact. During a crash, `src/ragdoll.js` simulates 14 body points and, while strapped in, four board points using position-based dynamics. A hard impact releases the ankles and passes the deck to `src/loose-board.js`, which models its flight, spin and collisions. Recovery waits for sustained ground contact and low speed across the whole body. The fixed-step state drives the rider, camera, contact sounds and snow spray in both live play and replays.
 - `src/double.js` checks Double or Nothing goals against the current tricks and settles the prize on landing. `src/endless.js` carries the prize, discoveries and combo across laps. `src/mega.js` measures both branches of each secret route, and `src/secret-park.js` builds the scenery around those paths.
-- `src/regions.js` describes the six landscapes. `src/weather.js` loads one sky ahead and blends through the pipe exit. `src/landmarks.js` adds towers, ice formations and volcanic rock to existing scenery batches.
+- `src/regions.js` describes the six landscapes and their signature jumps. `src/ballistics.js` supplies the flight constants for the rings and landing forecast. `src/obstacles.js` checks impacts, move timing and the turbine’s updraft.
+- `src/grind-park.js` draws the waterfall and cedar from the same 3D paths used by the board. `src/jump-park.js` and `src/volcano.js` build the obstacles and animate them on the ride clock. `src/weather.js` loads the next sky and its optional ice or lava texture one lap ahead and blends through the pipe exit. `src/landmarks.js` adds towers, ice formations and volcanic rock to existing scenery batches.
 - `src/world.js` streams the mountain. `src/scenery.js` and `src/pipe-park.js` batch scenery and skip hidden lanes. `src/light.js` lights each trail and shades the snow and park surfaces. `src/software.js` renders the same geometry on machines without accelerated WebGL.
 - `src/rider.js` and `src/outerwear.js` fit the board, boots and clothing to the rider. `src/shadow.js` projects the pose onto the snow using a small, reusable mask. `src/effects.js` handles tracks, powder and sparks.
 - The packed snow texture is included in `assets/`. To regenerate it with ImageMagick installed, run `node tools/snow.mjs` from the repository root.

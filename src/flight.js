@@ -1,10 +1,8 @@
-import { FIXED, GRAVITY, clamp, damp, railContact, rampContact } from './course.js';
+import { GRAVITY, drag, distance } from './ballistics.js';
+import { FIXED, clamp, damp, railContact, rampContact } from './course.js';
+import { OPENING } from './regions.js';
 import { surface } from './board.js';
 
-const drag=.00046;
-// Integrals of dv/dt = -drag v² downhill and a lightly assisted lateral
-// correction. The landing clock and the live flight use the same path.
-const distance=(v,t)=>Math.log1p(drag*v*t)/drag;
 const drift=(a,v,t)=>a.aim*t-(v-a.aim)*Math.expm1(-a.rate*t)/a.rate;
 
 // Soften the playable boundary. Keep an unbounded trajectory for the
@@ -68,7 +66,7 @@ function forecast(r) {
       } else if(o.type==='rail' && o.s-s<3.6 && o.s+o.len>s) {
         const vh=vy-GRAVITY*t-r.gradeAt(s)*speed/(1+drag*speed*t);
         if(railContact(o,s,x,h,vh)!==null){hit=o;break}
-      } else if(o.type==='stunt' && crossing && Math.abs(x-o.x)<4.5 && h<=.25){
+      } else if(o.type==='stunt' && crossing && (o.runIn || Math.abs(x-o.x)<4.5 && h<=.25)){
         hit=o;
         break;
       }
@@ -117,6 +115,12 @@ export function fly(r,direction,dt) {
   a.vx=damp(a.vx,a.aim,a.rate,dt);
   r.x=inside(a.x,c.half,a.room);
   a.scale=r.x===a.x?1:a.room?(c.half-Math.abs(r.x))/a.room:0;
+  // The gorge narrows before the second hoop. Retain the free line in
+  // a.x for the impact, while the board follows the actual inside face.
+  if(a.gap?.jump){
+    const limit=OPENING+.33*Math.max(0,Math.abs(next-a.gap.gate)-11);
+    r.x=clamp(r.x,-limit,limit);
+  }
   r.vx=a.vx*a.scale;
   const vy=r.vh+a.gradeSpeed;
   r.h+=vy*dt-.5*GRAVITY*dt*dt+c.slope(r.s)-c.slope(next);

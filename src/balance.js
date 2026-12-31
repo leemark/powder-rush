@@ -1,3 +1,4 @@
+import { OPENING } from './regions.js';
 import { SETTLE, failed, spinLeft, edgeLimit, verdict } from './landing.js';
 
 const degree=Math.PI/180;
@@ -23,7 +24,10 @@ export function assess(r,hit,feature) {
   const late=result==='late' && margin>=SETTLE/2;
   if(failed(result) && !spin && !late)return result;
 
-  const angle=hit.angle+spin-(late?a.edge*.84:0);
+  // A rider deflected at the middle ring can line up with the landing
+  // flags to square the board. Staying wide requires a real skid save.
+  const bump=a.hit && Math.abs(r.x)>OPENING ? Math.sign(r.x)*(r.difficulty==='chill'?19:32)*degree : 0;
+  const angle=hit.angle+spin-(late?a.edge*.84:0)+bump;
   const limit=edgeLimit(r,hit.normal);
   if(Math.abs(angle)>=limit || Math.abs(spin)>limit) {
     a.catchAngle=Math.abs(angle)>=limit?angle:spin;

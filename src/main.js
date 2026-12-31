@@ -1,6 +1,7 @@
 import { trails, makeCourse, rankFor, rng } from './course.js';
 import { ROUTES } from './mega.js';
-import { regions } from './regions.js';
+import { BONUS_POINTS } from './obstacles.js';
+import { regions, jumps, regionId } from './regions.js';
 import { JACKPOT, LAST_ROUND } from './double.js';
 import { Ride, FIXED } from './ride.js';
 import { trickBook } from './guide.js';
@@ -48,7 +49,11 @@ const halfpipe=trails.findIndex(c=>c.id==='halfpipe');
 const city=trails.findIndex(c=>c.id==='pipe-city');
 const mega=trails.findIndex(c=>c.id==='mega-park');
 const endlessKey=index=>index===mega?'megaBest':index===city?'cityBest':'endlessBest';
-const endlessHash=['#mega-endless','#endless-mega-park','#mega-park-endless'].includes(location.hash);
+const regionLink=()=>regions.findIndex(r=>'#mega-endless/'+regionId(r)===location.hash);
+const pickerLink=()=>location.hash==='#mega-endless/regions';
+const linkedRegion=regionLink();
+let startRegion=Math.max(0,linkedRegion);
+const endlessHash=pickerLink() || linkedRegion>=0 || ['#mega-endless','#endless-mega-park','#mega-park-endless'].includes(location.hash);
 let endlessMega=endlessHash || (!location.hash && settings.trail===mega && !!settings.endlessMega);
 const linkedTrail=trails.findIndex(t=>'#'+t.name.toLowerCase().replaceAll(' ','-')===location.hash);
 let state='home',current=endlessMega?mega:linkedTrail<0?settings.trail:linkedTrail;
@@ -67,7 +72,8 @@ function drawSelection() {
   $('trailName').textContent = endlessMega?'Endless Mega Park':trail.name;
   $('app').classList.toggle('endlessMega',endlessMega);
   $('trailIcon').innerHTML = '<use href="#i-' + (endlessMega?'infinity':trail.icon) + '"/>';
-  $('level').textContent = endlessMega?(stats.megaCombo?'Best combo':'5 pipes'):trail.level;
+  $('chooseRegion').hidden=current!==mega;
+  $('level').textContent = endlessMega && startRegion?'Start':endlessMega?(stats.megaCombo?'Best combo':'5 pipes'):trail.level;
   for(const [id,index] of [['quickPipe',halfpipe],['quickCity',city]]) {
     const selected=index===current;
     const course=trails[index];
@@ -78,7 +84,7 @@ function drawSelection() {
     shortcut.setAttribute('aria-label',selected?'Endless '+course.name:'Ride '+course.name);
   }
   const comboBest=stats.megaCombo?fmt(stats.megaCombo):regions.length+' regions';
-  $('length').textContent = endlessMega?comboBest:trail.pipe ? lengthText(trail) : Number(trail.length / 1000).toFixed(2).replace(/0$/,'') + ' km';
+  $('length').textContent = endlessMega?(startRegion?regions[startRegion].name:comboBest):trail.pipe ? lengthText(trail) : Number(trail.length / 1000).toFixed(2).replace(/0$/,'') + ' km';
   $('best').textContent = fmt(endlessMega?stats.megaBest:stats.best[current]);
   $('best').classList.toggle('long',$('best').textContent.length>9);
   $('app').dataset.trail = current;
@@ -131,7 +137,7 @@ window.addEventListener('load',()=>{
   const warm=()=>{
     if(state!=='home' || document.hidden || mountain)return;
     const trail=trails[current];
-    const names=['snow','pines','shell','surfaces',trail.id];
+    const names=['snow','pines','shell','surfaces',endlessMega?regions[startRegion].sky:trail.id];
     if(trail.pipe||endlessMega)names.push('crowd');
     if(!trail.pipe)names.push('rocks');
     if(trail.megaPark)names.push('cliff');
@@ -298,7 +304,8 @@ function how() {
   const leaning=tilt?.active;
   const intro=endlessMega?`${playTricks} ${hasTouch?'Wild + Spin':'B + Z'} in the air. A new landscape starts after each set of halfpipes. Keep your combo across all six.`:park?'Ride straight through the pink gates for giant loops and the blue gates for corkscrews. Steer wide for side jumps and rails.':multi?`Start in pipe 3. Tap ${hasTouch?'Grind':'G'} to catch a rail. On the rail, aim with ${leaning?'a tilt':'← →'} and tap ${hasTouch?'Hop':'G again'} to flip onto the pink line. Chain up to five rails in one jump.`:pipe?`${leaning?'Tilt to choose a wall.':'Pick a wall with an arrow.'} The board carries you across after each landing. ${leaning?'Tilt':'Press the arrow'} toward the next wall to pump for more height.`:`${leaning?'Tilt to carve. Level the phone to straighten out.':'Carve with the arrows. Ease off to straighten out.'} Ramps launch you automatically. Tap ${hasTouch?'Pop':'Space'} near the lip for extra air.`;
   const advice=endlessMega?`<p>${icon('loop')}<span><b>Double or Nothing.</b> Land the moves on the card for 5,000. Each win doubles the prize. Miss a goal and lose the prize. Eight wins pay 640,000 automatically.</span></p>
-      <p>${icon('peak')}<span><b>Find four secret routes.</b> ${leaning?'Tilt':'Carve'} left at the first loop for the cyan diamond. ${hasTouch?'Tap Hop':'Press Space'} at the entrance for the high line, then again on gold for a bigger exit.</span></p>
+      <p>${icon('bolt')}<span><b>Six signature jumps.</b> Stay between the markers, follow each jump’s cue and land it for ${fmt(BONUS_POINTS)} base points. Clip an obstacle and steer back to the middle to save your combo.</span></p>
+      <p>${icon('peak')}<span><b>Find four secret routes.</b> ${leaning?'Tilt':'Carve'} toward the cyan diamond before a loop or spiral. ${hasTouch?'Tap Hop':'Press Space'} at the entrance for the high line, then again on gold for a bigger exit.</span></p>
       <p>${icon('city')}<span><b>Chain the rails.</b> Ride straight for the first grind. ${hasTouch?'Tap Hop':'Tap G'} on a rail to flip to the next one. ${hasTouch?'Hold Grind':'Hold G'} to catch more as you cross the pipes.</span></p>
       <p>${icon('pipe')}<span><b>Pick a line.</b> Ride through the center gates for loops and spins. ${leaning?'Keep tilting':'Hold an arrow'} off a halfpipe lip to transfer.</span></p>`:park?`<p>${icon('loop')}<span><b>Time your exit.</b> Tap ${hasTouch?'Pop':'Space'} when the track turns gold for extra air. Hold ${hasTouch?'Nose press':'V'} to exit with a frontflip.</span></p>
       <p>${icon('bolt')}<span><b>Cross the canyon.</b> Stay centered to hit all three rings. ${playTricks} ${hasTouch?'Wild and Spin':'B + Z'} to stack tricks, then boost after the last ring.</span></p>`:multi?`<p>${icon('bolt')}<span><b>Jump farther.</b> ${hasTouch?'Tap Hop':'Tap G'} on gold to clear an extra crossing. ${hasTouch?'Charge':'Space'} in the air powers up your next jump.</span></p>
@@ -349,9 +356,28 @@ function trailMenu() {
    ${i===current?icon('check'):''}</button>`).join('');
   menu('trails','Choose a trail',`<div class="courses">${cards}</div>
     <h3>${levelName(settings.difficulty)} · Medal targets</h3>${medalList(t,scores().best[current])}
-    <div class="trailActions">${btn('goTrail','Drop in','primary','play')}${hasEndless?btn('goEndless','Endless','light','infinity'):''}</div>`,
-    {goTrail:()=>beginRun(false),goEndless:hasEndless&&startEndless},endlessMega?'goEndless':'goTrail');
+    <div class="trailActions">${btn('goTrail','Drop in','primary','play')}${hasEndless?btn('goEndless','Endless','light','infinity'):''}${t.megaPark?btn('goRegions','Regions','dark','peak'):''}</div>`,
+    {goTrail:()=>beginRun(false),goEndless:hasEndless&&startEndless,goRegions:t.megaPark&&regionMenu},endlessMega?'goEndless':'goTrail');
   trails.forEach((c,i)=>$('course'+i).onclick=()=>{changeTrail(i-current);trailMenu()});
+}
+function regionMenu() {
+  const won=jumps.filter((_,i)=>settings.masteredJumps & (1<<i)).length;
+  const cards=regions.map((r,i)=>{
+    const jump=jumps[i],done=!!(settings.masteredJumps & (1<<i));
+    return `<button class="choice drop" id="region${i}" style="--accent:${r.accent}">
+      <img src="${media(r.sky+'.webp')}" alt="">
+      <span><em>${r.name}</em>${jump.name}<small>${hasTouch?'':jump.key+' · '}${jump.action}</small></span>
+      ${done?'<b title="Landed '+jump.move+'" aria-label="'+jump.move+' landed">'+icon('check')+'</b>':''}
+    </button>`;
+  }).join('');
+  menu('regions','Choose a region',`
+    <p class="regionLead">Endless Mega Park &nbsp; · &nbsp; <b>${won}/${jumps.length} signatures</b> &nbsp; · &nbsp; +${fmt(BONUS_POINTS)} base points each</p>
+    <div class="courses">${cards}</div>`,{},'region'+startRegion);
+  regions.forEach((_,i)=>$('region'+i).onclick=()=>{
+    startRegion=i;
+    current=mega;
+    startEndless();
+  });
 }
 function options() {
   const check=(label,k)=>`<label class="setting">${label}<input type="checkbox" id="opt-${k}" ${settings[k]?'checked':''}></label>`;
@@ -520,6 +546,7 @@ function saveScore() {
   if(ride.flow){
     records.megaCombo=Math.max(records.megaCombo,ride.flow.best);
     settings.secretRoutes=(settings.secretRoutes|0)|ride.flow.discovered;
+    settings.masteredJumps=(settings.masteredJumps|0)|ride.flow.mastered;
   }
   settings.plays++;
   save();
@@ -559,7 +586,7 @@ function results() {
   ].filter(Boolean).join(' &nbsp; · &nbsp; '):'';
   const park=ride.parkStats;
   const count=(n,label)=>fmt(n)+' '+label+(n===1?'':'s');
-  const parkStats=flow?[count(park.loops+park.spirals+flow.secrets,'stunt'),...(flow.shortcuts?[count(flow.shortcuts,'high line')]:[]),count(park.gaps,'gap'),
+  const parkStats=flow?[count(park.loops+park.spirals+flow.secrets,'stunt'),...(flow.shortcuts?[count(flow.shortcuts,'high line')]:[]),count(park.gaps,'gap'),...(flow.signatures?[count(flow.signatures,'signature')]:[]),
     count(flow.rails,'crossing rail'),count(flow.transfers,'transfer')].join(' &nbsp; · &nbsp; '):park?`${park.loops+park.spirals} / 6 stunts &nbsp; · &nbsp; ${park.gold} gold exits &nbsp; · &nbsp; ${park.gaps} / 4 gaps &nbsp; · &nbsp; ${park.perfect} perfect`:'';
   const bank=ride.bank;
   const found=flow && discoveries(flow);
@@ -716,8 +743,8 @@ async function beginRun(endless) {
   tryTiltOnDrop=false;
   endlessMega=settings.endlessMega=current===mega && endless;
   settings.trail=current;
-  save();
-  const c=makeCourse(current,{lap:endlessMega?1:0});
+  drawSelection();save();
+  const c=makeCourse(current,{lap:endlessMega?1:0,startRegion:endlessMega?startRegion:0});
   if(c.pipe && endless)c.walls=Infinity;
   $('mountain').style.setProperty('--sky',c.sky);
   highlights=new Highlights();
@@ -816,6 +843,12 @@ document.addEventListener('keydown',e=>{
     if(e.repeat && (enter||code==='Space')){e.preventDefault();return}
     if(!e.repeat && mode==='trails' && ['ArrowLeft','ArrowRight'].includes(code)) {
       e.preventDefault();changeTrail(code==='ArrowLeft'?-1:1);trailMenu();
+    } else if(mode==='regions' && /^Arrow/.test(code)){
+      e.preventDefault();
+      const columns=getComputedStyle(body.querySelector('.courses')).gridTemplateColumns.split(' ').length;
+      const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns};
+      const index=Number(document.activeElement.id.slice(6))||0;
+      $('region'+((index+delta[code]+regions.length)%regions.length)).focus();
     } else if(!e.repeat && mode==='pause' && code==='KeyP') resume();
     else if(!e.repeat && ['pause','results'].includes(mode) && code==='KeyR')restart();
     return;
@@ -827,6 +860,7 @@ document.addEventListener('keydown',e=>{
       e.preventDefault();start();
     } else if (code==='ArrowLeft'||code==='ArrowRight') {e.preventDefault();changeTrail(code==='ArrowLeft'?-1:1);document.activeElement.blur()}
     else if (code==='KeyH') how();
+    else if (code==='KeyR') regionMenu();
     else if (/^(Digit|Numpad)[1-3]$/.test(code)) {
       e.preventDefault();
       selectDifficulty(levels[Number(code.at(-1))-1]);
@@ -888,7 +922,7 @@ for(const b of document.querySelectorAll('[data-hold]')) {
 }
 for (const [id,action] of Object.entries({
     bank:()=>{if(state==='playing')ride.press('bank')},rewind,
-    play:start,quickMega:()=>{changeTrail(mega-current);start()},
+    play:start,chooseRegion:regionMenu,quickMega:()=>{changeTrail(mega-current);start()},
     quickEndless:()=>{changeTrail(mega-current);startEndless()},quickPipe:()=>quickPipe(halfpipe),quickCity:()=>quickPipe(city),help:how,guide:book,previous:()=>changeTrail(-1),next:()=>changeTrail(1),trailInfo:trailMenu,
     settings:options,fullscreen:fullScreen,sound:toggleSound,close:goBack,pause
   })) $(id).onclick=action;
@@ -910,6 +944,19 @@ window.addEventListener('resize',()=>{
   if(replay)replay.seek(replay.time);
   if(mountain && ride && (state==='paused'||state==='results'))mountain.render(ride,0);
 });
+
+// A shared link can point straight at the six choices. Switching links
+// while the game is already open must never abandon a live ride.
+window.addEventListener('hashchange',()=>{
+  if(state!=='home' || !location.hash.startsWith('#mega-endless'))return;
+  closePanel();
+  startRegion=Math.max(0,regionLink());
+  current=mega;
+  endlessMega=true;
+  drawSelection();
+  if(pickerLink())regionMenu();
+});
+if(pickerLink())$('app').addEventListener('menuReady',regionMenu,{once:true});
 
 // Reveal the menu only once its touch and keyboard handlers are attached.
 $('startup').dispatchEvent(new Event('ready'));

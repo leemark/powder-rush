@@ -13,4 +13,27 @@ export const regions=[
   {name:'Caldera',sky:'caldera',light:1,glow:[.23,.81,.71,'#ff7030',.39],accent:'#ffb267',
     paint:{snow:'#ffdabd',shade:'#a46c81',shadeDeep:'#5b344e',fog:'#a4505c',flags:'#ff5328',second:'#532184',sun:'#ffa063'}}
 ];
-export const regionAt=lap=>regions[(lap-1)%regions.length];
+const index=lap=>(lap-1)%regions.length;
+export const regionAt=lap=>regions[index(lap)];
+
+// Free air to either side of the centre, in metres.
+export const OPENING=9;
+
+// Each lap includes one of these jumps. Speed and impulse are in m/s.
+// A longer flight gets more room to land and to set up the next trick.
+export const jumps=[
+  {id:'express',key:'X / V',name:'Glacier Express',move:'Train flip',action:'Flip over the train',
+    width:80,speed:27,lift:22,height:10.6,runout:224},
+  {id:'cyclone',key:'C',name:'Storm Eye',move:'Wind lift',action:'Grab in the turbine',
+    width:102,speed:27,lift:24,height:11,runout:278},
+  {id:'timber',key:'Space',name:'Timberline',move:'Branch hop',action:'Hop to the high branch',
+    width:88,speed:25,lift:21,height:10,runout:236,grind:112},
+  {id:'neon',key:'Z',name:'Neon Break',move:'Pixel smash',action:'Spin through the sign',
+    width:116,speed:32,lift:21.5,height:12,runout:282},
+  {id:'falls',key:'Space',name:'Icefall',move:'Ice slingshot',action:'Pop on gold',
+    width:108,speed:29,lift:23,height:10,runout:262,grind:136},
+  {id:'lava',key:'Space',name:'Lava River',move:'Eruption',action:'Boost at the third ring',
+    width:144,speed:30,lift:28,height:14,runout:340}
+];
+export const jumpAt=lap=>jumps[index(lap)];
+export const regionId=r=>r.name.toLowerCase().replaceAll(' ','-');

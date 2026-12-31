@@ -1,4 +1,5 @@
 import { TAU, clamp, damp, ease } from './course.js';
+import { BONUS_POINTS } from './obstacles.js';
 import { timed, approach, turnAngle } from './landing.js';
 
 // One animation channel each for twisting, flipping, grabbing and specials.
@@ -46,7 +47,7 @@ export function trickScore(a) {
   const railStyle=(a.entry?.points||0)+(a.entry?.count && categories?165:0);
   const variety = railStyle + Math.max(0,categories-1)*130 + Math.max(0,a.grabs.length-1)*100;
   const rewind=flip>a.flip.positive && a.flip.positive>0;
-  return spin*155+flip*215+a.specialPoints+a.gripTime*108+(a.grip?90:0)+variety+(rewind?280:0);
+  return (a.signature?BONUS_POINTS:0)+spin*155+flip*215+a.specialPoints+a.gripTime*108+(a.grip?90:0)+variety+(rewind?280:0);
 }
 
 export function comboParts(a,live=false) {
@@ -55,11 +56,12 @@ export function comboParts(a,live=false) {
   if(rotation)parts.push(rotation);
   // A rail transfer is credited on the flight out, once the rail moves are known.
   if(a.transfer && !a.approach)parts.push(a.transfer.steps===2?'Double transfer':'Transfer');
+  if(a.signature)parts.push(a.signature);
   if(a.alley)parts.push('Alley-oop');
   if(a.entry && !a.transfer?.rail)parts.push(...a.entry.parts);
   parts.push(...a.grabs,...a.tricks.map(t=>t.name));
   if (live && a.special) parts.push(a.special.name);
-  if(!parts.length && !a.approach)parts.push(({canyon:'Canyon jump',stunt:'Kick out',pipe:'Wall air',rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]||'Air');
+  if(!parts.length && !a.approach)parts.push(({canyon:a.gap?.jump?.name||'Canyon jump',stunt:'Kick out',pipe:'Wall air',rail:'Rail pop',bank:'Wall air',mega:'Big air',xl:'Sky high',ramp:'Air',ollie:'Ollie'})[a.kind]||'Air');
   return parts;
 }
 // Keep the main rotation visible on the short in-run label. The replay
@@ -180,7 +182,7 @@ export function updateTricks(r,k,dt) {
   }
   a.gripPose=damp(a.gripPose,holding?1:0,16,dt);
   specialTrick(r,a,held,dt,left);
-  a.combo=a.spin.count+a.flip.count+a.grabs.length+a.tricks.length+(a.entry?.count||0)+Number(!!a.transfer);
+  a.combo=a.spin.count+a.flip.count+a.grabs.length+a.tricks.length+(a.entry?.count||0)+Number(!!a.transfer)+Number(!!a.signature);
   a.move=moveName(a,true);
 }
 

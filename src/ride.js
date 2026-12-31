@@ -1,6 +1,8 @@
 import { takeoff, trickScore, trickKeys, specialMap, updateTricks, comboParts, moveName, grindState, updateGrind, transferGrind } from './tricks.js';
 import { catchStunt, rideStunt, launchGap } from './stunts.js';
 import { absorb, bankAir, carve, clearEdges, contact, loadPop, ollie, recover, rideSurface, takeRamp } from './board.js';
+import { jumps } from './regions.js';
+import { overVent, crossObstacle, signature } from './obstacles.js';
 import { fly, startFlight } from './flight.js';
 import { assess, balanceStep, countersteer, savedFlight, STRAIGHT } from './balance.js';
 import { Halfpipe } from './pipe.js';
@@ -196,10 +198,12 @@ export class Ride {
     this.taps.jump=0;
     // An arcade double jump conserves sideways momentum. The cap prevents
     // an early second tap from carrying the rider off the top of the screen.
-    const ceiling=this.pipe?PIPE.radius+PIPE.boostedMax:a.gap?47:a.kind==='xl'?21:14.8;
+    const eruption=overVent(this);
+    const ceiling=eruption?64:a.gap?.jump?.id==='lava'?60:this.pipe?PIPE.radius+PIPE.boostedMax:a.gap?47:a.kind==='xl'?21:14.8;
     const cap=Math.sqrt(Math.max(0,2*GRAVITY*(ceiling-this.h)));
     const before=this.vh;
-    this.vh=Math.max(this.vh,Math.min(cap,Math.max(7.35,this.vh+4.25)));
+    this.vh=Math.max(this.vh,Math.min(cap,Math.max(eruption?16:7.35,this.vh+4.25)));
+    if(eruption)signature(this);
     if(this.vh>before){
       resetApproach(a);
       if(!this.pipe)startFlight(this);
@@ -274,6 +278,11 @@ export class Ride {
     }
     if(a.gap){
       this.parkStats.gaps++;
+      if(a.gap.jump?.grind)this.stats.rails++;
+      if(a.signature){
+        this.flow.signatures++;
+        this.flow.mastered|=1<<jumps.indexOf(a.gap.jump);
+      }
       if(a.rings===3)this.parkStats.perfect++;
     }
     // A recovered jump carries a live combo even with no new trick.
@@ -300,7 +309,7 @@ export class Ride {
       (style?1.28:1-this.stale*.17) * (clean?1.13:1) * (perfect?1+BONUS:1));
     if(clean && n>0) this.pump=Math.min(3.1,1.2+n*.31);
     if (wall || n || a.pop || a.kind === 'ramp' || a.kind === 'mega' || a.kind === 'xl' || a.hoop) {
-      this.award(name, base, { parts, moves:n, style, clean, perfect, saved, wall, plain:carry || !n && (!!this.flow||!!wall||(!a.hoop && !a.pop)), ring: a.hoop, gap:a.gap, rings:a.rings, stunt:a.entry?.stunt, gold:a.entry?.sweet, time: a.t+(a.entry?.airTime||0), pop: a.pop });
+      this.award(name, base, { parts, moves:n, style, clean, perfect, saved, wall, plain:carry || !n && (!!this.flow||!!wall||(!a.hoop && !a.pop)), ring: a.hoop, gap:a.gap, rings:a.rings, stunt:a.entry?.stunt, signature:a.signature, gold:a.entry?.sweet, time: a.t+(a.entry?.airTime||0), pop: a.pop });
       this.gain(scale * (.035 + Math.min(4,n) * .043 + (style ? .04 : 0) + (a.hoop ? .05 : 0)));
       this.lastName = fullName;
     }
@@ -449,7 +458,7 @@ export class Ride {
       else this.s+=this.speed*dt;
       this.score += (this.s-prevS)*1.5;
       if(this.pipe)this.pipe.step(this,k,dt);
-      else this.park(k,dt,prevS);
+      else this.park(k,dt,prevS,prevX);
     }
     // Measure actual board travel, including carving, grade and vertical
     // speed. Brief smoothing removes single-step noise at the lip.
@@ -480,7 +489,7 @@ export class Ride {
       this.speed+=clamp((aim-this.speed)*(this.rush||this.boost||k.down?3.3:1.18),-18,12)*dt;
     } else carve(this,direction,dt);
   }
-  park(k,dt,prevS) {
+  park(k,dt,prevS,prevX) {
     const c=this.course;
     if (this.rail) {
       this.x = damp(this.x, this.rail.x, 23, dt);
@@ -514,7 +523,8 @@ export class Ride {
       if (ds > (c.megaPark?34:25)) break;
       if (this.collected.has(o.key)) continue;
       if(o.type==='stunt' && !this.rail && ds<=19 && prevS<=o.s){
-        if(ds<=0 && dx<4.5 && this.h<=.25){
+        if(ds<=0 && (o.runIn || dx<4.5 && this.h<=.25)){
+          if(o.runIn)this.s=o.s;
           catchStunt(this,o);
           return;
         }
@@ -565,6 +575,7 @@ export class Ride {
       ramp=null;
     }
     if (this.air) {
+      if(this.air.gap?.jump)crossObstacle(this,prevS,prevX-c.center(prevS));
       updateTricks(this,k,dt);
       if (this.h <= ground) {
         this.h = ground;

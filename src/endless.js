@@ -8,7 +8,7 @@ import { passGates } from './double.js';
 // All counters live on the ride, outside the replaceable course geometry.
 export function newRun() {
   return {distance:0,moves:0,best:0,walls:0,transfers:0,hops:0,rails:0,armed:false,next:null,
-    stop:0,pot:0,streak:0,bestStreak:0,wins:0,cashed:0,jackpots:0,secrets:0,discovered:0,shortcuts:0};
+    signatures:0,mastered:0,stop:0,pot:0,streak:0,bestStreak:0,wins:0,cashed:0,jackpots:0,secrets:0,discovered:0,shortcuts:0};
 }
 
 export function linkLanding(r,a,carry) {
@@ -62,7 +62,7 @@ function planExit(r) {
   if(f.next && lane===f.next.tail.lane && margin>=28 && margin<=86)return;
   const s=Math.ceil((landing+38)/BAY)*BAY;
   const tail={city:c.city,s,x:p.centers[lane],lane};
-  f.next=makeCourse(c.index,{lap:c.lap+1,tail});
+  f.next=makeCourse(c.index,{lap:c.lap+1,tail,startRegion:c.startRegion});
 }
 
 // At touchdown, move the origin to the receiving lane on a rail-bay

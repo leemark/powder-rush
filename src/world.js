@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { OPENING } from './regions.js';
 import { MEGA_GRADE, trackPoint } from './mega.js';
 import { paint } from './geometry.js';
 import { bannerTexture, cullPipes, lampMaterial, laneSigns } from './pipe-park.js';
@@ -249,7 +250,10 @@ export class Mountain {
       this.crowd=texture('crowd').then(map=>{this.materials.crowd.map=map});
     }
     const skyName=c.region?.sky||c.id;
-    if(!this.backgrounds.has(skyName))this.backgrounds.set(skyName,texture(skyName));
+    if(!this.backgrounds.has(skyName)){
+      const cached=this.weather?.ready.get(skyName);
+      this.backgrounds.set(skyName,cached?Promise.resolve(cached):texture(skyName));
+    }
     try {
       [this.sky]=await Promise.all([this.backgrounds.get(skyName),this.surfaces,
         c.pipe?null:this.details,c.megaPark?this.cliff:null,stadium?this.crowd:null]);
@@ -266,8 +270,6 @@ export class Mountain {
     this.rider.reflect(this.sky);
     this.scene.fog=new THREE.Fog(c.fog,35,232);
     illuminate(this,c);
-    if(c.region)(this.weather??=new Weather(this)).prepare(c,texture);
-    else if(this.weather)this.weather.flakes.visible=false;
     this.rider.tilt=this.rider.lean=this.rider.slide=this.rider.rise=0;
     this.spray.reset();this.trails.reset();
     this.cameraState={};
@@ -282,9 +284,13 @@ export class Mountain {
       const park=this[key]={piste:piste.clone(),static:buildings.clone(),banner:banner.clone(),
         pines:pines.clone(),shade:shade.clone(),crowd:crowd.clone(),lamps:lamps.clone(),lanes:laneSigns(c)};
       if(c.city)Object.assign(park,{cliff:cliff.clone(),details:details.clone(),
+        glaze:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,color:'#6fdefd'}),
+        magma:new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,color:'#ff5d17'}),
         junction:new THREE.MeshBasicMaterial({map:junctionSigns(),side:THREE.DoubleSide})});
       if(!this.software)parkSky(park,this);
     }
+    if(c.region)(this.weather??=new Weather(this)).prepare(c,texture);
+    else if(this.weather)this.weather.flakes.visible=false;
     this.track(c,0);
     this.resize();
   }
@@ -328,9 +334,12 @@ export class Mountain {
     const multi=c.pipes>1;
     // A stunt mesh lives in the section containing its entrance. Keep
     // it until its exit is safely behind the chase camera.
+    const gap=c.city && c.gaps[0],feeder=c.feeder;
     const active=c.megaPark && c.tracks.find(o=>s>=o.s && s<=o.s+o.len+(c.city?48:16));
     const back=s-(c.city&&!replay?34:multi?182:replay||c.pipe?156:16);
-    const first=active?Math.min(back,active.s):back;
+    let first=active?Math.min(back,active.s):back;
+    if(feeder && s>=feeder.s && s<=feeder.s+feeder.len+22)first=Math.min(first,feeder.s);
+    if(gap && s>=gap.s && s<=gap.end+24)first=Math.min(first,gap.s);
     const end=s+(replay && !multi?150:182);
     if(c.city){
       const tail=c.tail,x=preview?tail.x:0,z=preview?tail.s:0;
@@ -390,7 +399,7 @@ export class Mountain {
     const boost=ease('fast',r.rush?1:r.boost?.6:0,3);
     const curve = Math.atan((c.center(s+9)-c.center(s-6))/15);
     const heading=ease('head',curve,9);
-    const jump=Math.min(1,r.h/5);
+    const jump=clamp(r.h/5,0,1);
     const d=4.87+jump*.48+Math.max(0,(1.2-this.aspect))*1.4;
     const pitch = -.398 + ((c.slope(s+9)-c.slope(s-7))/16+.218)*.5 - .025*jump;
     const roll = ease('roll',.05*turn*motions,6);
@@ -465,6 +474,24 @@ export class Mountain {
       camera.position.y+=high*2.8;
       camera.rotation.x-=high*.152;
       camera.fov+=high*5;
+      const jump=r.air.gap.jump;
+      if(jump){
+        // Keep the board below the next ring on the way up. Tilt the
+        // view over the trailing shoulder to reveal the river or train.
+        const under=jump.id==='lava'||jump.id==='express';
+        const pos=camera.position;
+        const reveal=under&&!this.settings.lowMotion?high*smooth(clamp((r.air.gap.lastRing+30-s)/42,0,1)):0;
+        const side=2.9*reveal;
+        const gate=1-smooth(clamp((Math.abs(s-r.air.gap.gate)-12)/21,0,1));
+        pos.x+=side*clamp((OPENING-1-x)/3,0,1)-gate*x*.49;
+        pos.y+=reveal*(jump.id==='lava'?5.35:3.05)-gate*Math.abs(x)*.19;
+        const aim=camera.getWorldDirection(this.aim).multiplyScalar(9).add(pos);
+        const frame=clamp(.2+r.air.t*2,0,1)*smooth(clamp(h/7,0,1));
+        aim.x=mix(aim.x,x,frame);
+        aim.y=mix(aim.y,r.course.slope(s)+h+1.53,frame);
+        aim.z=mix(aim.z,-s-1.24,frame);
+        camera.lookAt(aim);
+      }
     }
     if(!rail?.stunt)return;
     // Hold the horizon still as the rider inverts. Approach the loop
@@ -478,6 +505,31 @@ export class Mountain {
     const radius=(replay?.82:1)*Math.max(1,.79/aspect);
     const y=r.course.slope(s)+h,hand=rail.hand;
     const swing=replay?(view===0?Math.sin(g.progress*Math.PI*2)*.28:view===2?-.21:.1):0;
+    if(rail.runIn){
+      // Sweep out over the drop. Keep the camera above the local
+      // tangent, looking into the valley as the rail falls away.
+      const ice=rail.runIn.jump.id==='falls';
+      const dy=ny>0?nz/ny:0;
+      const steep=ice?clamp(-dy/1.65,0,1):0;
+      const boom=Math.min(1,g.distance/18)*smooth(clamp((rail.length-g.distance)/14,0,1));
+      const alternate=ice||g.shortcut?-.88:-.12;
+      const angle=(view===1?1.19:view===0?alternate:view===2?.24:this.settings.lowMotion?0:ice?.48:.29)*hand;
+      const radius=ice?9.25:7.6;
+      const d=radius*Math.cos(angle),pos=camera.position;
+      const aim=replay?this.aim.set(x,y+.78,-s):camera.getWorldDirection(this.aim).multiplyScalar(6.3).add(pos);
+      const back=trackPoint(rail,Math.max(0,g.distance-d),g.offset);
+      const above=r.course.slope(back.s)+back.h-y;
+      const lift=3.55+steep*2+Math.max(-1.7,above*.8);
+      pos.x=mix(pos.x,x+radius*Math.sin(angle),boom);
+      pos.y=mix(pos.y,y+lift,boom);
+      pos.z=mix(pos.z,-s+d*(1-.51*steep),boom);
+      aim.x=mix(aim.x,x,boom);
+      aim.y=mix(aim.y,y+1.37+.52*steep,boom);
+      aim.z=mix(aim.z,-s-.5,boom);
+      camera.lookAt(aim);
+      camera.fov=mix(camera.fov,(replay?52:67)+Math.max(0,1-aspect)*10,boom);
+      return;
+    }
     if(rail.secret){
       // Stay inside the bore on the inverted path. Look a few metres
       // down the actual line so the return to the main piste is legible.
@@ -713,6 +765,19 @@ export class Mountain {
       // pylon. Follow the rider between them before swinging to the side.
       spin=mix(-Math.atan2(r.x-r.rail.x,5),spin,smooth(clamp((r.grind.distance-8)/13,0,1)));
     }
+    // Stay behind the curved launch and keep the orbit inside the
+    // throat of the rotor or the display, especially on a tall screen.
+    if(r.rail?.runIn || r.air?.gap?.jump?.grind){
+      const exit=r.rail?.runIn?.s??r.air.gap.s;
+      spin*=smooth(clamp(Math.abs(s-exit)/17,0,1));
+    }
+    if(r.air?.gap?.jump){
+      const d=Math.abs(s-r.air.gap.gate);
+      const pass=smooth(clamp((d-18)/12,0,1));
+      const centre=-.08*r.x+clamp(spin,-.33,.33);
+      const wide=smooth(clamp((Math.abs(r.x)-11)/5,0,1));
+      spin=mix(centre,spin,pass*(1-wide));
+    }
     if(r.pipe)spin=angle===0?(.28+2.55*t)*side:angle===1?1.45*side:.52*side;
     if(transfer) {
       // The camera needs to be inside the departure wall at takeoff and
@@ -778,6 +843,9 @@ export class Mountain {
     if(name==='railPop')fx.spray(r,e.sweet?69:33,1.25,'rail');
     if(name==='land') fx.spray(r,Math.round(14+82*e.impact),.55+.96*e.impact);
     if(name==='jump') fx.spray(r,29,.97);
+    if(name==='clipGate')fx.spray(r,47,1.13,'rail');
+    if(name==='signature' && !this.settings.lowMotion)fx.spray(r,27,1.35,'gold');
+    if(name==='gust' && !this.settings.lowMotion)fx.spray(r,65,1.75);
     if(name==='airBoost') fx.spray(r,68,1.22,'rush');
     if(name==='linked' && !this.settings.lowMotion) fx.spray(r,62,1.92,'gold');
     if(name==='transfer') fx.spray(r,e.steps===2?65:32,1.3,'rush');
@@ -812,6 +880,7 @@ export class Mountain {
       for(const {userData} of this.sections.values()){
         userData.lift?.(r.time);
         userData.ride?.(r);
+        userData.obstacle?.(r,!!this.settings?.lowMotion);
       }
     }
     if(this.grindShadow)this.grindContact(r);

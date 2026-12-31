@@ -7,6 +7,7 @@ import {makeCourse} from '../src/course.js';
 import {SunShadow} from '../src/shadow.js';
 import {Pose} from '../src/pose.js';
 import {Mountain} from '../src/world.js';
+import {Weather} from '../src/weather.js';
 import {Ride} from '../src/ride.js';
 import {sun} from '../src/light.js';
 
@@ -124,4 +125,30 @@ test('Auto recovers resolution only after sustained smooth frames and respects e
   view.settings.quality='High';
   sample(25);
   assert.equal(view.limit,1190);
+});
+
+test('sky and river preloads are shared and a failed ice texture leaves a playable fallback for the next pass', async()=>{
+  const glaze=new THREE.MeshBasicMaterial({color:'#6fdefd'});
+  const magma=new THREE.MeshBasicMaterial({color:'#ff5d17'});
+  const m={mixed:{glaze,magma},backgrounds:new Map(),scene:{fog:{}}};
+  const w=Object.assign(Object.create(Weather.prototype),{m,ready:new Map(),pending:new Map()});
+  const names=[];
+  w.load=async name=>{
+    names.push(name);
+    if(name==='glaze' && names.length===1)throw new Error('Connection interrupted');
+    return new THREE.Texture();
+  };
+  await Promise.all([w.warm(4),w.warm(4)]);
+  assert.deepEqual(names,['glaze','icefalls']);
+  assert.equal(glaze.map,null);
+  assert.equal(glaze.color.getHex(),0x6fdefd);
+  await w.warm(4);
+  assert.ok(glaze.map?.isTexture);
+  assert.equal(glaze.color.getHex(),0xffffff);
+  await Promise.all([w.warm(1,4),w.warm(5),w.surface('caldera')]);
+  assert.deepEqual(names,['glaze','icefalls','glaze','magma','caldera']);
+  assert.ok(magma.map?.isTexture);
+  assert.equal(w.pending.size,0);
+  await w.warm(11);
+  assert.equal(names.length,5);
 });

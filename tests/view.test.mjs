@@ -97,3 +97,53 @@ test('the moving gondola, tunnel, roofs and snow slide leave a clear view on bot
     }
   }
 });
+
+test('grind entrances and airborne gates keep the rider visible in play and every replay angle',()=>{
+  const mat=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+  const materials={static:mat,piste:mat,pines:mat,cliff:mat,shade:mat,details:mat};
+  const ray=new THREE.Raycaster();
+  for(const startRegion of [0,1,2,3,4,5]){
+    const c=makeCourse(6,{lap:1,startRegion});
+    const gap=c.gaps[0];
+    const sections=new Set([gap.start,gap.s].map(s=>Math.floor(s/SECTION)));
+    const scenery=[...sections].map(i=>buildSection(c,i,materials));
+    for(const high of [false,true]){
+      const r=new Ride(c),m=cameraRig(high?390/844:844/390),{camera}=m;
+      const marks=gap.jump.grind?[.21,.47,.55,.58,.6,.64,.76,.83,.98].map(u=>gap.start+u*gap.jump.grind):[];
+      marks.push(...[-17,-8,-4,-1,0,2,4,7,10,13,16,21,32].map(d=>gap.gate+d));
+      let frame=0;
+      while(marks.length && r.time<29){
+        if(high && r.rail?.runIn && r.grind.progress>.18 && r.rail.high)r.press('jump');
+        if(high && r.air?.gap && !r.air.boosted && r.air.t>.6)r.press('jump');
+        r.step(FIXED,r.air?.gap?{spin:true,grab:true,flip:true}:{});
+        // Follow through the downhill compression between sample points.
+        if(r.time-frame>=4*FIXED || r.s>=marks[0]){
+          m.pose(r,r.time-frame);
+          frame=r.time;
+        }
+        if(r.s<marks[0])continue;
+        marks.shift();
+        for(const group of scenery){
+          group.userData.obstacle?.(r,false);
+          group.updateMatrixWorld();
+        }
+        const body=new THREE.Vector3(r.x,c.slope(r.s)+r.h,-r.s);
+        if(r.rail){
+          const {lo,t}=trackPoint(r.rail,r.grind.distance),path=r.rail.path;
+          body.addScaledVector(new THREE.Vector3().fromArray(path[lo].up).lerp(new THREE.Vector3().fromArray(path[lo+1].up),t),.84);
+        }else body.y+=.85;
+        for(const angle of [-1,0,1,2]){
+          if(angle>=0)m.renderReplay(r,(r.s-gap.start)/(gap.end-gap.start),angle,-1);
+          camera.updateMatrixWorld();
+          const pos=body.clone().project(camera);
+          const detail=gap.name+' at '+r.s.toFixed(1)+' m, camera '+angle;
+          assert.ok(Math.abs(pos.x)<.67 && Math.abs(pos.y)<.68,detail);
+          ray.set(camera.position,body.clone().sub(camera.position).normalize());
+          ray.far=camera.position.distanceTo(body)-.18;
+          assert.ok(!ray.intersectObjects(scenery).some(hit=>hit.object.visible),detail);
+        }
+      }
+      assert.equal(marks.length,0,gap.name);
+    }
+  }
+});

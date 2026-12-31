@@ -2,6 +2,9 @@
 // underneath themselves, so track position alone cannot locate the rider.
 // Index the swept track by *travelled 3D distance* instead. Both simulation
 // and rendering use this table, including the upside-down segments.
+import { GRAVITY, distance } from './ballistics.js';
+import { jumpAt } from './regions.js';
+
 const tau=2*Math.PI;
 const smooth=t=>t*t*(3-2*t);
 const unit=(x,y,z)=>{
@@ -125,6 +128,42 @@ function secretRoute(rail,hand,x,route){
   return low;
 }
 
+// A snow fan the full width of the approach narrows into a single
+// grind. The ice drops below the lip of the gorge before curving up.
+// The two log paths share the approach and the ramp at the far end.
+export const feederBlend=distance=>1-smooth(Math.min(1,distance/36));
+export const BRANCH=.39;
+export const hopOpen=(rail,grind)=>!!rail?.high && grind.progress<=(rail.runIn?BRANCH:FORK);
+function approachTrack(gap,hand,high=false) {
+  const {jump,start:s}=gap;
+  const {grind:len,height}=jump;
+  const ice=jump.id==='falls';
+  const path=[];
+  for(let i=0;i<=160;i++){
+    const u=i/160;
+    const ease=(a,b)=>smooth(Math.min(1,Math.max(0,(u-a)/(b-a))));
+    const curl=Math.sin(Math.PI*ease(.33,.92));
+    const exit=Math.max(0,(u-.77)/.23);
+    // Linear takeoff tangent, horizontal entry into the compression.
+    const kick=exit*exit*(1.74-.74*exit);
+    let h,x;
+    if(ice){
+      x=hand*5*curl;
+      h=12*ease(.27,.46)-28*ease(.47,.67)+(16+height)*kick;
+    }else{
+      const hop=high?ease(.4,.57)*(1-ease(.71,.89)):0;
+      x=hand*(6*curl-12*hop);
+      h=3.6*ease(.32,.63)+(height-3.6)*kick+6.7*hop;
+      if(high && u>.4 && u<.57)h+=2.7*Math.sin(Math.PI*(u-.4)/.17);
+    }
+    path.push({x,s:s+len*u,h,up:[0,1,MEGA_GRADE]});
+  }
+  const o=measure({type:'stunt',stunt:true,runIn:gap,name:ice?'Waterfall grind':'Cedar grind',
+    x:0,hand,s,len,path,turns:1});
+  if(!ice && !high)o.high=approachTrack(gap,hand,true);
+  return o;
+}
+
 // Interpolate the contact point on exactly the same segment as the mesh.
 export function trackPoint(track,distance,offset=0) {
   const path=track.path;
@@ -138,7 +177,9 @@ export function trackPoint(track,distance,offset=0) {
   const t=Math.max(0,Math.min(1,(distance-a.at)/(b.at-a.at)));
   const mix=(x,y)=>x+(y-x)*t;
   const p={x:mix(a.x,b.x),s:mix(a.s,b.s),h:mix(a.h,b.h),lo,t};
-  if(offset && distance<18) {
+  if(offset && track.runIn){
+    p.x+=offset*feederBlend(distance);
+  }else if(offset && distance<18) {
     // Interpolate the two actual edge positions in the track plane.
     // Account for the y shift that comes from the change in slope.
     const edge=i=>offset*mix(entryBlend(a.at)*a.side[i],entryBlend(b.at)*b.side[i]);
@@ -176,18 +217,20 @@ const patterns=[
   ['loop','gap'],['twist','loop'],['gap','double'],['loop','gap','twist'],
   ['gap','loop'],['double','gap'],['loop','twist','gap'],['gap','loop','double']
 ];
-const canyons=['First light','Glacier gap','Cloud nine','Skyfall','Split peak','Whiteout'];
-function endlessLayout(lap,random) {
+function endlessLayout(lap,random,startRegion) {
+  const special=jumpAt(lap+startRegion);
   const first=lap===1;
   const tracks=[],jumps=[];
-  const pattern=patterns[(lap-1)%patterns.length];
-  let s=first?44:pattern[0]==='gap'?136:108;
+  const pattern=first && startRegion?['gap','loop']:patterns[(lap-1)%patterns.length];
+  let s=pattern[0]==='gap'?136:first?44:108;
   let hand=lap%2?1:-1;
-  for(const kind of pattern) {
+  // Keep every loop, spiral and diamond on doubles-only layouts too.
+  for(const kind of pattern.includes('gap')?pattern:[...pattern,'gap']) {
     if(kind==='gap'){
-      const width=first?80:76+2*Math.floor(random()*13);
-      jumps.push([s,width,canyons[(lap-1)%canyons.length]]);
-      s+=224;
+      const width=special.width+(first?0:2*Math.floor(random()*7)-6);
+      s+=special.grind||0;
+      jumps.push([s,width,special.name,special]);
+      s+=special.runout;
     } else {
       const loop=kind==='loop',double=kind==='double';
       const radius=loop?(first?17:17+Math.floor(random()*7)):6+random()*1.25;
@@ -204,8 +247,8 @@ function endlessLayout(lap,random) {
   return {tracks,jumps,pipeStart:Math.ceil(s/SECTION)*SECTION,walls:first?3:2+Math.floor(random()*3)};
 }
 
-export function megaFeatures(add,objects,lap,random) {
-  const {tracks,jumps,...route}=lap?endlessLayout(lap,random):classicLayout();
+export function megaFeatures(add,objects,lap,random,startRegion=0) {
+  const {tracks,jumps,...route}=lap?endlessLayout(lap,random,startRegion):classicLayout();
   const gaps=[],routes=[];
   if(lap>1)add('boost',0,12,{len:11,w:8});
   const line=(s,x,n,step)=>{
@@ -233,16 +276,33 @@ export function megaFeatures(add,objects,lap,random) {
       line(rail.s-19,x,3,5.5);
     }
   }
-  for(const [s,width,name] of jumps){
-    const gap={s,width,end:s+width,name};
+  let feeder=null;
+  for(const [s,width,name,jump] of jumps){
+    const start=s-(jump?.grind||0),gap={s,start,width,end:s+width,name,jump};
     gaps.push(gap);
-    add('ramp',0,s,{gap,xl:true,mega:true,w:37,len:32,height:10.6});
-    line(s-60,0,5,5.5);
-    // Three bonus rings trace the unboosted launch. Late boosts can
-    // extend the flight after threading the whole set.
-    for(const [offset,h] of [[24,27.35],[54,36.15],[86,30.35]]){
-      add('hoop',0,s+offset,{h,radius:4.15,gap});
+    if(jump?.grind){
+      feeder=approachTrack(gap,lap%2?1:-1);
+      objects.push(feeder);
+    }else add('ramp',0,s,{gap,xl:true,mega:true,w:37,len:32,height:jump?.height||10.6});
+    line(start-60,0,5,5.5);
+    // Trace the unboosted flight. Slightly raise the last ring to
+    // admit both a regular takeoff and a pop on the gold strip.
+    let rings=[[24,27.35],[54,36.15],[86,30.35]];
+    if(jump && jump.id!=='express'){
+      const {speed,lift,height}=jump;
+      rings=[.42,.94,1.39].map(f=>{
+        const t=f*lift/GRAVITY;
+        const d=distance(speed,t);
+        const h=height+(lift+.74)*t-GRAVITY*t*t/2+.9+MEGA_GRADE*(speed*t-d);
+        return [d,h];
+      });
     }
+    if(jump){
+      gap.gate=s+rings[1][0];
+      gap.eye=rings[1][1];
+      gap.lastRing=s+rings[2][0];
+    }
+    for(const [offset,h] of rings)add('hoop',0,s+offset,{h,radius:4.15,gap});
   }
-  return {...route,tracks,gaps,routes,inGap:s=>gaps.some(g=>s>g.s&&s<g.end)};
+  return {...route,tracks,gaps,routes,feeder,inGap:s=>gaps.some(g=>s>g.start&&s<g.end)};
 }

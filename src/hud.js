@@ -1,6 +1,8 @@
 import { GOLD_START, LINE_LIMIT } from './gap-rails.js';
 import { challenge, FIRST_PRIZE, JACKPOT, progressOf } from './double.js';
-import { DIAMOND_RANGE, FORK, GOLD, progress, SECTION } from './mega.js';
+import { overVent } from './obstacles.js';
+import { OPENING } from './regions.js';
+import { DIAMOND_RANGE, hopOpen, GOLD, progress, SECTION } from './mega.js';
 import { skew } from './balance.js';
 import { PIPE } from './course.js';
 import { RUSH_TIME } from './ride.js';
@@ -17,6 +19,22 @@ function pop(el,name='pop') {
   void el.offsetWidth;
   el.classList.add(name);
 }
+// The next obstacle gets a short setup tip. Once in the air, use the
+// existing trick strip for timing so the centre ring stays unobstructed.
+function jumpHint(jump,touch) {
+  return (touch?'':key(jump.key)+' ')+jump.action;
+}
+function airHint(r,touch) {
+  const a=r.air,gap=a.gap,jump=gap?.jump;
+  if(!jump || a.signature)return '';
+  if(a.hit)return Math.abs(r.x)>OPENING?(r.x<0?'→':'←')+' Steer to centre':'Back on line';
+  if(jump.grind)return '';
+  if(jump.id==='lava'){
+    if(a.boosted || r.s>gap.lastRing+33)return '';
+    if(overVent(r))return touch?'Tap Boost now!':'Space · Boost now!';
+  }else if(r.s>=gap.gate)return '';
+  return (touch?'':jump.key+' · ')+jump.action;
+}
 function hint(r,held,touch,tilt) {
   const action=r.difficulty==='pro'?'Tap ':'Hold ';
   if(r.flow){
@@ -27,6 +45,8 @@ function hint(r,held,touch,tilt) {
       const arrow=door.hand<0?'←':'→';
       return (tilt?'Tilt ':touch?'Carve ':'')+(touch?arrow:key(arrow))+' for the cyan diamond';
     }
+    const next=c.gaps.find(g=>g.jump && g.start>=r.s && g.start-r.s<124);
+    if(next)return jumpHint(next.jump,touch);
     if(r.flow.pot && !r.ramp && r.s<c.pipeStart-115)return (touch?'Tap Bank':key('E')+' Bank')+' or risk the next landing';
     if(r.s>c.pipeStart-110)return r.flow.armed||held.grind?'Rail lined up':
       touch?'First rail lined up':'First rail automatic  ·  '+key('G')+' to hop';
@@ -110,12 +130,13 @@ export class HUD {
     $('rushFlash').classList.remove('active');
     $('keyline').style.opacity='1';
   }
-  popup(name,subtitle,pts,air=false) {
+  popup(name,subtitle,pts,air=false,signal=false) {
     const tr=$('trick');
     tr.hidden=false;
     tr.classList.toggle('air',!!air);
     const wide=name.length>19?'true':'false';
     if(tr.dataset.wide!==wide)tr.dataset.wide=wide;
+    $('trickInfo').classList.toggle('signal',signal);
     put($('trickInfo'),subtitle||'');
     put($('trickName'),name);
     put($('points'),pts||'');
@@ -155,6 +176,7 @@ export class HUD {
         }
       }
       if(e.perfect)headline='Perfect +'+BONUS*100+'%'+(e.moves?'  ·  '+e.moves+(e.moves===1?' move':' moves'):'');
+      if(e.signature)headline=e.signature+'  ·  '+(e.perfect?'Perfect +'+BONUS*100+'%':e.rings===3?'Perfect rings':e.moves+' moves');
       if(e.saved)headline='Saved!  ·  '+e.saved+'° skid';
       this.popup(title,headline+(e.multiplier>1?'  ×'+e.multiplier:''),'+'+fmt(e.pts));
     } else if(name==='skid'){
@@ -182,7 +204,11 @@ export class HUD {
     else if(name==='secretMove')this.pickup(e.move+'!',now);
     else if(name==='lap')this.pickup(r.course.region.name+'!',now);
     else if(name==='stuntCharge')this.pickup(e.sweet?'Gold exit!':'Pop loaded!',now);
-    else if(name==='gap')this.pickup(e.width+' m gap!',now);
+    else if(name==='gap')this.pickup(e.jump?e.name+'!':e.width+' m gap!',now);
+    else if(name==='signature')this.pickup(e+'!',now);
+    else if(name==='gust')this.pickup('Updraft!',now);
+    else if(name==='clipGate')this.pickup('Clipped!',now);
+    else if(name==='shortcut' && e.runIn)this.pickup('High branch!',now);
     else if(name==='perfectCatch')this.pickup('Perfect rail +'+BONUS*100+'%!',now);
     else if(name==='crash'){
       this.pickupEnd=this.flashUntil=0;
@@ -205,7 +231,7 @@ export class HUD {
     else if(name==='linked' && !e.complete && (!r.flow || this.pickupEnd<=now))this.pickup(e.count+' walls linked!',now);
     else if(name==='perfectPop' || name==='pipePop' && e.perfect)this.pickup('Perfect pop!',now);
     else if(name==='bolt')this.pickup('+'+e.pts,now);
-    else if(name==='airBoost')this.pickup('Air boost!',now);
+    else if(name==='airBoost' && r.air?.signature!=='Eruption')this.pickup('Air boost!',now);
     else if(name==='boost')this.pickup('Boost!',now);
     else if(name==='hoop')this.pickup(r.air?.gap?(r.air.rings===3?'Perfect rings!':r.air.rings+'/3 rings'):'Ring +350',now);
     else if(name==='rush'){
@@ -405,11 +431,11 @@ export class HUD {
     show($('grindOffer'),false);
     show($('railTrack'),true);
     fill($('railTrack'),g.progress);
-    const fork=!!r.rail.high && g.progress<=FORK;
+    const fork=hopOpen(r.rail,g);
     const state=fork?'secret':ready?'gold':'grinding';
     if(this.cue!==state)this.cue=cue.dataset.cue=state;
     put(cue.firstElementChild,g.sweet?'✓':this.touch?fork?'Hop':'Pop':'Space');
-    put($('cueText'),fork?r.rail.action:g.sweet?'Gold exit!':ready?'Pop now!':g.pop?'Tap again on gold':'Pop on gold');
+    put($('cueText'),fork?r.rail.runIn?'High branch':r.rail.action:g.sweet?'Gold exit!':ready?'Pop now!':g.pop?'Tap again on gold':'Pop on gold');
   }
   bank(r) {
     const b=r.bank,button=$('bank');
@@ -539,7 +565,9 @@ export class HUD {
     let tip='';
     if (a && !r.finished) {
       const rotating=rotationName(a,true);
-      const trying=rotating || a.grip || a.tricks.length || a.special || a.entry?.count;
+      const trying=rotating || a.grip || a.tricks.length || a.special || a.entry?.count || a.signature;
+      const objective=guide?airHint(r,this.touch):'';
+      const vent=overVent(r) && !a.boosted;
       if(trying) {
         const count=a.combo+(a.spin.duration?1:0)+(a.flip.duration?1:0)+(a.special?1:0);
         const title=a.approach?.hop?'To rail '+(a.entry.rails+1)+'  ·  ':count>1?count+' moves  ·  ':a.pop?'Super pop  ·  ':'';
@@ -551,14 +579,15 @@ export class HUD {
           const next=a.queue[0]==='wild'?tour[r.tour%tour.length]:a.queue[0];
           line+=(line?'   ·   ':'')+'Next  '+specialMap[next].name;
         }
-        const flight=a.gap?a.gap.width+' m gap  ·  '+a.rings+'/3 rings':a.t.toFixed(1)+' s airtime';
-        this.popup(head||a.move,title+flight,line,true);
+        const flight=a.gap?(a.gap.jump?a.gap.name:a.gap.width+' m gap')+'  ·  '+a.rings+'/3 rings':a.t.toFixed(1)+' s airtime';
+        this.popup(head||a.move,objective || title+flight,line,true,!!(objective && (vent || a.hit)));
       } else {
         $('trick').hidden=true;
         if(this.settings.hints && (r.difficulty==='chill'||r.remainingAir>WARNING)) {
-          tip=this.touch?'Tap Wild for tricks':key('B')+' Wild tricks';
-          if(a.gap && a.rings<3)tip+='  ·  '+a.rings+'/3 rings';
-          else if(!a.boosted && !a.approach)tip+=this.touch?'  ·  Tap Boost':'  ·  '+key('Space')+' Air boost';
+          if(objective)tip=vent&&!this.touch?key('Space')+' Boost now!':objective;
+          else tip=this.touch?'Tap Wild for tricks':key('B')+' Wild tricks';
+          if(!objective && a.gap && a.rings<3)tip+='  ·  '+a.rings+'/3 rings';
+          else if(!objective && !a.boosted && !a.approach)tip+=this.touch?'  ·  Tap Boost':'  ·  '+key('Space')+' Air boost';
         }
       }
       this.holdUntil=0;
@@ -571,9 +600,9 @@ export class HUD {
       const distance=Math.floor(r.grind.distance??Math.max(0,r.s-r.rail.s))+' m';
       const secret=r.rail.secret;
       const featured=secret && r.grind.shortcut && r.grind.progress<.74;
-      const label=featured?r.rail.move:parts.length?parts.slice(-2).join(' + '):r.rail.bridge?'Boardslide':base;
-      const exit=r.rail.bridge||r.rail.stunt?(r.grind.outFlip==='front'?'Frontflip':'Backflip')+' ready':'';
-      const info=secret?(featured?base:'Secret route')+'  ·  '+distance:
+      const label=featured?r.rail.move:r.rail.runIn && !parts.length && r.grind.shortcut?'High branch':parts.length?parts.slice(-2).join(' + '):r.rail.bridge?'Boardslide':base;
+      const exit=(r.rail.bridge||r.rail.stunt) && (!r.rail.runIn||r.grind.outFlip)?(r.grind.outFlip==='front'?'Frontflip':'Backflip')+' ready':'';
+      const info=r.rail.runIn?r.rail.runIn.name+'  ·  '+distance:secret?(featured?base:'Secret route')+'  ·  '+distance:
         parts.length||r.rail.bridge?base+'  ·  '+distance:distance;
       this.popup(label,info,exit,true);
     } else if (this.holdUntil<=time) {
@@ -603,7 +632,9 @@ export class HUD {
     }
     const ramp=r.ramp && !r.course.objects[r.ramp.id].gap;
     const pop=grinding || !!r.pipe || ramp;
-    const fork=r.rail?.high && r.grind.progress<=FORK;
+    const fork=hopOpen(r.rail,r.grind);
+    const hot=ready && overVent(r);
+    (this.touch?jump:this.spans[1]).classList.toggle('vent',!!hot);
     const now=fork || ready || ramp && r.ramp.ready && r.ramp.power<1 || (r.rail?.stunt?r.grind.progress>=GOLD:r.rail?.bridge ? r.grind.progress>=GOLD_START : !a && r.pipe?.sweetSpot && r.pipe.pop!==2);
     const space=fork?'Hop':r.rail?.bridge?r.grind.next && k.grind?'Hop':'Drop':charging?(ready?'Charge':'Ready'):ready?(this.touch?'Boost':'Air boost'):a?'Used':pop?'Pop':'Jump';
     if(this.touch) {

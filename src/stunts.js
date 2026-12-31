@@ -1,6 +1,7 @@
 import { clearEdges, rideSurface } from './board.js';
-import { FORK, GOLD, trackPoint } from './mega.js';
+import { hopOpen, FORK, GOLD, trackPoint } from './mega.js';
 import { GRAVITY, clamp, damp } from './course.js';
+import { signature } from './obstacles.js';
 import { grindState, updateGrind, transferGrind } from './tricks.js';
 
 export function catchStunt(r,track) {
@@ -11,13 +12,14 @@ export function catchStunt(r,track) {
   r.ramp=null;
   r.rail=track;
   const g=r.grind=grindState();
+  if(track.runIn)g.approachHeight=r.h;
   g.distance=g.progress=0;
   g.offset=r.x-track.x;
   // A short accelerator at the gate supplies enough energy to crest
   // the tallest loop. Climbing uses that speed, and descending returns it.
-  g.startSpeed=track.secret?31:Math.max(track.loop?36:29,r.speed+3.5);
+  g.startSpeed=track.runIn?clamp(r.speed,26,32):track.secret?31:Math.max(track.loop?36:29,r.speed+3.5);
   r.vh=r.vx=0;
-  r.h=0;
+  r.h=g.approachHeight||0;
   r.s=track.s;
   r.collected.add(track.key);
   r.taps.jump=0;
@@ -33,6 +35,11 @@ export function rideStunt(r,k,dt) {
   g.progress=g.distance/rail.length;
   r.score+=step*1.5;
   const p=trackPoint(rail,g.distance,g.offset);
+  if(rail.runIn){
+    const u=g.progress=(p.s-rail.s)/rail.len;
+    p.h+=g.approachHeight*Math.max(0,1-g.distance/22)**2;
+    g.loft=g.shortcut && u>.4 && u<.57?Math.sin(Math.PI*(u-.4)/.17):0;
+  }
   r.vx=(p.x-r.x)/dt;
   r.vh=(p.h-r.h)/dt;
   if(rail.secret){
@@ -54,7 +61,7 @@ export function rideStunt(r,k,dt) {
   if(k.front || r.taps.front)g.outFlip='front';
   else if(k.flip || r.taps.flip)g.outFlip='flip';
   updateGrind(r,k,dt);
-  if(rail.high && g.progress<=FORK && r.taps.jump){
+  if(hopOpen(rail,g) && r.taps.jump){
     // This segment is common to both routes, including distance and
     // velocity. Only future geometry changes, so replay has no cut.
     r.rail=rail.high;
@@ -62,7 +69,7 @@ export function rideStunt(r,k,dt) {
     r.taps.jump=0;
     r.emit('shortcut',rail);
   }
-  if(g.shortcut && !g.caught && g.progress>=.5){
+  if(!rail.runIn && g.shortcut && !g.caught && g.progress>=.5){
     g.caught=true;
     r.emit('secretMove',rail);
   }
@@ -74,6 +81,21 @@ export function rideStunt(r,k,dt) {
     r.taps.jump=0;
   }
   if(g.distance<rail.length)return;
+  if(rail.runIn){
+    const gap=rail.runIn;
+    r.vx=0;
+    r.stats.jumps++;
+    launchCanyon(r,gap,g.pop,g);
+    const a=r.air;
+    transferGrind(a,g);
+    a.entry.parts.unshift(rail.name);
+    a.entry.count++;
+    a.entry.points+=Math.round(g.distance*6)+(g.sweet?1150:0);
+    a.combo=a.entry.count;
+    if(g.shortcut || (gap.jump.id==='falls' && g.sweet))signature(r);
+    if(g.outFlip)r.taps[g.outFlip]=.32;
+    return;
+  }
   r.speed=rail.secret?25:clamp(r.speed*.89,25,31);
   r.vx=0;
   r.stats.jumps++;
@@ -112,12 +134,22 @@ export function launchGap(r,o,pop) {
     r.s=s;
   }
   if(r.ramp)rideSurface(r,o.height,o);
-  const exit=r.speed;
-  r.speed=clamp(exit,24.6,28.3);
-  const lift=22+(pop?1.65:0)+clamp((exit-25)*.125,0,.65);
   r.h=Math.max(r.h,o.height);
-  r.launch('canyon',lift,pop);
-  r.air.gap=o.gap;
+  launchCanyon(r,o.gap,pop);
+}
+
+function launchCanyon(r,gap,pop,g=null) {
+  const jump=gap.jump;
+  const exit=r.speed;
+  if(jump && jump.id!=='express'){
+    r.speed=clamp(exit,jump.speed-.65,jump.speed+.65);
+    r.launch('canyon',jump.lift+(pop?1.4:0),pop,g && {sweet:g.sweet});
+  }else{
+    r.speed=clamp(exit,24.6,28.3);
+    const lift=22+(pop?1.65:0)+clamp((exit-25)*.125,0,.65);
+    r.launch('canyon',lift,pop);
+  }
+  r.air.gap=gap;
   r.air.rings=0;
-  r.emit('gap',o.gap);
+  r.emit('gap',gap);
 }

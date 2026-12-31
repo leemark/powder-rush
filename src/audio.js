@@ -129,7 +129,33 @@ export class Sound {
       case 'stunt':
         this.swish(170,4100,.56,.31);
         if(info.secret==='slide')this.swish(62,380,2.6,.38,.4);
+        if(info.runIn?.jump.id==='falls'){
+          this.swish(2400,120,2.4,.46,1.99);
+          this.beep(1720,150,.34,.097,2.16,'triangle');
+        }
+        if(info.runIn?.jump.id==='timber')this.swish(380,65,.55,.28);
         break;
+      case 'gap':
+        if(info.jump?.id==='express'){
+          this.swish(110,970,1.92,.37,.98);
+          this.beep(324,245,.85,.057,1.21,'sawtooth');
+          this.beep(391,285,.85,.035,1.21,'sawtooth');
+        }
+        if(info.jump?.id==='cyclone')this.swish(240,2400,2.6,.42,1.44);
+        if(info.jump?.id==='lava')this.swish(150,71,3.6,.51);
+        break;
+      case 'signature':
+        this.beep(520,2240,.31,.081,.014,'triangle');
+        if(info==='Pixel smash')this.swish(5800,240,.51,.52);
+        if(info==='Eruption'){
+          this.swish(420,85,1.42,.6);
+          this.beep(109,33,.94,.29);
+        }
+        break;
+      case 'gust': this.swish(113,3200,.85,.38);break;
+      case 'clipGate':
+        this.swish(2240,234,.37,.41);
+        this.beep(249,81,.21,.21,0,'triangle');break;
       case 'stuntCharge': this.beep(340,info.sweet?1480:740,.23,.078);break;
       case 'go': this.swish(250,4900,.42,.29);this.beep(127,560,.32,.13,0,'triangle');break;
       case 'pump': this.swish(170,1400,.38,.23);this.beep(112,250,.24,.086,0,'triangle');break;

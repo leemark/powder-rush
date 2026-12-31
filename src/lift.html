@@ -158,8 +158,10 @@
     stop();
     coverUntilLoaded('#home .art','.summit');
     coverUntilLoaded('#home h1 img','.title');
-    document.getElementById('app').removeAttribute('inert');
+    const app=document.getElementById('app');
+    app.removeAttribute('inert');
     lift.remove();
+    app.dispatchEvent(new Event('menuReady'));
   }
   window.addEventListener('error',failed,true);
   lift.addEventListener('ready',codeReady);

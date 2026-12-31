@@ -113,7 +113,7 @@ export const trails = [
 // The mesh, board, contact shadow and tracks share these quarter circles.
 const radius=18, flat=8;
 export const FIXED = 1 / 120;
-export const GRAVITY = 9.81;
+export { GRAVITY } from './ballistics.js';
 export const PIPE = {
   radius, flat, rim:flat+radius, arc:flat+Math.PI*radius/2,
   popLine:flat+radius*.65, maxAir:56, boostedMax:66, gap:20
@@ -145,8 +145,8 @@ function makePipe(trail,index) {
 // In Endless Mega Park, a lap owns one downhill stretch and a bank of
 // halfpipes. A short tail can show the preceding pipe behind the rider.
 // Only the pipe description is retained, never a linked list of laps.
-export function makeCourse(index=0,{lap=0,tail=null}={}) {
-  const region=lap&&trails[index].megaPark?regionAt(lap):null;
+export function makeCourse(index=0,{lap=0,tail=null,startRegion=0}={}) {
+  const region=lap&&trails[index].megaPark?regionAt(lap+startRegion):null;
   const trail=region?{...trails[index],...region.paint,region}:trails[index];
   if(trail.pipe)return makePipe(trail,index);
   const objects = [];
@@ -161,14 +161,14 @@ export function makeCourse(index=0,{lap=0,tail=null}={}) {
   };
   const slope = trail.megaPark?s=>MEGA_GRADE*s:s=>-.218 * s + 2.9 * Math.cos(s / 47) +
     1.1 * Math.sin((s - 20) / 19) + (index===3?.85:index) * 1.12 * Math.sin(s / 31);
-  const park=trail.megaPark?megaFeatures(add,objects,lap,rand):null;
+  const park=trail.megaPark?megaFeatures(add,objects,lap,rand,startRegion):null;
   const city=lap && trail.megaPark?makePipe({...trail,pipe:true,seed,speed:19,
     colors:trails.find(t=>t.id==='pipe-city').colors,walls:park.walls},index):null;
   const bankDownhill = (x, s) => {
     const t = Math.max(0, Math.abs(x) - 13.5);
     if(!t)return 0;
     let rim = 1 + .23 * Math.sin(.017 * s);
-    if(park)for(const g of park.gaps)rim*=ease(clamp(Math.max(g.s-s,s-g.end)/18,0,1));
+    if(park)for(const g of park.gaps)rim*=ease(clamp(Math.max(g.start-s,s-g.end)/18,0,1));
     // A mellow entry tightens to a vertical tangent at the side hit.
     // Match the height and slope of the parabola at the join.
     if(t<=3)return t*t*.132*rim;
@@ -235,7 +235,7 @@ export function makeCourse(index=0,{lap=0,tail=null}={}) {
   objects.sort((a, b) => a.s - b.s);
   objects.forEach((o,i) => o.key = i);
   const course={...trail,...park,index,seed,half,center,slope,floor,bank,objects};
-  if(city)Object.assign(course,{lap,city,tail,blend,length:Infinity,
+  if(city)Object.assign(course,{lap,city,tail,blend,startRegion,length:Infinity,
     stops:[...park.tracks,...park.gaps].sort((a,b)=>a.s-b.s),
     centers:city.centers,colors:city.colors,pipes:city.pipes});
   return course;

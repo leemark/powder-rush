@@ -670,6 +670,8 @@ try {
   await edgeSave();
   await megaPark();
   await endlessMega();
+  await regionalJumps();
+  await regionalPhone();
   await endlessPhone();
   await halfpipe();
   await pipeCity();
@@ -1197,6 +1199,95 @@ async function tiltPhone() {
   await denied.touch('touchStart','left');assert.deepEqual(await denied.held(),['left']);
   await denied.page.close();
   console.log('✓ Tilt calibration, two-thumb cork and counter-tilt, mid-run switch and denied motion access');
+}
+
+async function regionalJumps() {
+  const page=await browser.newPage({viewport:{width:1024,height:576}});
+  const {key,text}=details(page);
+  const {advance,click,ready}=await clockControls(page);
+  const surfaces=[];
+  page.on('request',req=>{
+    const key=req.url().match(/media\/(magma|glaze)\.webp/);
+    if(key)surfaces.push(key[1]);
+  });
+  await page.goto(url+'#mega-endless/caldera');
+  await key('1');
+  assert.equal(await text('length'),'Caldera');
+  assert.equal(await text('trailName'),'Endless Mega Park');
+  await key('Enter');await ready();
+  assert.equal(await text('region'),'Caldera');
+  await advance(2500);
+  assert.match(await text('tip'),/Boost at the third ring/);
+  assert.deepEqual(surfaces,['magma']);
+  await advance(7200);
+  assert.match(await text('tip'),/Boost now/);
+  assert.ok(await page.locator('#keyline .vent').isVisible());
+  await key('Space');await advance(140);
+  assert.equal(await text('spaceLabel'),'Used');
+  assert.match(await text('trickName'),/Eruption/);
+  await advance(5100);
+  assert.match(await text('trickInfo'),/Eruption/);
+  await key('y');await advance(180);
+  assert.match(await text('filmName'),/Lava River/);
+  await key('Home');await key('End');await key('Escape');await ready();
+  await key('Escape');await click('quit');
+  assert.match(await text('panelBody'),/1 signature/);
+  await click('homeResults');await key('r');
+  assert.equal(await text('panelTitle'),'Choose a region');
+  assert.equal(await page.locator('.drop').count(),6);
+  assert.equal(await page.locator('#region5 b').count(),1);
+  await key('ArrowLeft');await key('Enter');await ready();
+  assert.equal(await text('region'),'Frozen Falls');
+  await advance(5900);
+  assert.deepEqual(surfaces,['magma','glaze']);
+  assert.equal(await text('trickName'),'Waterfall grind');
+  assert.equal(await text('cueText'),'Pop on gold');
+  await advance(3820);
+  assert.equal(await text('cueText'),'Pop now!');
+  await key('Space');await advance(120);
+  assert.equal(await text('cueText'),'Gold exit!');
+  await advance(900);
+  assert.match(await text('trickName'),/Ice slingshot/);
+  await advance(5350);
+  assert.match(await text('trickInfo'),/Ice slingshot/);
+  await key('Escape');await click('quit');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('powder.rush.v1')).masteredJumps),48);
+  await page.close();
+  console.log('✓ Regional deep links, eruption timing, waterfall pop, replays and saved signature badges');
+}
+
+async function regionalPhone() {
+  const {page,text,to,touch,control,tap,ready}=await landscapePhone();
+  await page.goto(url+'#mega-endless/regions');
+  assert.equal(await text('panelTitle'),'Choose a region');
+  await page.goto(url+'#mega-endless/frozen-falls');
+  await page.waitForFunction(()=>document.getElementById('length').textContent==='Frozen Falls',null,{polling:20});
+  assert.equal(await text('length'),'Frozen Falls');
+  await tap('#chill');await tap('#chooseRegion');
+  for(const [w,h] of [[568,320],[375,667],[864,351]]){
+    await page.setViewportSize({width:w,height:h});
+    const visible=await page.locator('.drop').evaluateAll(list=>list.filter(b=>{
+      const box=b.getBoundingClientRect();
+      return box.left>=0 && box.right<=innerWidth && box.top>=0 && box.bottom<=innerHeight;
+    }).length);
+    assert.equal(visible,6);
+  }
+  await tap('#region2');await ready();
+  assert.equal(await text('region'),'Moonlit Forest');
+  await to(5740);
+  assert.equal(await control('jump').textContent(),'Hop');
+  assert.equal(await text('cueText'),'High branch');
+  await tap('[data-hold=jump]');await to(6100);
+  assert.equal(await text('trickName'),'High branch');
+  assert.equal(await control('jump').textContent(),'Pop');
+  await touch('touchStart','spin');await to(9060);
+  await touch('touchStart','jump',2);await touch('touchEnd',null,2);
+  await to(9210);
+  assert.equal(await text('cueText'),'Gold exit!');
+  await to(10100);await touch('touchEnd');await to(14700);
+  assert.match(await text('trickInfo'),/Branch hop/);
+  await page.close();
+  console.log('✓ Region picker on three phone sizes, high cedar hop and a two-thumb exit');
 }
 
 async function endlessPhone() {

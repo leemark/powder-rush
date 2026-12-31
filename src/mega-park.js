@@ -111,7 +111,7 @@ function flank(s,side,j) {
   return onSnow(side*x,s,h);
 }
 export function cliffEdge(g,cliffs,gap,receiving) {
-  const s=receiving?gap.end:gap.s;
+  const s=receiving?gap.end:gap.start;
   const sign=receiving?-1:1;
   const rim=receiving?'#3edcfc':'#fa4070';
   const point=(x,y,z)=>onSnow(x,s+z*sign,y);
@@ -163,10 +163,10 @@ export function cliffEdge(g,cliffs,gap,receiving) {
 export function ridge(g,cliffs,c,from,length,rand,pine,boulder,pennant,stripe) {
   const to=from+length;
   for(const gap of c.gaps){
-    if(gap.s>=from && gap.s<to)cliffEdge(g,cliffs,gap,false);
+    if(gap.start>=from && gap.start<to)cliffEdge(g,cliffs,gap,false);
     if(gap.end>=from && gap.end<to)cliffEdge(g,cliffs,gap,true);
   }
-  const clear=(s,pad)=>c.gaps.every(gap=>s+pad<gap.s||s-pad>gap.end);
+  const clear=(s,pad)=>c.gaps.every(gap=>s+pad<gap.start||s-pad>gap.end);
   for(const side of [-1,1]){
     landmarks(g,c,from,length,side);
     const open=(s,pad)=>clear(s,pad)&&c.routes.every(o=>side!==o.hand||s+pad<o.s||s-pad>o.s+o.len);

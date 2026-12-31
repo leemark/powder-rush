@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { slopeLight, sun } from './light.js';
 import { SECTION } from './mega.js';
+import { buildJump } from './jump-park.js';
+import { buildGrind } from './grind-park.js';
 import { buildSecret } from './secret-park.js';
 import { stuntTrack, ridge } from './mega-park.js';
 import { junction } from './junction.js';
@@ -394,7 +396,8 @@ export function buildSection(c,idx,materials,span=SECTION) {
   if(!c.megaPark && c.index!==3 && idx>=0 && (idx===0 || idx%5===0) && from<c.length-130) gondolas(g,c,from+73,materials,root);
   for(const o of c.objects) {
     if(o.s<from || o.s>=from+SECTION) continue;
-    if(o.secret)buildSecret(g,terrain,o,materials,root);
+    if(o.runIn)buildGrind(g,terrain,o,materials,root);
+    else if(o.secret)buildSecret(g,terrain,o,materials,root);
     else if(o.type==='stunt')stuntTrack(g,terrain,o);
     if(o.type==='ramp') kicker(g,c,o,terrain);
     if(o.type==='rail') rail(g,c,o);
@@ -411,6 +414,9 @@ export function buildSection(c,idx,materials,span=SECTION) {
       item.shadows?.mesh(materials.shade||materials.static,root);
     }
     if(o.type==='finish') finish(g,c,signs);
+  }
+  if(c.region)for(const gap of c.gaps){
+    if(gap.s>=from && gap.s<from+SECTION)buildJump(g,gap,c,materials,root,pine);
   }
   terrain.mesh(materials.piste,root);
   g.mesh(materials.static,root);

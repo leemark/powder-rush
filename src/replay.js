@@ -11,7 +11,7 @@ function sample(r) {
   const {course,s,x,h,vh,time,turn,squat,brake,tuck,edge,yaw,skid,along,across,rail,air:a}=r;
   const ramp=r.ramp?{...r.ramp}:null;
   const air=a && {
-    t:a.t,remaining:a.remaining,line:a.line,landingGrade:a.landingGrade,landingCross:a.landingCross,
+    t:a.t,gap:a.gap,signature:a.signature,hit:a.hit,remaining:a.remaining,line:a.line,landingGrade:a.landingGrade,landingCross:a.landingCross,
     hop:a.approach?.hop,railYaw:a.railYaw,kickTime:a.kickTime,grip:a.grip,gripPose:a.gripPose,
     spin:{...a.spin},flip:{...a.flip},
     special:a.special,specialTime:a.specialTime,specialLength:a.specialLength,

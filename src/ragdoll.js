@@ -437,8 +437,8 @@ function slide(r,f,dt) {
     across=dir*clamp(across*dir,0,Math.max(0,room/dt));
   }
   if(!r.pipe && r.course.megaPark) {
-    for(const gap of r.course.gaps)if(gap.s>=r.s)
-      speed=Math.min(speed,Math.sqrt(2*9*Math.max(0,gap.s-r.s-.55)));
+    for(const gap of r.course.gaps)if(gap.start>=r.s)
+      speed=Math.min(speed,Math.sqrt(2*9*Math.max(0,gap.start-r.s-.55)));
   }
   const damping=grip*(1+12/(1+glide*glide*.12));
   const angularDrag=Math.exp(-dt*(.23+damping));

@@ -34,23 +34,41 @@ export class Weather {
     this.reflection=this.m.sky;
     this.ready.set(c.region.sky,this.m.sky);
     this.prefetched=0;
+    this.surface(c.region.sky);
     this.m.scene.fog.far=c.region.sky==='whiteout'?130:232;
   }
-  warm(lap) {
+  // An unavailable material leaves a coloured surface. It never delays
+  // the lift or stops play, and the next visit can request it again.
+  surface(sky) {
+    const key=sky==='icefalls'?'glaze':sky==='caldera'?'magma':null;
+    if(!key || this.m.mixed[key].map)return;
+    if(this.pending.has(key))return this.pending.get(key);
+    const job=this.load(key).then(tex=>{
+      const mat=this.m.mixed[key];
+      tex.anisotropy=2;
+      mat.map=tex;
+      mat.color.set(0xffffff);
+      mat.needsUpdate=true;
+    }).catch(()=>{}).finally(()=>this.pending.delete(key));
+    this.pending.set(key,job);
+    return job;
+  }
+  warm(lap,startRegion=0) {
     this.prefetched=lap;
-    const key=regionAt(lap+1).sky;
-    if(this.ready.has(key))return;
+    const key=regionAt(lap+1+startRegion).sky;
+    const surface=this.surface(key);
+    if(this.ready.has(key))return surface;
     // Replays and rewinds can cross a lap while the image is still
     // in flight. Share the request, but never hold up the simulation.
-    if(this.pending.has(key))return this.pending.get(key);
-    const image=this.load(key).then(sky=>{
+    if(this.pending.has(key))return Promise.all([surface,this.pending.get(key)]);
+    const image=(this.m.backgrounds.get(key)||this.load(key)).then(sky=>{
       this.ready.set(key,sky);
     }).catch(()=>{
       // A spotty connection should never end a run. Keep the last sky
       // and let the next lap through this region retry the request.
     }).finally(()=>this.pending.delete(key));
     this.pending.set(key,image);
-    return image;
+    return Promise.all([surface,image]);
   }
   // A small transient map lets the fog at the horizon, the backdrop
   // and the software renderer see an identical dissolve at the exit.
@@ -81,7 +99,7 @@ export class Weather {
   }
   update(r) {
     const m=this.m,{course:c}=r;
-    if(this.prefetched!==c.lap && r.s>32)this.warm(c.lap);
+    if(this.prefetched!==c.lap && r.s>32)this.warm(c.lap,c.startRegion);
     const key=c.region.sky;
     const prev=c.tail?.city;
     const old=this.ready.get(prev?.region.sky);
